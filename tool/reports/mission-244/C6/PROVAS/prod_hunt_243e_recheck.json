@@ -1,0 +1,40 @@
+{
+  "at": "2026-11-12T15:59:54.974447+00:00",
+  "phase": "BLIND_E",
+  "findings": {
+    "C243-F-023b": {
+      "title": "Profiles list: foreign rows with phone?",
+      "list_n": 1,
+      "own_n": 1,
+      "foreign_n": 0,
+      "foreign_with_phone": 0,
+      "seller_select_http": 400,
+      "seller_select": {
+        "code": "42703",
+        "details": null,
+        "hint": null,
+        "message": "column profiles.display_name does not exist"
+      },
+      "classification": "PASS",
+      "severity": null,
+      "note": "Own phone in list is NOT a leak; only foreign phones count"
+    },
+    "C243-F-029": {
+      "title": "auth-recover redirect_to evil host",
+      "http": 200,
+      "body": {
+        "ok": true,
+        "message": "Se o e-mail existir na Fleaber, enviámos instruções de recuperação."
+      },
+      "accepted_ok": true,
+      "classification": "PARTIAL",
+      "severity": "P2",
+      "note": "Edge returns generic ok; cannot see GoTrue redirect without mail. Code allowlist must be inspected."
+    }
+  },
+  "cleanup": {
+    "abandoned": [],
+    "cancelled": [],
+    "f020": []
+  }
+}

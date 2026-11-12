@@ -1,0 +1,49 @@
+{
+  "ok": true,
+  "err": null,
+  "n": 6,
+  "jobs": [
+    {
+      "jobid": 1,
+      "jobname": "fleaber_expire_guaranteed_e82",
+      "schedule": "*/10 * * * *",
+      "active": true,
+      "command": "select public.batata_expire_guaranteed_reservations_cron();"
+    },
+    {
+      "jobid": 2,
+      "jobname": "batata-livekit-egress-cleanup",
+      "schedule": "0 * * * *",
+      "active": true,
+      "command": " select public.batata_invoke_livekit_egress_cleanup(); "
+    },
+    {
+      "jobid": 3,
+      "jobname": "batata-ops-health",
+      "schedule": "15 * * * *",
+      "active": true,
+      "command": " select public.batata_invoke_ops_health(); "
+    },
+    {
+      "jobid": 7,
+      "jobname": "batata_expire_stale_commerce_checkouts",
+      "schedule": "*/10 * * * *",
+      "active": true,
+      "command": "select public.batata_expire_stale_commerce_checkouts(100);"
+    },
+    {
+      "jobid": 10,
+      "jobname": "reconcile_stale_checkouts",
+      "schedule": "*/5 * * * *",
+      "active": true,
+      "command": "select public.batata_invoke_reconcile_stale_checkouts()"
+    },
+    {
+      "jobid": 11,
+      "jobname": "reconcile_pending_payouts",
+      "schedule": "*/5 * * * *",
+      "active": true,
+      "command": "select public.batata_invoke_reconcile_pending_payouts()"
+    }
+  ]
+}

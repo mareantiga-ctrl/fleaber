@@ -1,0 +1,21 @@
+id,origem,componente,sev,teste,resultado,evidencia,nota_cega
+C3-243-BASE-APK,coord,baseline,P0,adb dumpsys,PASS,PROVAS/apk_version.txt,versionCode=2047
+C3-243-BASE-HUB,coord,baseline,P0,HTTP fleahub,PASS,PROVAS/hub_stamp_match.txt,stamp 237
+C3-243-BASE-1325,coord,compra mao,P0,SQL+Stripe,PASS,PROVAS/baseline_order_1325_detail.json;B-STRIPE/PROVAS/B02_*,d896fe22 pago 1325c Ana Marques dpd_service null PI+CS
+C3-243-HAND-BEGIN,coord+A+B+C,begin mao,P0,RPC begin,PASS,hand_begin_probe_243.json;B03;C3-begin-hand,ok=true dpd_service null pos-93300
+C3-243-QUOTE-PICKUP,coord+C,quote,P1,RPC quote,PASS,baseline_blind_243.json;C2-quote-pickup,pickup_point_required
+C3-243-VERIFY-CRON,coord+E,cron,P2,batata_verify_cron_jobs,PASS,baseline_blind;E01,ok=true
+C3-243-MIG-FINGERPRINT,E+C,migrations,P1,SQL fingerprint,PASS COM AVISO,E04;C8,93300-93600 match; schema_migrations inacessivel
+C3-243-NOTIF-PAID,coord,notificacoes,P1,SQL user_notifications,FAIL,baseline_order_1325_notifs.json,pago sem order_paid_*; so reservation_pending
+C3-243-A-GOTRUE-ENUM,A,auth,P2,GoTrue recover,FAIL,A PROVAS/07_*,500 existing vs 200 missing
+C3-243-A-PAIRING-ANON,A,pairing,P3,grants,PARTIAL,A PROVAS/06*,anon EXECUTE soft deny
+C3-243-B04-CARRIER-PAY,B,stripe e2e,P0,CPI+pay TEST,FAIL,B04_carrier_e2e.json,session_payment_intent_null
+C3-243-B08-RESUME,B,idempotencia,P0,webhook replay,FAIL,B08_resume_webhook.json,bloqueado por B04
+C3-243-C4-BUNDLE-PERSIST,C,conjuntos,P0,seller confirm quote,FAIL,04_bundle_conjunto.json,RPC ok BD cents null CPI 400
+C3-243-E03-REFUND-404,E,edge health,P1,HTTP refund-order,FAIL,E PROVAS/05_edge_health.json,404 sem body auth (contrast B05 PASS com auth)
+C3-243-E05-BEGIN-SIG,E,post_revoke,P1,RPC begin signature,FAIL,E PROVAS/08_*,PGRST schema cache signature mismatch 404
+C3-243-D05-ENCOMENDAS,D,android UX,P2,uiautomator nav,FAIL,D 40-44,nao chegou lista Comprado
+C3-243-D06-UX-1325,D,android UX,P1,chat UI,PASS COM AVISO,D 45-chat-ana-comprado-1325.*,vendedor ve Comprado 13.25€; buyer list NOT_TESTED
+C3-243-C5-STOCK,C,stock race,P0,hold+expire,PASS,C5 PROVAS/05_*,race_blocked after expire
+C3-243-B05-REFUND,B,refunds,P0,Edge refund x2,PASS,B05_refund.json,idempotent
+C3-243-B06-BUNDLE-BEGIN,B,bundle begin,P1,checkout begin multi,PASS,B06_bundle.json,1114c (caminho orders distincto de product_bundles C4)

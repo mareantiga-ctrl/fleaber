@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '/utils/fleaber_radius.dart';
 import '/utils/fleaber_typography.dart';
 import 'batata_cached_image.dart';
+import 'professional_seller_badge.dart';
 
 /// Card estilo marketplace (Fleaber / Vinted): foto portrait 3:4, texto por baixo.
 class MarketplaceProductCard extends StatelessWidget {
@@ -11,11 +12,14 @@ class MarketplaceProductCard extends StatelessWidget {
   static const double imageAspectRatio = 3 / 4;
 
   /// [SliverGridDelegateWithFixedCrossAxisCount.childAspectRatio] para grelha 2 colunas.
-  static const double gridChildAspectRatio = 0.56;
+  static const double gridChildAspectRatio = 0.52;
 
   /// Altura recomendada para [ListView] horizontal de cards com [width] fixa.
+  /// Reserva de texto (título + estado + preço + paddings) com folga para
+  /// escala de fonte — evita `BOTTOM OVERFLOWED` nos carrosséis.
+  /// Reserva título + distintivo opcional + estado + preço (folga para escala).
   static double horizontalListHeight(double cardWidth) =>
-      cardWidth / imageAspectRatio + 76;
+      cardWidth / imageAspectRatio + 110;
 
   const MarketplaceProductCard({
     super.key,
@@ -28,6 +32,8 @@ class MarketplaceProductCard extends StatelessWidget {
     required this.onTap,
     this.onFavoriteTap,
     this.width,
+    this.showProfessionalBadge = false,
+    this.professionalVerified = false,
   });
 
   final String title;
@@ -42,10 +48,51 @@ class MarketplaceProductCard extends StatelessWidget {
   /// Largura fixa (ex.: lista horizontal). Na grelha da Home fica a `null` e o pai define a largura.
   final double? width;
 
+  /// Distintivo «Profissional» (vendedor declarado). Sem badge «Particular».
+  final bool showProfessionalBadge;
+  final bool professionalVerified;
+
+  /// C10 B-F2: esconde meta técnica de seeds («seed product…») no card.
+  static bool _isSeedTechMeta(String? raw) {
+    final t = raw?.trim().toLowerCase() ?? '';
+    if (t.isEmpty) return false;
+    return t.contains('seed product') ||
+        t.contains('seed qty') ||
+        t.contains('concurrency') ||
+        t.startsWith('seed ');
+  }
+
+  static const Widget _emptyPhotoPlaceholder = ColoredBox(
+    color: Color(0xFFE8EDF2),
+    child: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.image_outlined,
+            color: Color(0xFF57636C),
+            size: 32.0,
+          ),
+          SizedBox(height: 6),
+          Text(
+            'Sem foto',
+            style: TextStyle(
+              color: Color(0xFF57636C),
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final stateText = stateLabel?.trim();
-    final hasState = stateText != null && stateText.isNotEmpty;
+    final hasState = stateText != null &&
+        stateText.isNotEmpty &&
+        !_isSeedTechMeta(stateText);
 
     final core = Material(
       color: Colors.white,
@@ -70,27 +117,9 @@ class MarketplaceProductCard extends StatelessWidget {
                               imageUrl: imageUrl!,
                               fit: BoxFit.cover,
                               alignment: Alignment.center,
-                              errorWidget: const ColoredBox(
-                                color: Color(0xFFE8EDF2),
-                                child: Center(
-                                  child: Icon(
-                                    Icons.image_not_supported_outlined,
-                                    color: Color(0xFF57636C),
-                                    size: 36.0,
-                                  ),
-                                ),
-                              ),
+                              errorWidget: _emptyPhotoPlaceholder,
                             )
-                          : const ColoredBox(
-                              color: Color(0xFFE8EDF2),
-                              child: Center(
-                                child: Icon(
-                                  Icons.inventory_2_outlined,
-                                  color: Color(0xFF57636C),
-                                  size: 36.0,
-                                ),
-                              ),
-                            ),
+                          : _emptyPhotoPlaceholder,
                     ),
                     Positioned(
                       right: 8.0,
@@ -158,6 +187,13 @@ class MarketplaceProductCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: FleaberTypography.cardTitle(),
                   ),
+                  if (showProfessionalBadge) ...[
+                    const SizedBox(height: 5.0),
+                    ProfessionalSellerBadge(
+                      compact: true,
+                      verified: professionalVerified,
+                    ),
+                  ],
                   if (hasState) ...[
                     const SizedBox(height: 5.0),
                     Text(
@@ -169,7 +205,7 @@ class MarketplaceProductCard extends StatelessWidget {
                       ),
                     ),
                   ],
-                  SizedBox(height: hasState ? 5.0 : 6.0),
+                  SizedBox(height: hasState || showProfessionalBadge ? 5.0 : 6.0),
                   Text(
                     priceLabel,
                     style: GoogleFonts.inter(

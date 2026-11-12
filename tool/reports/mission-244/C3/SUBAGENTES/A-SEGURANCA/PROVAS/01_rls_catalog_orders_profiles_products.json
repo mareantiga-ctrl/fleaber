@@ -1,0 +1,305 @@
+{
+  "tables": {
+    "orders": {
+      "rls_enabled": true,
+      "rls_forced": false,
+      "policy_count": 6,
+      "policies": [
+        {
+          "polname": "Comprador pode atualizar a sua encomenda",
+          "polcmd": "w",
+          "using_expr": "(auth.uid() = buyer_id)",
+          "with_check": null,
+          "roles": "{authenticated}"
+        },
+        {
+          "polname": "Ver as próprias encomendas",
+          "polcmd": "r",
+          "using_expr": "((auth.uid() = buyer_id) OR (auth.uid() = seller_id))",
+          "with_check": null,
+          "roles": "{authenticated}"
+        },
+        {
+          "polname": "orders_admin_all",
+          "polcmd": "*",
+          "using_expr": "batata_is_admin()",
+          "with_check": "batata_is_admin()",
+          "roles": "{-}"
+        },
+        {
+          "polname": "orders_select_parties",
+          "polcmd": "r",
+          "using_expr": "((buyer_id = auth.uid()) OR (seller_id = auth.uid()))",
+          "with_check": null,
+          "roles": "{authenticated}"
+        },
+        {
+          "polname": "orders_update_buyer_own",
+          "polcmd": "w",
+          "using_expr": "(buyer_id = auth.uid())",
+          "with_check": "(buyer_id = auth.uid())",
+          "roles": "{authenticated}"
+        },
+        {
+          "polname": "orders_update_seller_own",
+          "polcmd": "w",
+          "using_expr": "(seller_id = auth.uid())",
+          "with_check": "(seller_id = auth.uid())",
+          "roles": "{authenticated}"
+        }
+      ],
+      "client_grants": [
+        {
+          "privilege_type": "DELETE",
+          "grantee": "anon"
+        },
+        {
+          "privilege_type": "INSERT",
+          "grantee": "anon"
+        },
+        {
+          "privilege_type": "REFERENCES",
+          "grantee": "anon"
+        },
+        {
+          "privilege_type": "SELECT",
+          "grantee": "anon"
+        },
+        {
+          "privilege_type": "TRIGGER",
+          "grantee": "anon"
+        },
+        {
+          "privilege_type": "UPDATE",
+          "grantee": "anon"
+        },
+        {
+          "privilege_type": "DELETE",
+          "grantee": "authenticated"
+        },
+        {
+          "privilege_type": "INSERT",
+          "grantee": "authenticated"
+        },
+        {
+          "privilege_type": "REFERENCES",
+          "grantee": "authenticated"
+        },
+        {
+          "privilege_type": "SELECT",
+          "grantee": "authenticated"
+        },
+        {
+          "privilege_type": "TRIGGER",
+          "grantee": "authenticated"
+        },
+        {
+          "privilege_type": "UPDATE",
+          "grantee": "authenticated"
+        }
+      ]
+    },
+    "profiles": {
+      "rls_enabled": true,
+      "rls_forced": false,
+      "policy_count": 6,
+      "policies": [
+        {
+          "polname": "Enable insert for authenticated users only",
+          "polcmd": "a",
+          "using_expr": null,
+          "with_check": "true",
+          "roles": "{authenticated}"
+        },
+        {
+          "polname": "Permitir criacao de perfil",
+          "polcmd": "a",
+          "using_expr": null,
+          "with_check": "true",
+          "roles": "{authenticated}"
+        },
+        {
+          "polname": "profiles_admin_select",
+          "polcmd": "r",
+          "using_expr": "batata_is_admin()",
+          "with_check": null,
+          "roles": "{-}"
+        },
+        {
+          "polname": "profiles_insert_own",
+          "polcmd": "a",
+          "using_expr": null,
+          "with_check": "(id = auth.uid())",
+          "roles": "{authenticated}"
+        },
+        {
+          "polname": "profiles_select_auth",
+          "polcmd": "r",
+          "using_expr": "(id = auth.uid())",
+          "with_check": null,
+          "roles": "{authenticated}"
+        },
+        {
+          "polname": "profiles_update_own",
+          "polcmd": "w",
+          "using_expr": "(id = auth.uid())",
+          "with_check": "(id = auth.uid())",
+          "roles": "{authenticated}"
+        }
+      ],
+      "client_grants": [
+        {
+          "privilege_type": "DELETE",
+          "grantee": "anon"
+        },
+        {
+          "privilege_type": "INSERT",
+          "grantee": "anon"
+        },
+        {
+          "privilege_type": "REFERENCES",
+          "grantee": "anon"
+        },
+        {
+          "privilege_type": "SELECT",
+          "grantee": "anon"
+        },
+        {
+          "privilege_type": "TRIGGER",
+          "grantee": "anon"
+        },
+        {
+          "privilege_type": "UPDATE",
+          "grantee": "anon"
+        },
+        {
+          "privilege_type": "DELETE",
+          "grantee": "authenticated"
+        },
+        {
+          "privilege_type": "INSERT",
+          "grantee": "authenticated"
+        },
+        {
+          "privilege_type": "REFERENCES",
+          "grantee": "authenticated"
+        },
+        {
+          "privilege_type": "SELECT",
+          "grantee": "authenticated"
+        },
+        {
+          "privilege_type": "TRIGGER",
+          "grantee": "authenticated"
+        },
+        {
+          "privilege_type": "UPDATE",
+          "grantee": "authenticated"
+        }
+      ]
+    },
+    "products": {
+      "rls_enabled": true,
+      "rls_forced": false,
+      "policy_count": 6,
+      "policies": [
+        {
+          "polname": "Vendedores editam os seus produtos",
+          "polcmd": "w",
+          "using_expr": "(auth.uid() = seller_id)",
+          "with_check": null,
+          "roles": "{-}"
+        },
+        {
+          "polname": "Vendedores inserem os seus produtos",
+          "polcmd": "a",
+          "using_expr": null,
+          "with_check": "(auth.uid() = seller_id)",
+          "roles": "{-}"
+        },
+        {
+          "polname": "products_admin_all",
+          "polcmd": "*",
+          "using_expr": "batata_is_admin()",
+          "with_check": "batata_is_admin()",
+          "roles": "{-}"
+        },
+        {
+          "polname": "products_select_anon_marketplace",
+          "polcmd": "r",
+          "using_expr": "((COALESCE(is_draft, false) = false) AND (list_on_marketplace = true) AND (COALESCE(is_sold, false) = false) AND (COALESCE(quantity, 0) > 0))",
+          "with_check": null,
+          "roles": "{anon}"
+        },
+        {
+          "polname": "products_select_live_checkout_shadow",
+          "polcmd": "r",
+          "using_expr": "((EXISTS ( SELECT 1\n   FROM (live_items li\n     JOIN lives l ON ((l.id = li.live_id)))\n  WHERE (((li.checkout_product_id = products.id) OR (li.product_id = products.id)) AND batata_live_is_broadcasting(l.id)))) OR (EXISTS ( SELECT 1\n   FROM orders o\n  WHERE ((o.buyer_id = auth.uid()) AND (o.product_id = products.id) AND (lower(TRIM(BOTH FROM COALESCE(o.status, ''::text))) <> ALL (ARRAY['cancelado'::text, 'cancelled'::text, 'expirado'::text, 'expired'::text]))))))",
+          "with_check": null,
+          "roles": "{authenticated}"
+        },
+        {
+          "polname": "products_select_marketplace_or_own",
+          "polcmd": "r",
+          "using_expr": "(((COALESCE(is_draft, false) = false) AND (list_on_marketplace = true) AND (COALESCE(is_sold, false) = false) AND (COALESCE(quantity, 0) > 0)) OR (seller_id = auth.uid()) OR (EXISTS ( SELECT 1\n   FROM orders o\n  WHERE ((o.product_id = products.id) AND (o.buyer_id = auth.uid())))))",
+          "with_check": null,
+          "roles": "{authenticated}"
+        }
+      ],
+      "client_grants": [
+        {
+          "privilege_type": "DELETE",
+          "grantee": "anon"
+        },
+        {
+          "privilege_type": "INSERT",
+          "grantee": "anon"
+        },
+        {
+          "privilege_type": "REFERENCES",
+          "grantee": "anon"
+        },
+        {
+          "privilege_type": "SELECT",
+          "grantee": "anon"
+        },
+        {
+          "privilege_type": "TRIGGER",
+          "grantee": "anon"
+        },
+        {
+          "privilege_type": "UPDATE",
+          "grantee": "anon"
+        },
+        {
+          "privilege_type": "DELETE",
+          "grantee": "authenticated"
+        },
+        {
+          "privilege_type": "INSERT",
+          "grantee": "authenticated"
+        },
+        {
+          "privilege_type": "REFERENCES",
+          "grantee": "authenticated"
+        },
+        {
+          "privilege_type": "SELECT",
+          "grantee": "authenticated"
+        },
+        {
+          "privilege_type": "TRIGGER",
+          "grantee": "authenticated"
+        },
+        {
+          "privilege_type": "UPDATE",
+          "grantee": "authenticated"
+        }
+      ]
+    }
+  },
+  "at": "2026-11-12T15:42:36.607338+00:00",
+  "mission": "C3-243",
+  "subagent": "A-SEGURANCA",
+  "project": "bpmpkzwnrbmuqnhgdscf"
+}

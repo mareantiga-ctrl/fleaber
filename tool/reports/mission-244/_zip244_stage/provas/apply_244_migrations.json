@@ -1,0 +1,99 @@
+{
+  "connected": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "migrations": [
+    {
+      "file": "20261112094400_c1_244_quote_hand_modality_mismatch_batata.sql",
+      "ok": true,
+      "error": null
+    },
+    {
+      "file": "20261112094401_c1_244_bundle_confirm_quote_persist_batata.sql",
+      "ok": true,
+      "error": null
+    },
+    {
+      "file": "20261112094402_c1_244_expire_queue_gc_batata.sql",
+      "ok": true,
+      "error": null
+    },
+    {
+      "file": "20261112094403_c1_244_pickup_quote_is_pickup_batata.sql",
+      "ok": true,
+      "error": null
+    },
+    {
+      "file": "20261112094404_c1_244_grants_chat_pairing_batata.sql",
+      "ok": true,
+      "error": null
+    }
+  ],
+  "checks": {
+    "quote_no_modality_hand_early_zero": {
+      "ok": true
+    },
+    "quote_pickup_helper": {
+      "ok": true
+    },
+    "quote_missing_modality": {
+      "ok": true
+    },
+    "bundle_confirm_sets_guc": {
+      "ok": true
+    },
+    "expire_gc_fn": {
+      "ok": true
+    },
+    "expire_gc_tick": {
+      "ok": true,
+      "result": {
+        "ok": true,
+        "limit": 200,
+        "gc_terminal_no_stripe": 35
+      }
+    },
+    "expire_queue_open": {
+      "open_count": 2,
+      "ok": true
+    },
+    "verify_cron": {
+      "ok": true,
+      "has_queue_metric": true,
+      "body": {
+        "ok": true,
+        "jobs": [
+          {
+            "ok": true,
+            "job_name": "batata_expire_stale_commerce_checkouts",
+            "cron_jobid": 7,
+            "install_ok": true,
+            "matched_jobname": "batata_expire_stale_commerce_checkouts"
+          },
+          {
+            "ok": true,
+            "job_name": "reconcile_stale_checkouts",
+            "cron_jobid": 10,
+            "install_ok": true,
+            "matched_jobname": "reconcile_stale_checkouts"
+          },
+          {
+            "ok": true,
+            "job_name": "reconcile_pending_payouts",
+            "cron_jobid": 11,
+            "install_ok": true,
+            "matched_jobname": "reconcile_pending_payouts"
+          }
+        ],
+        "efficacy_ok": false,
+        "expire_queue": {
+          "open_count": 2,
+          "efficacy_ok": false,
+          "lag_seconds": 3606
+        }
+      }
+    },
+    "pairing_anon_revoked": {
+      "ok": true
+    }
+  },
+  "pass": true
+}

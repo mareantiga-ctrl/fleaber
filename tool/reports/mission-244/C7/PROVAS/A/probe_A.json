@@ -1,0 +1,453 @@
+{
+  "domain": "A",
+  "host": "db.bpmpkzwnrbmuqnhgdscf.supabase.co:5432",
+  "protection_fee": [
+    {
+      "items": 1000,
+      "ship": 299,
+      "sql": 130,
+      "indep": 130,
+      "match": true
+    },
+    {
+      "items": 710,
+      "ship": 0,
+      "sql": 101,
+      "indep": 101,
+      "match": true
+    },
+    {
+      "items": 30,
+      "ship": 0,
+      "sql": 67,
+      "indep": 67,
+      "match": true
+    },
+    {
+      "items": 500,
+      "ship": 449,
+      "sql": 112,
+      "indep": 112,
+      "match": true
+    },
+    {
+      "items": 2599,
+      "ship": 0,
+      "sql": 195,
+      "indep": 195,
+      "match": true
+    },
+    {
+      "items": 1,
+      "ship": 0,
+      "sql": 65,
+      "indep": 65,
+      "match": true
+    },
+    {
+      "items": 9999,
+      "ship": 899,
+      "sql": 610,
+      "indep": 610,
+      "match": true
+    }
+  ],
+  "fee_fn_snip": "CREATE OR REPLACE FUNCTION public.batata_commerce_protection_fee_cents(p_items_cents integer, p_shipping_cents integer)\n RETURNS integer\n LANGUAGE sql\n IMMUTABLE\nAS $function$\r\n  select greatest(\r\n    0,\r\n    round(65 + 0.05 * (greatest(coalesce(p_items_cents, 0), 0)\r\n                       + greatest(coalesce(p_shipping_cents, 0), 0)))::int\r\n  );\r\n$function$\n",
+  "fn_batata_bundle_mark_purchased": {
+    "exists": true,
+    "len": 2089,
+    "grants": [
+      "postgres",
+      "service_role"
+    ],
+    "mentions_client_price": false,
+    "uses_catalog_price": false
+  },
+  "fn_batata_commerce_revalidate_lines": {
+    "exists": false,
+    "len": 0,
+    "grants": [],
+    "mentions_client_price": false,
+    "uses_catalog_price": false
+  },
+  "fn_batata_bundle_quote_before_pay": {
+    "exists": false,
+    "len": 0,
+    "grants": [],
+    "mentions_client_price": false,
+    "uses_catalog_price": false
+  },
+  "fn_batata_commerce_checkout_begin": {
+    "exists": true,
+    "len": 16103,
+    "grants": [
+      "anon",
+      "authenticated",
+      "postgres",
+      "service_role"
+    ],
+    "mentions_client_price": false,
+    "uses_catalog_price": true
+  },
+  "paid_recon_lines": [
+    {
+      "oid": "d896fe22",
+      "paid": 1325,
+      "items": 1200,
+      "ship": 0,
+      "prot": 125,
+      "indep": 1325,
+      "match": true,
+      "aid": "0cdc864d",
+      "method": "Pagamento na App",
+      "status": "pago",
+      "bundle": false
+    },
+    {
+      "oid": "9c08edb4",
+      "paid": 1061,
+      "items": 650,
+      "ship": 299,
+      "prot": 112,
+      "indep": 1061,
+      "match": true,
+      "aid": "5f81287d",
+      "method": "Pagamento na App",
+      "status": "cancelado",
+      "bundle": false
+    },
+    {
+      "oid": "a10eae79",
+      "paid": 1061,
+      "items": 650,
+      "ship": 299,
+      "prot": 112,
+      "indep": 1061,
+      "match": true,
+      "aid": "47940651",
+      "method": "Pagamento na App",
+      "status": "pago",
+      "bundle": false
+    },
+    {
+      "oid": "99ddab35",
+      "paid": 1068,
+      "items": 656,
+      "ship": 299,
+      "prot": 113,
+      "indep": 1068,
+      "match": true,
+      "aid": "",
+      "method": "Pagamento na app",
+      "status": "pago",
+      "bundle": false
+    },
+    {
+      "oid": "44bed8e6",
+      "paid": 641,
+      "items": 100,
+      "ship": 449,
+      "prot": 92,
+      "indep": 641,
+      "match": true,
+      "aid": "",
+      "method": "Pagamento na app",
+      "status": "pago",
+      "bundle": false
+    },
+    {
+      "oid": "5635e6c8",
+      "paid": 549,
+      "items": 100,
+      "ship": 449,
+      "prot": 92,
+      "indep": 641,
+      "match": false,
+      "aid": "",
+      "method": "stripe",
+      "status": "pago",
+      "bundle": false
+    },
+    {
+      "oid": "d0213040",
+      "paid": 549,
+      "items": 100,
+      "ship": 449,
+      "prot": 92,
+      "indep": 641,
+      "match": false,
+      "aid": "",
+      "method": "stripe",
+      "status": "pago",
+      "bundle": false
+    },
+    {
+      "oid": "710f89da",
+      "paid": 399,
+      "items": 100,
+      "ship": 299,
+      "prot": 85,
+      "indep": 484,
+      "match": false,
+      "aid": "",
+      "method": "stripe",
+      "status": "pago",
+      "bundle": false
+    },
+    {
+      "oid": "841bd0fb",
+      "paid": 523,
+      "items": 350,
+      "ship": 299,
+      "prot": 97,
+      "indep": 746,
+      "match": false,
+      "aid": "d9d3dac6",
+      "method": "Pagamento na App",
+      "status": "pago",
+      "bundle": true
+    },
+    {
+      "oid": "ccb2de05",
+      "paid": 748,
+      "items": 500,
+      "ship": 299,
+      "prot": 105,
+      "indep": 904,
+      "match": false,
+      "aid": "d9d3dac6",
+      "method": "Pagamento na App",
+      "status": "pago",
+      "bundle": true
+    },
+    {
+      "oid": "62cd3493",
+      "paid": 748,
+      "items": 500,
+      "ship": 299,
+      "prot": 105,
+      "indep": 904,
+      "match": false,
+      "aid": "41973b8f",
+      "method": "Pagamento na App",
+      "status": "pago",
+      "bundle": true
+    },
+    {
+      "oid": "6d06d1c2",
+      "paid": 523,
+      "items": 350,
+      "ship": 299,
+      "prot": 97,
+      "indep": 746,
+      "match": false,
+      "aid": "41973b8f",
+      "method": "Pagamento na App",
+      "status": "pago",
+      "bundle": true
+    },
+    {
+      "oid": "0c3c6d58",
+      "paid": 748,
+      "items": 500,
+      "ship": 299,
+      "prot": 105,
+      "indep": 904,
+      "match": false,
+      "aid": "218b7ffe",
+      "method": "Pagamento na App",
+      "status": "pago",
+      "bundle": true
+    },
+    {
+      "oid": "22ef1fa4",
+      "paid": 523,
+      "items": 350,
+      "ship": 299,
+      "prot": 97,
+      "indep": 746,
+      "match": false,
+      "aid": "218b7ffe",
+      "method": "Pagamento na App",
+      "status": "pago",
+      "bundle": true
+    },
+    {
+      "oid": "0dd2e795",
+      "paid": 523,
+      "items": 350,
+      "ship": 299,
+      "prot": 97,
+      "indep": 746,
+      "match": false,
+      "aid": "299e0bdf",
+      "method": "Pagamento na App",
+      "status": "pago",
+      "bundle": true
+    },
+    {
+      "oid": "63d2851e",
+      "paid": 748,
+      "items": 500,
+      "ship": 299,
+      "prot": 105,
+      "indep": 904,
+      "match": false,
+      "aid": "299e0bdf",
+      "method": "Pagamento na App",
+      "status": "pago",
+      "bundle": true
+    },
+    {
+      "oid": "670b81ab",
+      "paid": 3589,
+      "items": 3200,
+      "ship": 0,
+      "prot": 225,
+      "indep": 3425,
+      "match": false,
+      "aid": "",
+      "method": "Pagamento na App",
+      "status": "pago",
+      "bundle": true
+    },
+    {
+      "oid": "44d5a209",
+      "paid": 3196,
+      "items": 2850,
+      "ship": 0,
+      "prot": 208,
+      "indep": 3058,
+      "match": false,
+      "aid": "",
+      "method": "Pagamento na App",
+      "status": "pago",
+      "bundle": true
+    },
+    {
+      "oid": "05ab110e",
+      "paid": 1955,
+      "items": 1450,
+      "ship": 0,
+      "prot": 138,
+      "indep": 1588,
+      "match": false,
+      "aid": "",
+      "method": "Pagamento na app",
+      "status": "pago",
+      "bundle": false
+    },
+    {
+      "oid": "be47a420",
+      "paid": 3793,
+      "items": 3200,
+      "ship": 0,
+      "prot": 225,
+      "indep": 3425,
+      "match": false,
+      "aid": "",
+      "method": "Pagamento na app",
+      "status": "pago",
+      "bundle": false
+    },
+    {
+      "oid": "8481dc35",
+      "paid": 2522,
+      "items": 1990,
+      "ship": 0,
+      "prot": 165,
+      "indep": 2155,
+      "match": false,
+      "aid": "",
+      "method": "Pagamento na app",
+      "status": "pago",
+      "bundle": false
+    }
+  ],
+  "attempt_recon": [
+    {
+      "aid": "0cdc864d",
+      "items": 1200,
+      "ship": 0,
+      "prot": 125,
+      "total": 1325,
+      "sum_paid": 1325,
+      "n": 1,
+      "sum_eq_total": true,
+      "arith_ok": true
+    },
+    {
+      "aid": "5f81287d",
+      "items": 650,
+      "ship": 299,
+      "prot": 112,
+      "total": 1061,
+      "sum_paid": 1061,
+      "n": 1,
+      "sum_eq_total": true,
+      "arith_ok": true
+    },
+    {
+      "aid": "47940651",
+      "items": 650,
+      "ship": 299,
+      "prot": 112,
+      "total": 1061,
+      "sum_paid": 1061,
+      "n": 1,
+      "sum_eq_total": true,
+      "arith_ok": true
+    },
+    {
+      "aid": "d9d3dac6",
+      "items": 850,
+      "ship": 299,
+      "prot": 122,
+      "total": 1271,
+      "sum_paid": 1271,
+      "n": 2,
+      "sum_eq_total": true,
+      "arith_ok": true
+    },
+    {
+      "aid": "41973b8f",
+      "items": 850,
+      "ship": 299,
+      "prot": 122,
+      "total": 1271,
+      "sum_paid": 1271,
+      "n": 2,
+      "sum_eq_total": true,
+      "arith_ok": true
+    },
+    {
+      "aid": "218b7ffe",
+      "items": 850,
+      "ship": 299,
+      "prot": 122,
+      "total": 1271,
+      "sum_paid": 1271,
+      "n": 2,
+      "sum_eq_total": true,
+      "arith_ok": true
+    },
+    {
+      "aid": "299e0bdf",
+      "items": 850,
+      "ship": 299,
+      "prot": 122,
+      "total": 1271,
+      "sum_paid": 1271,
+      "n": 2,
+      "sum_eq_total": true,
+      "arith_ok": true
+    }
+  ],
+  "money_guard": {
+    "price_total": true,
+    "contract_unit": true,
+    "amount_paid": true,
+    "shipping_charged": true,
+    "funds_hold": true
+  }
+}

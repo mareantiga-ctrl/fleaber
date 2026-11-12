@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -10,6 +9,8 @@ import '/utils/fleaber_colors.dart';
 import '/utils/fleaber_logger.dart';
 import '/utils/live_publish_config.dart';
 import '/utils/mux_urls.dart';
+import '/widgets/mux_web_hls_stub.dart'
+    if (dart.library.html) '/widgets/mux_web_hls_web.dart';
 
 /// Player HLS Mux — leve, ecrã cheio com [BoxFit.cover].
 class MuxHlsPlayer extends StatefulWidget {
@@ -27,6 +28,7 @@ class MuxHlsPlayer extends StatefulWidget {
     this.vodControlsAtTop = false,
     this.vodControlsTopInset = 0,
     this.onPlaybackTick,
+    this.onProvideSeek,
   });
 
   final String url;
@@ -54,11 +56,15 @@ class MuxHlsPlayer extends StatefulWidget {
   /// Posição do vídeo (gravação) — sincronizar chat replay.
   final void Function(Duration position, Duration duration)? onPlaybackTick;
 
+  /// H-05: expõe seek ao shell do player (barra por cima dos overlays).
+  final void Function(void Function(Duration position) seekTo)? onProvideSeek;
+
   @override
   State<MuxHlsPlayer> createState() => _MuxHlsPlayerState();
 }
 
-class _MuxHlsPlayerState extends State<MuxHlsPlayer> {
+class _MuxHlsPlayerState extends State<MuxHlsPlayer>
+    with WidgetsBindingObserver {
   VideoPlayerController? _controller;
   bool _ready = false;
   bool _waiting = true;
@@ -69,7 +75,8 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer> {
   bool _codecFailureSeen = false;
   String? _activeUrl;
   bool _activeIsRecording = false;
-  bool _vodControlsVisible = false;
+  /// Gravados: scrubber sempre acessível (H-05) — não depende de tap.
+  bool _vodControlsVisible = true;
   Timer? _vodControlsHideTimer;
   bool _vodDragging = false;
 
@@ -87,7 +94,7 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer> {
   }
 
   bool get _androidCompat =>
-      !kIsWeb && Platform.isAndroid;
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   bool _isCodecError(Object e) {
     final s = e.toString();
@@ -99,9 +106,27 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _activeUrl = widget.url;
     _activeIsRecording = widget.isRecording;
     _init();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final c = _controller;
+    if (c == null || !c.value.isInitialized) return;
+    // Lab/web: pausar HLS quando o separador/iframe não está activo — evita
+    // queimar minutos Mux com o player «escondido» noutro ecrã do Fleaber.
+    if (state == AppLifecycleState.resumed) {
+      if (_isLive || widget.looping) {
+        unawaited(c.play());
+      }
+    } else if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      unawaited(c.pause());
+    }
   }
 
   @override
@@ -126,6 +151,27 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer> {
   Future<void> _init() async {
     final url = (_activeUrl ?? widget.url).trim();
     if (url.isEmpty) return;
+
+    // Chrome/Edge desktop: video_player não toca HLS — player Mux (web).
+    if (kIsWeb) {
+      if (mounted) {
+        setState(() {
+          _ready = true;
+          _waiting = false;
+          _statusMessage = null;
+        });
+      }
+      unawaited(
+        FleaberLogger.instance.event('video.playback.ready', {
+          'url': url,
+          'live_id': widget.liveId,
+          'is_recording': widget.isRecording,
+          'is_live': _isLive,
+          'web_mux_player': true,
+        }),
+      );
+      return;
+    }
 
     if (_isLive) {
       if (mounted) {
@@ -189,6 +235,7 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer> {
               _vodControlsVisible = true;
             }
           });
+          _publishSeekApi();
           if (widget.isRecording) {
             _scheduleHideVodControls();
           }
@@ -393,6 +440,8 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer> {
   }
 
   void _scheduleHideVodControls() {
+    // H-05: em VOD manter a timeline visível para seek; só live esconde.
+    if (widget.isRecording || _activeIsRecording) return;
     _vodControlsHideTimer?.cancel();
     if (!_vodControlsVisible) return;
     _vodControlsHideTimer = Timer(const Duration(seconds: 4), () {
@@ -412,6 +461,25 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer> {
     await c.seekTo(target);
     _scheduleHideVodControls();
     if (mounted) setState(() {});
+  }
+
+  Future<void> _seekToAbsolute(Duration target) async {
+    final c = _controller;
+    if (c == null || !c.value.isInitialized) return;
+    final dur = c.value.duration;
+    var t = target;
+    if (t.isNegative) t = Duration.zero;
+    if (dur > Duration.zero && t > dur) t = dur;
+    await c.seekTo(t);
+    if (mounted) setState(() {});
+  }
+
+  void _publishSeekApi() {
+    final provide = widget.onProvideSeek;
+    if (provide == null) return;
+    provide((position) {
+      unawaited(_seekToAbsolute(position));
+    });
   }
 
   Future<void> _togglePlayPause() async {
@@ -556,6 +624,7 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _vodControlsHideTimer?.cancel();
     _disposeController();
     super.dispose();
@@ -576,6 +645,22 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer> {
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
+    final playUrl = (_activeUrl ?? widget.url).trim();
+
+    // Web (Chrome/Edge): iframe Mux — HLS nativo do browser não chega.
+    if (kIsWeb && _ready && playUrl.isNotEmpty) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          buildMuxWebHlsPlayer(
+            url: playUrl,
+            isRecording: _activeIsRecording,
+            fit: widget.fit,
+            onRetry: _retry,
+          ),
+        ],
+      );
+    }
 
     if (_ready && controller != null && controller.value.isInitialized) {
       return GestureDetector(

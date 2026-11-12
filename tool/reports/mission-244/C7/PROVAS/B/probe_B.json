@@ -1,0 +1,236 @@
+{
+  "domain": "B",
+  "host": "db.bpmpkzwnrbmuqnhgdscf.supabase.co:5432",
+  "attempt_status": [
+    {
+      "status": "timed_out",
+      "n": 51,
+      "expired": 51,
+      "no_pi": 51,
+      "no_cs": 51
+    },
+    {
+      "status": "payment_abandoned",
+      "n": 22,
+      "expired": 20,
+      "no_pi": 22,
+      "no_cs": 22
+    },
+    {
+      "status": "payment_succeeded",
+      "n": 5,
+      "expired": 5,
+      "no_pi": 0,
+      "no_cs": 0
+    },
+    {
+      "status": "payment_processing",
+      "n": 3,
+      "expired": 0,
+      "no_pi": 3,
+      "no_cs": 2
+    }
+  ],
+  "expire": {
+    "name": "batata_expire_stale_commerce_checkouts",
+    "grants": [
+      "postgres",
+      "service_role"
+    ],
+    "priv_auth": false,
+    "priv_anon": false,
+    "service_gate": true,
+    "mentions_cs_": true,
+    "mentions_orders": true,
+    "snip": "CREATE OR REPLACE FUNCTION public.batata_expire_stale_commerce_checkouts(p_limit integer DEFAULT 100)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_role text := coalesce(auth.role(), '');\n  r record;\n  v_n int := 0;\n  v_queued int := 0;\n  v_direct int := 0;\n  v_h int;\n  v_o int;\n  v_lim int := greatest(1, least(coalesce(p_limit, 100), 500));\n  v_has_stripe boolean;\nbegin\n  if v_role is distinct from 'service_role'\n     and current_user is distinct from 'postgres' then\n    raise exception 'forbidden' using errcode = '42501';\n  end if;\n\n  for r in\n    select a.id, a.status, a.stripe_checkout_session_id, a.stripe_payment_intent_id\n    from public.commerce_checkout_attempts a\n    where a.expires_at is not null\n      and a.expires_at < timezone('utc', now())\n      and lower(trim(coalesce(a.status, ''))) in (\n        'drafted', 'payme"
+  },
+  "fn_batata_stripe_record_verified_op": {
+    "grants": [
+      "postgres",
+      "service_role"
+    ],
+    "priv_auth": false,
+    "priv_anon": false,
+    "mentions_live": true,
+    "service_gate": false,
+    "len": 3576
+  },
+  "fn_batata_stripe_has_verified_op": {
+    "grants": [
+      "postgres",
+      "service_role"
+    ],
+    "priv_auth": false,
+    "priv_anon": false,
+    "mentions_live": false,
+    "service_gate": false,
+    "len": 1387
+  },
+  "fn_batata_settle_live_tip_from_stripe": {
+    "grants": [
+      "postgres",
+      "service_role"
+    ],
+    "priv_auth": false,
+    "priv_anon": false,
+    "mentions_live": false,
+    "service_gate": true,
+    "len": 2852
+  },
+  "dup_cs": [
+    {
+      "cs": "cs_test_a1TYNIopsOzaWjQh2nFb",
+      "n": 2
+    },
+    {
+      "cs": "cs_test_a1ir3LPNpUm1jeWF962z",
+      "n": 2
+    },
+    {
+      "cs": "cs_test_a1MpCA8HvPAF4xKxkGaf",
+      "n": 2
+    },
+    {
+      "cs": "cs_test_a1pmCP2UOGZAKnQZtA4m",
+      "n": 2
+    },
+    {
+      "cs": "cs_test_a1IGo4x7kK1cLITN2Xnh",
+      "n": 2
+    },
+    {
+      "cs": "cs_test_a1OhS7YvxibcVdF8kVOL",
+      "n": 2
+    }
+  ],
+  "zombies_processing_no_pi": {
+    "n": 0,
+    "oldest": "None",
+    "newest": "None"
+  },
+  "dup_idempotency": [],
+  "pago_stripe_method_no_ids": 1,
+  "recent_paid_stripe_fields": [
+    {
+      "oid": "d896fe22",
+      "status": "pago",
+      "method": "Pagamento na App",
+      "paid": 1325,
+      "has_pi": true,
+      "has_cs": true
+    },
+    {
+      "oid": "9c08edb4",
+      "status": "cancelado",
+      "method": "Pagamento na App",
+      "paid": 1061,
+      "has_pi": true,
+      "has_cs": true
+    },
+    {
+      "oid": "a10eae79",
+      "status": "pago",
+      "method": "Pagamento na App",
+      "paid": 1061,
+      "has_pi": true,
+      "has_cs": true
+    },
+    {
+      "oid": "99ddab35",
+      "status": "pago",
+      "method": "Pagamento na app",
+      "paid": 1068,
+      "has_pi": true,
+      "has_cs": true
+    },
+    {
+      "oid": "44bed8e6",
+      "status": "pago",
+      "method": "Pagamento na app",
+      "paid": 641,
+      "has_pi": true,
+      "has_cs": true
+    },
+    {
+      "oid": "5635e6c8",
+      "status": "pago",
+      "method": "stripe",
+      "paid": 549,
+      "has_pi": true,
+      "has_cs": false
+    },
+    {
+      "oid": "d0213040",
+      "status": "pago",
+      "method": "stripe",
+      "paid": 549,
+      "has_pi": true,
+      "has_cs": false
+    },
+    {
+      "oid": "710f89da",
+      "status": "pago",
+      "method": "stripe",
+      "paid": 399,
+      "has_pi": false,
+      "has_cs": false
+    },
+    {
+      "oid": "841bd0fb",
+      "status": "pago",
+      "method": "Pagamento na App",
+      "paid": 523,
+      "has_pi": true,
+      "has_cs": true
+    },
+    {
+      "oid": "ccb2de05",
+      "status": "pago",
+      "method": "Pagamento na App",
+      "paid": 748,
+      "has_pi": true,
+      "has_cs": true
+    },
+    {
+      "oid": "62cd3493",
+      "status": "pago",
+      "method": "Pagamento na App",
+      "paid": 748,
+      "has_pi": true,
+      "has_cs": true
+    },
+    {
+      "oid": "6d06d1c2",
+      "status": "pago",
+      "method": "Pagamento na App",
+      "paid": 523,
+      "has_pi": true,
+      "has_cs": true
+    },
+    {
+      "oid": "0c3c6d58",
+      "status": "pago",
+      "method": "Pagamento na App",
+      "paid": 748,
+      "has_pi": true,
+      "has_cs": true
+    },
+    {
+      "oid": "22ef1fa4",
+      "status": "pago",
+      "method": "Pagamento na App",
+      "paid": 523,
+      "has_pi": true,
+      "has_cs": true
+    },
+    {
+      "oid": "0dd2e795",
+      "status": "pago",
+      "method": "Pagamento na App",
+      "paid": 523,
+      "has_pi": true,
+      "has_cs": true
+    }
+  ],
+  "bind_candidates": []
+}

@@ -15,7 +15,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # In iOS, build-name is used as CFBundleShortVersionString while build-number used as CFBundleVersion.
 # Read more about iOS versioning at
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
-version: 1.0.0+1
+version: 1.0.0+2048
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
@@ -37,6 +37,8 @@ dependencies:
   chewie: 1.11.3
   collection: 1.19.1
   csslib: 1.0.2
+  firebase_core: ^3.8.1
+  firebase_messaging: ^15.1.5
   flutter_animate: 4.5.0
   flutter_cache_manager: 3.4.1
   flutter_rating_bar: 4.0.1
@@ -62,6 +64,7 @@ dependencies:
   path_provider_windows: 2.3.0
   postgrest: 2.4.2
   provider: 6.1.5
+  mobile_scanner: ^7.1.3
   permission_handler:
   realtime_client: 2.5.0
   rxdart: 0.27.7
@@ -106,11 +109,16 @@ dependencies:
   cupertino_icons: ^1.0.0
   image_picker: ^1.2.2
   smooth_page_indicator: ^1.2.0+1
+  file_picker: ^11.0.3
 
 dependency_overrides:
   http: 1.4.0
   rxdart: 0.27.7
   uuid: ^4.0.0
+  # Fleaber: adaptOutputFormat so portrait capture crop-fills (TCL 720x720?720x1280).
+  # See 03-live-vertical-source-fix-v2/ and third_party/flutter_webrtc.
+  flutter_webrtc:
+    path: third_party/flutter_webrtc
 
 dev_dependencies:
   flutter_lints: 4.0.0
@@ -133,11 +141,14 @@ flutter:
   assets:
     - assets/fonts/
     - assets/images/
+    - assets/images/hub_landing/
+    - assets/images/hub_landing/brands/
     - assets/videos/
     - assets/audios/
     - assets/rive_animations/
     - assets/pdfs/
     - assets/jsons/
+    - assets/live_covers/
 
 
 

@@ -15,6 +15,7 @@
 6. `20261113094700` bag dismiss + empty
 7. `20261113094701` notif dedupe
 8. `20261113094702` attempt mirror RPC (dry_run default)
+9. `20261113094703` pago requires amount_paid_cents guard
 
 ## Pós-APPLY testes
 1. `sql_regression_247_bag_finance.sql` em staging

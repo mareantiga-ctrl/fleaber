@@ -82,5 +82,25 @@ void main() {
       expect(r.requestKindOrDefault, 'guaranteed');
       expect(r.status, 'accepted');
     });
+
+    test('bag_hold_none pending is cancellable (empty-bag eligible)', () {
+      expect(
+        LiveReservationQueueService.buyerCanCancelBagReservation(
+          status: 'pending',
+          requestKind: 'bag_hold_none',
+        ),
+        isTrue,
+      );
+    });
+
+    test('rejected without dismiss is dismissable', () {
+      expect(
+        LiveReservationQueueService.buyerCanDismissTerminalBagReservation(
+          status: 'rejected',
+          notes: 'seller_refused',
+        ),
+        isTrue,
+      );
+    });
   });
 }

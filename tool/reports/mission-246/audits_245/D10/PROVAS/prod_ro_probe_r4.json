@@ -1,0 +1,502 @@
+{
+  "connected": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "probes": {
+    "raffle_bonus_def_markers": {
+      "cols": [
+        "anon_x",
+        "auth_x",
+        "secdef",
+        "has_guards",
+        "head"
+      ],
+      "rows": [
+        [
+          true,
+          true,
+          true,
+          true,
+          "CREATE OR REPLACE FUNCTION public.batata_award_live_raffle_purchase_bonus(p_order_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\r\ndeclare\r\n  v_uid uuid := auth.uid();\r\n  v_order public.orders%rowtype;\r\n  v_raffle public.live_raffles%rowtype;\r\n  v_award jsonb;\r\nbegin\r\n  if v_uid is null or p_order_id is null then\r\n    return jsonb_build_object('ok', false, 'error', 'auth_required');\r\n  end if;\r\n\r\n  select * into v_order from public.orders where id = p_order_id;\r\n  if v_order.id is null then\r\n    return jsonb_build_object('ok', false, 'error', 'order_not_found');\r\n  end if;\r\n\r\n  if v_order.buyer_id is distinct from v_uid then\r\n    return jsonb_build_object('ok', false, 'error', 'not_buyer');\r\n  end if;\r\n\r\n  if lower(trim(coalesce(v_order.status, ''))) not in (\r\n    'pago', 'paid', 'enviado', 'concluido', 'concluído', 'entregue'\r\n  ) then\r\n    return jsonb_build_object('ok', false, 'error', 'order_not_paid');\r\n  end if;\r\n\r\n  if v_order.live_id is null then\r\n    return jsonb_build_object('ok', false, 'error', 'not_live_order');\r\n  end if;\r\n\r\n  select * into v_raffle\r\n  from public.live_raffles r\r\n  where r.live_id = v_order.live_id\r\n    and r.status = 'active'\r\n  order by r.created_at desc, r.id desc\r\n  limit 1;\r\n\r\n  if v_raffle.id is null then\r\n    return jsonb_build_object('ok', false, 'error', 'no_active_raffle');\r\n  end if;\r\n\r\n  if not exists (\r\n    select 1 from public.live_raffle_entries e\r\n    where e.raffle_id = v_raffle.id and e.user_id = v_uid\r\n  ) then\r\n    return jsonb_build_object('ok', false, 'error', 'join_required');\r\n  end if;\r\n\r\n  v_award := public.batata_award_live_raffle_tickets(\r\n    v_raffle.id,\r\n    v_uid,\r\n    'purchase',\r\n    2,\r\n    'purchase_order:' || p_order_id::text\r\n  );\r\n\r\n  if coalesce("
+        ]
+      ]
+    },
+    "is_admin_defs": {
+      "cols": [
+        "proname",
+        "args",
+        "head"
+      ],
+      "rows": [
+        [
+          "batata_is_admin",
+          "",
+          "CREATE OR REPLACE FUNCTION public.batata_is_admin()\n RETURNS boolean\n LANGUAGE sql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\n  select exists (\n    select 1\n    from public.profiles p\n    where p.id = auth.uid()\n      and lower(coalesce(p.user_type, '')) in (\n        'admin',\n        'administrador',\n        'administracao',\n        -- legado tipográfico (SEC-001 impede JWT promover-se a isto)\n        'admim'\n      )\n  );\n$function$\n"
+        ],
+        [
+          "batata_is_platform_admin",
+          "p_uid uuid",
+          "CREATE OR REPLACE FUNCTION public.batata_is_platform_admin(p_uid uuid)\n RETURNS boolean\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_uid uuid := auth.uid();\n  v_role text := coalesce(auth.role(), '');\nbegin\n  if v_role is distinct from 'service_role'\n     and not coalesce(public.batata_is_admin(), false)\n     and (v_uid is null or v_uid is distinct from p_uid) then\n    raise exception 'admin_oracle_forbidden' using errcode = '42501';\n  end if;\n  return coalesce(\n    (\n      select lower(trim(coalesce(p.user_type, ''))) in (\n        'admin', 'admim', 'administrador', 'administracao', 'administração'\n      )\n      from public.profiles p where p.id = p_uid\n    ),\n    false\n  );\nend;\n$function$\n"
+        ]
+      ]
+    },
+    "notifications_view_def": {
+      "cols": [
+        "def",
+        "anon_s",
+        "auth_s"
+      ],
+      "rows": [
+        [
+          " SELECT f.id AS favorite_id,\n    f.created_at,\n    p.seller_id AS target_user_id,\n    p.title AS product_title,\n    pr.full_name AS sender_name,\n    pr.photo_url AS sender_photo,\n    f.user_id AS sender_id\n   FROM favorites f\n     JOIN products p ON f.product_id = p.id\n     JOIN profiles pr ON f.user_id = pr.id\n  WHERE p.seller_id = auth.uid();",
+          true,
+          true
+        ]
+      ]
+    },
+    "paid_zero_orders": {
+      "cols": [
+        "id",
+        "status",
+        "amount_paid_cents",
+        "price_total",
+        "shipping_method",
+        "shipping_modality",
+        "payment_method",
+        "sess_prefix",
+        "created_at"
+      ],
+      "rows": [
+        [
+          "e4af68b6-1bda-4759-81b7-eb80c86d74bd",
+          "pago",
+          null,
+          "8.50",
+          "Envio Transportadora (DPD)",
+          "shop_to_shop",
+          "Pagamento na App",
+          "",
+          "2026-11-04T08:03:16.470985+00:00"
+        ],
+        [
+          "df9e422c-c17f-479a-a12c-d3c08b2be4a4",
+          "pago",
+          null,
+          "9.99",
+          null,
+          null,
+          null,
+          "",
+          "2026-10-26T17:20:17.036630+00:00"
+        ],
+        [
+          "70652ca0-9ce9-4f29-9a21-a2c60c7c316a",
+          "pago",
+          null,
+          "12.5",
+          null,
+          null,
+          null,
+          "",
+          "2026-10-26T17:12:25.814086+00:00"
+        ],
+        [
+          "733e160b-af6c-4b32-89f4-f00e31c5a961",
+          "pago",
+          null,
+          "12.5",
+          null,
+          null,
+          null,
+          "",
+          "2026-10-26T17:12:25.563686+00:00"
+        ],
+        [
+          "a3463c27-62c3-4fba-831a-b315ef253033",
+          "pago",
+          null,
+          "28.5",
+          null,
+          null,
+          null,
+          "",
+          "2026-10-26T16:57:29.688490+00:00"
+        ]
+      ]
+    },
+    "money_fn_rest": {
+      "cols": [
+        "proname",
+        "anon_x",
+        "auth_x",
+        "secdef"
+      ],
+      "rows": [
+        [
+          "batata_close_pending_for_stock",
+          false,
+          false,
+          true
+        ],
+        [
+          "batata_generate_auto_feedback",
+          false,
+          false,
+          true
+        ],
+        [
+          "batata_invoke_reconcile_pending_payouts",
+          false,
+          false,
+          true
+        ],
+        [
+          "batata_invoke_reconcile_stale_checkouts",
+          false,
+          false,
+          true
+        ],
+        [
+          "batata_lab_clear_all_fm_pending",
+          false,
+          false,
+          true
+        ],
+        [
+          "batata_lab_clear_fm_pending",
+          false,
+          false,
+          true
+        ],
+        [
+          "batata_live_reservation_stripe_convert",
+          false,
+          false,
+          true
+        ],
+        [
+          "batata_process_partial_refund_dispute",
+          false,
+          true,
+          true
+        ],
+        [
+          "batata_ps_claim_pairing",
+          false,
+          false,
+          true
+        ],
+        [
+          "batata_record_buyer_purchase_ledger",
+          false,
+          false,
+          true
+        ],
+        [
+          "batata_record_fleaber_commission_once",
+          false,
+          false,
+          true
+        ],
+        [
+          "batata_send_live_tip_from_wallet",
+          false,
+          true,
+          true
+        ],
+        [
+          "batata_staging_h_v1_ux_demo_seed",
+          false,
+          false,
+          true
+        ],
+        [
+          "batata_staging_set_fleahub_test_state",
+          false,
+          false,
+          true
+        ],
+        [
+          "batata_wallet_apply_tip_once",
+          false,
+          false,
+          true
+        ]
+      ]
+    },
+    "storage_buckets": {
+      "cols": [
+        "id",
+        "name",
+        "public",
+        "file_size_limit",
+        "created_at"
+      ],
+      "rows": [
+        [
+          "chat_media",
+          "chat_media",
+          true,
+          null,
+          "2026-11-05T16:50:23.874306+00:00"
+        ],
+        [
+          "fleaber_private",
+          "fleaber_private",
+          false,
+          null,
+          "2026-10-26T18:00:51.184150+00:00"
+        ],
+        [
+          "seller-trade-docs",
+          "seller-trade-docs",
+          false,
+          5242880,
+          "2026-10-27T14:56:40.052419+00:00"
+        ]
+      ]
+    },
+    "storage_policies": {
+      "cols": [
+        "policyname",
+        "cmd",
+        "roles",
+        "has_using",
+        "has_check"
+      ],
+      "rows": [
+        [
+          "chat_media_auth_delete_own",
+          "DELETE",
+          "{authenticated}",
+          true,
+          false
+        ],
+        [
+          "chat_media_auth_insert",
+          "INSERT",
+          "{authenticated}",
+          false,
+          true
+        ],
+        [
+          "chat_media_auth_update_own",
+          "UPDATE",
+          "{authenticated}",
+          true,
+          true
+        ],
+        [
+          "chat_media_owner_catalog_select",
+          "SELECT",
+          "{authenticated}",
+          true,
+          false
+        ],
+        [
+          "chat_media_public_catalog_select",
+          "SELECT",
+          "{anon,authenticated}",
+          true,
+          false
+        ],
+        [
+          "fleaber_private_delete_own",
+          "DELETE",
+          "{authenticated}",
+          true,
+          false
+        ],
+        [
+          "fleaber_private_insert_own",
+          "INSERT",
+          "{authenticated}",
+          false,
+          true
+        ],
+        [
+          "fleaber_private_select_chat_counterparty",
+          "SELECT",
+          "{authenticated}",
+          true,
+          false
+        ],
+        [
+          "fleaber_private_select_order_counterparty",
+          "SELECT",
+          "{authenticated}",
+          true,
+          false
+        ],
+        [
+          "fleaber_private_select_own",
+          "SELECT",
+          "{authenticated}",
+          true,
+          false
+        ],
+        [
+          "fleaber_private_update_own",
+          "UPDATE",
+          "{authenticated}",
+          true,
+          true
+        ],
+        [
+          "seller_trade_docs_delete_own",
+          "DELETE",
+          "{authenticated}",
+          true,
+          false
+        ],
+        [
+          "seller_trade_docs_insert_own",
+          "INSERT",
+          "{authenticated}",
+          false,
+          true
+        ],
+        [
+          "seller_trade_docs_select_admin",
+          "SELECT",
+          "{authenticated}",
+          true,
+          false
+        ],
+        [
+          "seller_trade_docs_select_own",
+          "SELECT",
+          "{authenticated}",
+          true,
+          false
+        ]
+      ]
+    },
+    "profiles_anon_cols": {
+      "cols": [
+        "column_name",
+        "anon_s"
+      ],
+      "rows": [
+        [
+          "full_name",
+          true
+        ],
+        [
+          "handle",
+          true
+        ],
+        [
+          "iban",
+          true
+        ],
+        [
+          "id",
+          true
+        ],
+        [
+          "phone",
+          true
+        ]
+      ]
+    },
+    "ops_env_active": {
+      "cols": [
+        "id",
+        "stripe_mode",
+        "dpd_mode",
+        "confirm_real",
+        "is_active",
+        "created_at",
+        "left"
+      ],
+      "rows": [
+        [
+          "9afdbd29-7664-4471-a940-5d90d766ab91",
+          "test",
+          "qa",
+          false,
+          true,
+          "2026-11-06T16:07:42.848108+00:00",
+          "ZIP172 prova TEST+QA"
+        ]
+      ]
+    },
+    "lab_staging_exists": {
+      "cols": [
+        "proname",
+        "anon_x",
+        "auth_x",
+        "svc_x"
+      ],
+      "rows": [
+        [
+          "batata_lab_clear_all_fm_pending",
+          false,
+          false,
+          true
+        ],
+        [
+          "batata_lab_clear_fm_pending",
+          false,
+          false,
+          true
+        ],
+        [
+          "batata_staging_h_v1_ux_demo_seed",
+          false,
+          false,
+          true
+        ],
+        [
+          "batata_staging_set_fleahub_test_state",
+          false,
+          false,
+          true
+        ]
+      ]
+    },
+    "cancel_paid_recent": {
+      "cols": [
+        "n",
+        "no_refund_id",
+        "with_paid"
+      ],
+      "rows": [
+        [
+          137,
+          137,
+          0
+        ]
+      ]
+    },
+    "dpd_rate_helpers": {
+      "cols": [
+        "proname",
+        "anon_x",
+        "auth_x"
+      ],
+      "rows": [
+        [
+          "batata_commerce_quote_shipping_cents",
+          true,
+          true
+        ]
+      ]
+    },
+    "flags_priv": {
+      "cols": [
+        "anon_s",
+        "auth_s",
+        "anon_u",
+        "auth_u"
+      ],
+      "rows": [
+        [
+          false,
+          false,
+          false,
+          false
+        ]
+      ]
+    }
+  }
+}

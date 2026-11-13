@@ -1607,10 +1607,15 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
         'shipping_modality': isHand
             ? 'hand'
             : (pickupPoint != null ? 'shop_to_shop' : 'shop_to_home'),
+        // ZIP246/C10: provider+ref must reach begin→revalidate for dpd_pickup.
         if (pickupPoint != null && pickupPoint.pudoId.trim().isNotEmpty) ...{
           'delivery_point_ref': pickupPoint.pudoId.trim(),
           'point_ref': pickupPoint.pudoId.trim(),
+          'delivery_point_provider': 'dpd_pickup',
+          'point_provider': 'dpd_pickup',
+          'delivery_point_label': pickupPoint.name,
         },
+        if (!isHand && pickupPoint == null) 'delivery_point_provider': 'home',
       };
       final begin = await FleaberCommerceCheckout.begin(
         lines: [
@@ -1629,7 +1634,12 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
       );
       if (!FleaberCommerceCheckout.isOk(begin)) {
         final err = begin['error']?.toString() ?? 'checkout_begin_failed';
-        throw Exception(_humanizeCheckoutBeginError(err));
+        final detail = begin['message']?.toString() ?? '';
+        throw Exception(
+          _humanizeCheckoutBeginError(
+            detail.isEmpty ? err : '$err $detail',
+          ),
+        );
       }
       final attemptId =
           (begin['checkout_attempt_id']?.toString() ?? '').trim();
@@ -1784,8 +1794,12 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
       return 'Este anúncio ainda não tem peso de envio. '
           'Contacta o vendedor ou escolhe entrega em mão.';
     }
-    if (s.contains('pickup_point') || s.contains('pudo')) {
-      return 'Escolhe uma loja Pickup antes de continuar.';
+    if (s.contains('pickup_point') ||
+        s.contains('pudo') ||
+        s.contains('invalid_shipping_method') ||
+        s.contains('shipping_quote_failed')) {
+      return 'Escolhe uma loja Pickup (ou casa) válida antes de continuar. '
+          'Se já escolheste, fecha e volta a abrir o checkout.';
     }
     if (s.contains('42501') ||
         s.contains('row-level security') ||

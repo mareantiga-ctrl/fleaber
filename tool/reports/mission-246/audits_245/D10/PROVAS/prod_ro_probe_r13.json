@@ -1,0 +1,94 @@
+{
+  "connected": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "hold_consumer_fns": [
+    {
+      "name": "batata_commerce_checkout_begin",
+      "status_active": true,
+      "uses_released": false,
+      "uses_holds": true
+    },
+    {
+      "name": "batata_commerce_checkout_complete",
+      "status_active": true,
+      "uses_released": false,
+      "uses_holds": true
+    },
+    {
+      "name": "batata_commerce_checkout_release",
+      "status_active": true,
+      "uses_released": true,
+      "uses_holds": true
+    },
+    {
+      "name": "batata_expire_commerce_attempt_after_stripe",
+      "status_active": true,
+      "uses_released": true,
+      "uses_holds": true
+    },
+    {
+      "name": "batata_expire_queue_gc_order_already_pago",
+      "status_active": true,
+      "uses_released": false,
+      "uses_holds": true
+    },
+    {
+      "name": "batata_expire_stale_commerce_checkouts",
+      "status_active": true,
+      "uses_released": true,
+      "uses_holds": true
+    },
+    {
+      "name": "batata_lrr_payment_in_progress",
+      "status_active": true,
+      "uses_released": false,
+      "uses_holds": true
+    },
+    {
+      "name": "batata_product_held_qty",
+      "status_active": true,
+      "uses_released": false,
+      "uses_holds": true
+    }
+  ],
+  "zombie_by_product": [
+    {
+      "product_id": "bd82c61c-a384-4f35-9325-d5351ab6953f",
+      "status_active_n": 5,
+      "truly_active_n": 0,
+      "zombie_active_n": 5,
+      "qty_status_active": 5,
+      "qty_truly_active": null
+    },
+    {
+      "product_id": "d0cbb981-c166-4eed-afd9-226fc17843e6",
+      "status_active_n": 1,
+      "truly_active_n": 0,
+      "zombie_active_n": 1,
+      "qty_status_active": 1,
+      "qty_truly_active": null
+    },
+    {
+      "product_id": "3924d9cd-8927-4a3c-9472-00f3a3d03c3d",
+      "status_active_n": 1,
+      "truly_active_n": 0,
+      "zombie_active_n": 1,
+      "qty_status_active": 1,
+      "qty_truly_active": null
+    }
+  ],
+  "fn_batata_commerce_bag_availability": null,
+  "fn_batata_product_available_qty": null,
+  "fn_batata_hold_product_qty": null,
+  "fn_batata_release_checkout_holds": null,
+  "fn_batata_expire_stale_commerce_checkouts": [
+    "update public.commerce_checkout_holds",
+    "set status = 'released', released_at = timezone('utc', now())",
+    "where attempt_id = r.id and status = 'active';"
+  ],
+  "release_fns": [
+    {
+      "name": "batata_release_orders_past_funds_hold",
+      "head": "CREATE OR REPLACE FUNCTION public.batata_release_orders_past_funds_hold(p_now timestamp with time zone DEFAULT now())\n RETURNS integer\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  r record;\n  n int := 0;\nbegin\n  for r in\n    select id from public.orders\n    where status = 'concluido'\n      and wallet_release_processed_at is null\n      and funds_hold_until is not null\n      and funds_hold_until <= p_now\n      and coalesce(consumer_withdrawal_status, '') not in (\n        'requested', 'return_in_transit', 'open'\n      )\n      and (\n        stripe_dispute_status is null\n        or lower(stripe_dispute_status) in (\n          'won', 'lost', 'warning_closed', 'charge_refunded', ''\n        )\n      )\n    limit 200\n  loop\n    if public.batata_release_seller_wallet_for_order(r.id) then\n      n := n + 1;\n    end if;\n  end loop;\n  return n;\nend;\n$function$\n"
+    }
+  ]
+}

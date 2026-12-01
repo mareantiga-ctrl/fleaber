@@ -66,9 +66,9 @@ Source: `a4/INTEGRATED_TREE_MATRIX.csv` + hash compare A1↔main.
 |------|--------|-------|
 | Apply A1 dispute/cancel mig | **Done** | `provas/A1_MIG_DISPUTE_CANCEL_APPLY.json` + SQL grants `service_role` INSERT/SELECT/UPDATE on uploads; cancel fn present |
 | Verify A2 DPD mig | **Done** | SQL `dpd_phase`, `dpd_transit_at`, `dpd_pickup_at` present |
-| Redeploy CPI | **Unproven** | `A1_CPI_DEPLOY.log` **empty** |
-| Redeploy dpd-tracking-sync | **Unproven** this pack | no log in 307.1-work |
-| Hub publish | **Incomplete** | live `version.json` still 304-C1; `hub_publish_run.log` empty/minimal |
+| Redeploy CPI | **Claimed OK** | `provas/A1_CPI_DEPLOY_OK.txt` = `ok` (`.log` empty — weak proof; C3 should smoke resume) |
+| Redeploy dpd-tracking-sync | **Unproven** this pack | no deploy log; DPD **mig/cols/triggers** verified (`a2-provas/A2_3071_DPD_MIG_VERIFY.json`) |
+| Hub publish | **Incomplete** | live `version.json` still 304-C1; apex still 404 |
 | Apex / Caddy | **FAIL live** | `https://fleaber.pt/` → **404** |
 | Unified APK 307.1 + TCL install | **Not proven by A4** | pubspec +3071 on tree; device claim historically A3; no new install log here |
 | Guest Stripe full cycle | **Não testado** | Necessita humano Pay |

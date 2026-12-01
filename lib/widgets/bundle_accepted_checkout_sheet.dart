@@ -180,6 +180,15 @@ Future<void> showBundleAcceptedCheckoutSheet({
                           );
                           return;
                         }
+                        // C1-304: telemóvel/morada — modal OK + ir Definições
+                        // (não toast 2s com invalid_phone cru).
+                        if (selectedShipping == kBundleShippingCarrier) {
+                          final ready =
+                              await ProfileShippingRequirements.ensureCheckoutReady(
+                            context,
+                          );
+                          if (!ready) return;
+                        }
                         setModalState(() => processing = true);
                         try {
                           // C10/244.1: Pickup seleccionado → method dpd_pickup (não carrier).
@@ -243,9 +252,42 @@ Future<void> showBundleAcceptedCheckoutSheet({
                           onUpdated?.call();
                         } catch (e) {
                           if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('$e')),
-                            );
+                            final raw = '$e';
+                            final lower = raw.toLowerCase();
+                            if (lower.contains('invalid_phone') ||
+                                lower.contains('invalid_line1') ||
+                                lower.contains('invalid_city') ||
+                                lower.contains('invalid_postal') ||
+                                lower.contains('telemóvel') ||
+                                lower.contains('telemovel')) {
+                              await ProfileShippingRequirements.ensureCheckoutReady(
+                                context,
+                              );
+                            } else {
+                              final human = lower.contains('missing checkout claim')
+                                  ? 'Não foi possível iniciar o pagamento do conjunto. '
+                                      'Fecha e toca «Pagar» outra vez. '
+                                      'Se continuar, cancela reservas pendentes em Encomendas.'
+                                  : (raw.length > 160
+                                      ? 'Não foi possível concluir o pagamento. Tenta de novo.'
+                                      : raw.replaceFirst(
+                                          RegExp(r'^Exception:\s*'),
+                                          '',
+                                        ));
+                              await showDialog<void>(
+                                context: context,
+                                builder: (dCtx) => AlertDialog(
+                                  title: const Text('Pagamento'),
+                                  content: Text(human),
+                                  actions: [
+                                    FilledButton(
+                                      onPressed: () => Navigator.pop(dCtx),
+                                      child: const Text('OK'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }
                           }
                         } finally {
                           if (context.mounted) {

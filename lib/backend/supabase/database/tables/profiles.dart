@@ -8,6 +8,16 @@ class ProfilesTable extends SupabaseTable<ProfilesRow> {
   ProfilesRow createRow(Map<String, dynamic> data) => ProfilesRow(data);
 }
 
+/// SEC-007: perfis de terceiros — view sem phone/shipping/iban/mb_way/legal_full_name.
+/// Usar para qualquer leitura que NÃO seja o próprio utilizador.
+class ProfilesDirectoryTable extends SupabaseTable<ProfilesRow> {
+  @override
+  String get tableName => 'profiles_directory_public';
+
+  @override
+  ProfilesRow createRow(Map<String, dynamic> data) => ProfilesRow(data);
+}
+
 class ProfilesRow extends SupabaseDataRow {
   ProfilesRow(Map<String, dynamic> data) : super(data);
 

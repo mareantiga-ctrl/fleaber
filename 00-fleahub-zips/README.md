@@ -741,3 +741,7 @@ Hist?rico Waves UC (permanente): `tool/reports/UC_WAVE_HISTORICO.md`.
 | `245-C8-arquitetura-financeira-profunda.zip` | **2026-11-12** C8 · RT cego arquitectura/financeira profunda pós-244 · **P0** pago+refund_id · **P1** attempt timed_out↔order · S2H sem morada · pago amount null · holds active+released · **NO-GO** · SHA256 `D4E4B5C7A64C5BE3BB7E74CBF36FB3FCFBF597C293C387E982A9A33BBD5F4B86` |
 
 - `245-C10-experiencia-real-profunda.zip` — C10 Missão 245 auditoria cega experiência real (APK 2048 + Hub 244.2); NO-GO; Pickup invalid_shipping_method; Hub≠Android catálogo/encomendas; `hub.html` FAIL. SHA-256 em `245-C10-experiencia-real-profunda.SHA256`.
+
+| `307-C1-CONTINUIDADE-CONCLUSAO-INTEGRAL-304.zip` | **2026-12-01** Missão 307 C1 continuidade + conclusão integral face a 304 · A1–A4 reports · reconciliações · AUDIT_HANDOFF C3 · **NO-GO** · SHA256 `3E5DF375ED70735800D2EC4BB73E43144499FE2C0673FABA07FBA25020085A44` |
+| `307.1-C1-FECHO-OPERACIONAL-INTEGRAL-307.zip` | **2026-12-01** Missão 307.1 fecho operacional integral · matriz 944 · omitted findings · A4 pack · **NO-GO** · SHA256 `D9948D1AD80A389FF83DC697FD44F5F3021811D91D6163CF719E4D3F826EA330` |
+- `307.1-work/A3_REPORT.md` — A3 Hub/APK/FB: restored wiped hunks; Hub 307.1 stage publish + apex 200; APK blocked on product-tree compile; Stripe return coordinated with A1.

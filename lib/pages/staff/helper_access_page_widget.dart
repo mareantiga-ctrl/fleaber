@@ -5,18 +5,22 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '/backend/supabase/supabase.dart';
 import '/flutter_flow/flutter_flow_util.dart';
+import '/hub/hub_account_routes.dart';
 import '/index.dart';
 import '/utils/fleaber_colors.dart';
 import '/utils/fleaber_radius.dart';
 import '/utils/seller_staff_permissions.dart';
 import '/utils/seller_staff_service.dart';
+import '/pages/staff/helper_access_copy.dart';
 import '/widgets/account_context_badge.dart';
 import '/widgets/fleaber_primary_button.dart';
 import '/widgets/profile_avatar.dart';
 
 /// Painel do colaborador: permissões, loja e atalhos operacionais.
 class HelperAccessPageWidget extends StatefulWidget {
-  const HelperAccessPageWidget({super.key});
+  const HelperAccessPageWidget({super.key, this.embedded = false});
+
+  final bool embedded;
 
   static String routeName = 'HelperAccess';
   static String routePath = '/acessoColaborador';
@@ -56,7 +60,7 @@ class _HelperAccessPageWidgetState extends State<HelperAccessPageWidget> {
       }
     }
     try {
-      final profiles = await ProfilesTable().queryRows(
+      final profiles = await ProfilesDirectoryTable().queryRows(
         queryFn: (q) => q.eqOrNull('id', sid),
         limit: 1,
       );
@@ -132,21 +136,8 @@ class _HelperAccessPageWidgetState extends State<HelperAccessPageWidget> {
         ? _sellerProfile!.fullName!
         : 'Loja';
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF3F6F7),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        title: Text(
-          'Acesso de colaborador',
-          style: GoogleFonts.inter(
-            fontWeight: FontWeight.w700,
-            color: const Color(0xFF101518),
-            fontSize: 17,
-          ),
-        ),
-      ),
-      body: _loading
+    const bg = Color(0xFFF3F6F7);
+    final body = _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: _load,
@@ -209,7 +200,9 @@ class _HelperAccessPageWidgetState extends State<HelperAccessPageWidget> {
                     }),
                   ] else if (staff.myHelperLinks.isEmpty) ...[
                     Text(
-                      'Não tens nenhuma loja aceite como colaborador.',
+                      HelperAccessCopy.associatedEmpty(
+                        isOwnerContext: staff.isOwnerContext,
+                      ),
                       style: GoogleFonts.inter(
                         color: const Color(0xFF57636C),
                         fontSize: 12,
@@ -265,7 +258,25 @@ class _HelperAccessPageWidgetState extends State<HelperAccessPageWidget> {
                   ),
                 ],
               ),
-            ),
+            );
+    if (widget.embedded) {
+      return ColoredBox(color: bg, child: body);
+    }
+    return Scaffold(
+      backgroundColor: bg,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        title: Text(
+          'Acesso de colaborador',
+          style: GoogleFonts.inter(
+            fontWeight: FontWeight.w700,
+            color: const Color(0xFF101518),
+            fontSize: 17,
+          ),
+        ),
+      ),
+      body: body,
     );
   }
 
@@ -492,7 +503,9 @@ class _HelperAccessPageWidgetState extends State<HelperAccessPageWidget> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'A trabalhar para',
+                  HelperAccessCopy.storeEyebrow(
+                    isOwnerContext: staff.isOwnerContext,
+                  ),
                   style: GoogleFonts.inter(
                     fontSize: 11,
                     color: const Color(0xFF57636C),
@@ -505,7 +518,16 @@ class _HelperAccessPageWidgetState extends State<HelperAccessPageWidget> {
                     fontSize: 16,
                   ),
                 ),
-                if (staff.activeHelperRow?.displayName?.isNotEmpty == true)
+                if (staff.isOwnerContext)
+                  Text(
+                    HelperAccessCopy.storeOwnerHint(),
+                    style: GoogleFonts.inter(
+                      fontSize: 11,
+                      color: const Color(0xFF57636C),
+                      height: 1.35,
+                    ),
+                  )
+                else if (staff.activeHelperRow?.displayName?.isNotEmpty == true)
                   Text(
                     'O teu papel: ${staff.activeHelperRow!.displayName}',
                     style: GoogleFonts.inter(
@@ -523,6 +545,16 @@ class _HelperAccessPageWidgetState extends State<HelperAccessPageWidget> {
   }
 
   List<Widget> _permissionSummary(SellerStaffContext staff) {
+    if (staff.isOwnerContext) {
+      return [
+        _infoBlock(
+          HelperAccessCopy.ownerPermissionsTitle(),
+          HelperAccessCopy.ownerPermissionsBody(),
+          '',
+          const Color(0xFFE8F7F8),
+        ),
+      ];
+    }
     final allowed = <String>[];
     final denied = <String>[];
     for (final k in SellerStaffPermissions.allKeys) {
@@ -609,7 +641,7 @@ class _HelperAccessPageWidgetState extends State<HelperAccessPageWidget> {
       items.add((
         label: 'Encomendas da loja',
         icon: Icons.receipt_long_outlined,
-        onTap: () => context.pushNamed(MinhasEncomendasWidget.routeName),
+        onTap: () => HubAccountRoutes.openEncomendas(context),
       ));
     }
     if (staff.can(SellerStaffPermissions.canReplyCustomers)) {

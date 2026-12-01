@@ -54,6 +54,9 @@ abstract final class LiveVendorRefDisplay {
     if (t.isEmpty) return true;
     if (RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F-]{20,}$').hasMatch(t)) return true;
     if (RegExp(r'^[A-Z]{2,5}-[0-9a-fA-F]{8,}$').hasMatch(t)) return true;
+    // Seeds/fixtures longos (ex. P52-…_179135…) — não são refs comerciais.
+    if (RegExp(r'\d{10,}').hasMatch(t)) return true;
+    if (t.length > 20 && t.contains('_')) return true;
     return false;
   }
 
@@ -73,11 +76,30 @@ abstract final class LiveVendorRefDisplay {
   }
 
   /// Título humano quando existir; senão referência formatada.
+  /// Títulos auto «Ref X · Qty/qtd N» (prep) → só a ref; stock não é unidades reservadas.
   static String itemDisplayName({String? title, String? refCode}) {
-    final t = (title ?? '').trim();
-    if (t.isNotEmpty && !looksLikeTechRef(t)) return t;
+    var t = (title ?? '').trim();
+    t = t.replaceFirst(
+      RegExp(
+        r'\s*[·\-–—|•]\s*(?:qty|qtd|quantidade)\s*\d+\s*$',
+        caseSensitive: false,
+      ),
+      '',
+    );
+    // Prep grava «Ref CODE · Qty N» — preferir sempre o ref_code limpo.
     final f = formatRef(refCode);
-    if (f.isEmpty) return 'Artigo';
+    if (f.isNotEmpty &&
+        (t.isEmpty ||
+            RegExp(r'^ref\s+', caseSensitive: false).hasMatch(t) ||
+            RegExp(r'(?:qty|qtd)\s*\d+', caseSensitive: false).hasMatch(t))) {
+      return 'Ref $f';
+    }
+    if (t.isNotEmpty &&
+        !looksLikeTechRef(t) &&
+        !RegExp(r'(?:qty|qtd)\s*\d+', caseSensitive: false).hasMatch(t)) {
+      return t;
+    }
+    if (f.isEmpty) return t.isNotEmpty ? t : 'Artigo';
     return 'Ref $f';
   }
 
@@ -129,23 +151,48 @@ abstract final class LiveVendorSellerCopy {
     return st == 'sold' || st == 'reserved_full';
   }
 
-  static String soldOutBadge(String? itemStatus) =>
-      isMarkedSold(itemStatus) ? 'VENDIDO' : 'ESGOTADO';
+  /// Estado no ecrã: «esgotado» manual não é tapado por stock ainda disponível.
+  static String displayItemStatus({
+    required String? rowStatus,
+    required bool hasStock,
+  }) {
+    if (isMarkedSold(rowStatus)) return 'sold';
+    if (hasStock) return 'available';
+    final st = (rowStatus ?? '').trim();
+    return st.isEmpty ? 'available' : st;
+  }
+
+  /// Selo operacional: o artigo saiu de venda (manual ou stock coberto).
+  /// «Vendido» fica reservado a vendas contabilizadas pela Fleaber.
+  static String soldOutBadge(String? itemStatus) => 'ESGOTADO';
 
   static String liveCatalogUnavailableBadge(String? itemStatus) =>
       soldOutBadge(itemStatus);
 
   static String liveCatalogUnavailableActionLabel(String? itemStatus) =>
-      isMarkedSold(itemStatus) ? 'Vendido' : 'Esgotado';
+      'Esgotado';
 
-  static String reservationStatus(String? status) => switch (status) {
-        'pending' => 'Reservado',
-        'converted' => 'Pago',
-        'rejected' => 'Recusado',
-        'expired' => 'Expirado',
-        'accepted' => 'Aceite',
-        _ => '—',
-      };
+  /// Estado comercial para a seller (PT-PT). Nunca «reservou» enquanto pending.
+  static String reservationStatus(
+    String? status, {
+    String? requestKind,
+  }) {
+    final st = (status ?? '').trim();
+    final kind = (requestKind ?? '').trim().isEmpty
+        ? 'approval_pending'
+        : requestKind!.trim();
+    return switch (st) {
+      'pending' when kind == 'bag_hold_none' => 'No saco (sem reserva)',
+      'pending' => 'Pediu — a aguardar',
+      'accepted' => 'Reservado',
+      'converted' => 'Pago',
+      'rejected' => 'Recusado',
+      'cancelled' => 'Cancelado',
+      'expired' => 'Expirado',
+      'unavailable' => 'Indisponível',
+      _ => '—',
+    };
+  }
 
   static String reservationSource(String? source) => switch (source) {
         'fleaber_live' => 'Fleaber',
@@ -160,6 +207,58 @@ abstract final class LiveVendorSellerCopy {
     final h = local.hour.toString().padLeft(2, '0');
     final m = local.minute.toString().padLeft(2, '0');
     return '$h:$m';
+  }
+
+  /// Quantidade para seller: nunca «qty»/«Qty».
+  /// Se [omitWhenOne], omite quando qty==1 (linhas compactas).
+  static String qtyLabel(int qty, {bool omitWhenOne = false}) {
+    final q = qty < 1 ? 1 : qty;
+    if (omitWhenOne && q == 1) return '';
+    return '$q un.';
+  }
+
+  /// Segmento « · 2 un.» ou vazio (quando omitido).
+  static String qtySegment(int qty, {bool omitWhenOne = true}) {
+    final label = qtyLabel(qty, omitWhenOne: omitWhenOne);
+    if (label.isEmpty) return '';
+    return ' · $label';
+  }
+
+  static String reservasAtivas(int count) {
+    final n = count < 0 ? 0 : count;
+    if (n == 1) return '1 reserva ativa';
+    return '$n reservas ativas';
+  }
+
+  static String unidadesVendidas(int count) {
+    final n = count < 0 ? 0 : count;
+    if (n == 1) return '1 unidade vendida';
+    return '$n unidades vendidas';
+  }
+
+  static String artigosIndisponiveis(int count) {
+    final n = count < 0 ? 0 : count;
+    if (n <= 0) {
+      return 'Alguns artigos já não estão disponíveis.';
+    }
+    if (n == 1) return '1 artigo já não está disponível.';
+    return '$n artigos já não estão disponíveis.';
+  }
+
+  /// Prazo natural a partir de [expiresAt] (nunca «Prazo: 23h»).
+  static String deadlineUntil(DateTime? expiresAt, {DateTime? now}) {
+    if (expiresAt == null) return '';
+    final local = expiresAt.toLocal();
+    final n = (now ?? DateTime.now()).toLocal();
+    if (local.isBefore(n)) return ' · prazo expirado';
+    final time =
+        '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    if (local.year == n.year && local.month == n.month && local.day == n.day) {
+      return ' · até às $time';
+    }
+    final d =
+        '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}';
+    return ' · até $d às $time';
   }
 }
 
@@ -197,10 +296,7 @@ class LiveVendorProductStatusCounters extends StatelessWidget {
             ? '$avail'
             : '—';
 
-    final soldCount = LiveVendorSellerCopy.isMarkedSold(itemStatus) &&
-            stats.sold < 1
-        ? 1
-        : stats.sold;
+    final soldCount = stats.sold < 0 ? 0 : stats.sold;
 
     final counters = <Widget>[
       if (soldOut)
@@ -226,17 +322,23 @@ class LiveVendorProductStatusCounters extends StatelessWidget {
           color: _green,
           text: availLabel == '—'
               ? '— disponíveis'
-              : '$availLabel disponíveis',
+              : (() {
+                  final n = int.tryParse(availLabel) ?? -1;
+                  if (n == 1) return '1 disponível';
+                  return '$availLabel disponíveis';
+                })(),
           onTap: null,
         ),
       _chip(
         color: _blue,
-        text: '$soldCount vendidos',
+        text: soldCount == 1 ? '1 vendido' : '$soldCount vendidos',
         onTap: onSoldTap,
       ),
       _chip(
         color: _orange,
-        text: '${stats.reservations} reservas',
+        text: stats.reservations == 1
+            ? '1 reserva'
+            : '${stats.reservations} reservas',
         onTap: onReservationsTap,
       ),
     ];
@@ -397,6 +499,24 @@ class LiveVendorActivityTimeline extends StatelessWidget {
 
   static final _timeFmt = DateFormat('HH:mm');
 
+  static IconData? _activityIcon(LiveOpsActivityEvent e) {
+    final t = e.text.toLowerCase();
+    if (t.contains('cancelou')) return Icons.undo_rounded;
+    if (t.contains('expirou')) return Icons.timer_off_outlined;
+    return switch (e.kind) {
+      LiveOpsActivityKind.reservationAccepted => Icons.lock_outline_rounded,
+      LiveOpsActivityKind.purchase => Icons.payments_outlined,
+      LiveOpsActivityKind.bagAdd => Icons.shopping_bag_outlined,
+      LiveOpsActivityKind.externalPayment => Icons.chat_bubble_outline_rounded,
+      LiveOpsActivityKind.soldOut => Icons.remove_shopping_cart_outlined,
+      LiveOpsActivityKind.stockLow => Icons.warning_amber_rounded,
+      LiveOpsActivityKind.stockAdjust => Icons.inventory_2_outlined,
+      LiveOpsActivityKind.helperAction => Icons.group_outlined,
+      LiveOpsActivityKind.system => Icons.info_outline_rounded,
+      null => null,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     if (events.isEmpty) {
@@ -405,7 +525,7 @@ class LiveVendorActivityTimeline extends StatelessWidget {
         child: Align(
           alignment: Alignment.centerLeft,
           child: Text(
-            'A actividade do directo aparece aqui em tempo real.',
+            'A atividade do direto aparece aqui em tempo real.',
             style: GoogleFonts.inter(
               color: Colors.white.withValues(alpha: 0.45),
               fontSize: 10,
@@ -431,6 +551,7 @@ class LiveVendorActivityTimeline extends StatelessWidget {
         itemBuilder: (context, i) {
           final e = sorted[i];
           final time = e.at != null ? _timeFmt.format(e.at!.toLocal()) : '--:--';
+          final icon = _activityIcon(e);
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -446,6 +567,14 @@ class LiveVendorActivityTimeline extends StatelessWidget {
                   ),
                 ),
               ),
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 14,
+                  color: Colors.white.withValues(alpha: 0.72),
+                ),
+                const SizedBox(width: 6),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -601,7 +730,7 @@ class LiveVendorOperationKpiStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.08),
         borderRadius: FleaberRadius.circularSm,
@@ -617,23 +746,31 @@ class LiveVendorOperationKpiStrip extends StatelessWidget {
                   ? FleaberColors.teal
                   : Colors.white.withValues(alpha: 0.45),
               fontWeight: FontWeight.w900,
-              fontSize: 20,
+              fontSize: 18,
               height: 1,
             ),
           ),
           const SizedBox(height: 2),
           Text(
-            'Ganhos desta live',
+            'Pago nesta live',
             style: GoogleFonts.inter(
               color: Colors.white.withValues(alpha: 0.55),
               fontSize: 9,
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 8),
+          Text(
+            'Encomendas pagas e gorjetas · o Saldo fica no Perfil',
+            style: GoogleFonts.inter(
+              color: Colors.white.withValues(alpha: 0.38),
+              fontSize: 8,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 6),
           Wrap(
-            spacing: 6,
-            runSpacing: 6,
+            spacing: 5,
+            runSpacing: 5,
             children: [
               _kpiChip(
                 label: 'Vendas',
@@ -648,7 +785,7 @@ class LiveVendorOperationKpiStrip extends StatelessWidget {
                 onTap: onTapPending,
               ),
               _kpiChip(
-                label: 'A receber',
+                label: 'Por pagar',
                 value: '${totals.pendingCheckoutCount}',
                 highlight: totals.pendingCheckoutCount > 0,
                 onTap: onTapCheckout,
@@ -745,7 +882,7 @@ class LiveVendorOperationSectionTabs extends StatelessWidget {
 
   static const _tabs = <(SellerOperationSection, String)>[
     (SellerOperationSection.queue, 'Pendentes'),
-    (SellerOperationSection.payments, 'A receber'),
+    (SellerOperationSection.payments, 'Por pagar'),
     (SellerOperationSection.history, 'Histórico'),
   ];
 
@@ -1155,14 +1292,14 @@ class LiveVendorQuickActionsStrip extends StatelessWidget {
 
   static const _actions = <(String id, String label, IconData icon)>[
     ('show', 'Mostrar', Icons.push_pin_outlined),
-    ('sold', 'Vendido', Icons.check_circle_outline),
+    ('sold', 'Esgotado', Icons.check_circle_outline),
     ('last_unit', 'Última un.', Icons.local_fire_department_outlined),
     ('stock', '+ Stock', Icons.add_box_outlined),
     ('external', 'Pedido ext.', Icons.payments_outlined),
     ('queue', 'Fila', Icons.inbox_outlined),
     ('conflict', 'Conflito', Icons.warning_amber_outlined),
     ('helper', 'Helper', Icons.groups_outlined),
-    ('bundle', 'Bundle', Icons.card_giftcard_outlined),
+    // Bundle: ainda não operacional no studio — sem CTA «em breve».
   ];
 
   @override
@@ -1479,45 +1616,105 @@ class LiveVendorProductActionsBar extends StatelessWidget {
   final LiveVendorQuickAction onAction;
   final bool enabled;
 
-  static const _actions = <(String id, String label)>[
+  /// Primary row actions — Facebook stays available via overflow (same id).
+  /// Short labels so nothing clips on ~360dp width.
+  static const _primary = <(String id, String label)>[
     ('show', 'Mostrar'),
-    ('sold', 'Vendido'),
-    ('last_unit', 'Última Unidade'),
+    ('sold', 'Esgotado'),
+    ('last_unit', 'Última'),
     ('stock', '+Stock'),
+  ];
+
+  static const _overflow = <(String id, String label)>[
+    ('amazon_scan', 'Ler Amazon (EAN/ASIN/LPN)'),
     ('external', 'Reserva Facebook'),
   ];
 
   @override
   Widget build(BuildContext context) {
+    // No clipped fifth chip: 4 primary + overflow menu (Facebook preserved).
     return SizedBox(
-      height: 32,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: _actions.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 5),
-        itemBuilder: (context, i) {
-          final a = _actions[i];
-          return Material(
-            color: Colors.black.withValues(alpha: enabled ? 0.42 : 0.22),
-            borderRadius: BorderRadius.circular(999),
-            child: InkWell(
-              onTap: enabled ? () => onAction(a.$1) : null,
+      height: 40,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < _primary.length; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              _chip(
+                label: _primary[i].$2,
+                onTap: enabled ? () => onAction(_primary[i].$1) : null,
+              ),
+            ],
+            const SizedBox(width: 6),
+            Material(
+              color: Colors.black.withValues(alpha: enabled ? 0.42 : 0.22),
               borderRadius: BorderRadius.circular(999),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                child: Text(
-                  a.$2,
-                  style: GoogleFonts.inter(
-                    color: Colors.white.withValues(alpha: 0.92),
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700,
+              child: PopupMenuButton<String>(
+                enabled: enabled,
+                tooltip: 'Mais',
+                padding: EdgeInsets.zero,
+                onSelected: onAction,
+                itemBuilder: (ctx) => [
+                  for (final a in _overflow)
+                    PopupMenuItem<String>(
+                      value: a.$1,
+                      child: Text(a.$2),
+                    ),
+                ],
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Mais',
+                        style: GoogleFonts.inter(
+                          color: Colors.white.withValues(alpha: 0.92),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        Icons.expand_more_rounded,
+                        size: 14,
+                        color: Colors.white.withValues(alpha: 0.92),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
-          );
-        },
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _chip({required String label, VoidCallback? onTap}) {
+    return Material(
+      color: Colors.black.withValues(alpha: enabled ? 0.42 : 0.22),
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          child: Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            style: GoogleFonts.inter(
+              color: Colors.white.withValues(alpha: 0.92),
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
       ),
     );
   }

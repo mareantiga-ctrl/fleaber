@@ -1,6 +1,7 @@
 import '/backend/supabase/supabase.dart';
 import '/order_cancel_eligibility.dart';
 import '/utils/live_catalog_stock_service.dart';
+import '/utils/live_reservation_queue_service.dart';
 import '/utils/seller_staff_service.dart';
 import '/widgets/live_vendor_ops_ui.dart';
 
@@ -23,6 +24,7 @@ class LiveSessionSummary {
     required this.revenueEur,
     required this.pendingPayments,
     required this.hasAlerts,
+    this.sessionAt,
   });
 
   final LivesRow live;
@@ -31,6 +33,8 @@ class LiveSessionSummary {
   final double revenueEur;
   final int pendingPayments;
   final bool hasAlerts;
+  /// Hora mostrada no card (reserva recente, went_live_at ou created_at).
+  final DateTime? sessionAt;
 }
 
 /// Linha de venda unificada (reserva convertida ou encomenda paga).
@@ -81,16 +85,40 @@ class LiveSessionArticleSummary {
   final LiveCatalogStockSnapshot? stockSnapshot;
 }
 
+enum LiveSessionActivityKind {
+  info,
+  reservation,
+  purchase,
+  message,
+  article,
+}
+
 class LiveSessionActivityEntry {
   const LiveSessionActivityEntry({
     required this.id,
     required this.message,
     required this.at,
+    this.kind = LiveSessionActivityKind.info,
+    this.buyerId,
+    this.productId,
+    this.orderId,
+    this.reservationId,
   });
 
   final String id;
   final String message;
   final DateTime? at;
+  final LiveSessionActivityKind kind;
+  final String? buyerId;
+  final String? productId;
+  final String? orderId;
+  final String? reservationId;
+
+  bool get isNavigable =>
+      kind == LiveSessionActivityKind.reservation ||
+      kind == LiveSessionActivityKind.purchase ||
+      kind == LiveSessionActivityKind.message ||
+      kind == LiveSessionActivityKind.article;
 }
 
 class LiveSessionStats {
@@ -158,7 +186,7 @@ abstract final class LiveSessionResultsService {
     try {
       final rows = await SupaFlow.client
           .from('lives')
-          .select()
+          .select(LivesTable().selectColumns!)
           .or('seller_id.eq.$sid,vendedor_id.eq.$sid')
           .order('created_at', ascending: false)
           .limit(80);
@@ -187,27 +215,126 @@ abstract final class LiveSessionResultsService {
     return (live.vendedorId ?? '').trim() == sid;
   }
 
+  /// Reservas "reais" — exclui linhas canceladas pelo comprador (saco
+  /// removido/re-adicionado) para não duplicar a mesma reserva no card.
+  static List<LiveReservationRequestsRow> _countableReservations(
+    List<LiveReservationRequestsRow> reqs,
+  ) {
+    return reqs
+        .where(
+          (r) => !LiveReservationQueueService.isBuyerCancelledReservation(
+            status: r.status,
+            notes: r.notes,
+          ),
+        )
+        .toList();
+  }
+
+  static DateTime _sessionDisplayTime(
+    LivesRow live,
+    List<LiveReservationRequestsRow> requests,
+  ) {
+    var best = live.wentLiveAt ?? live.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+    for (final r in requests) {
+      for (final t in [r.detectedAt, r.updatedAt, r.createdAt]) {
+        if (t != null && t.isAfter(best)) best = t;
+      }
+    }
+    return best;
+  }
+
+  /// Hora mostrada no card do Centro de resultados.
+  static DateTime? sessionCardTimestamp(
+    LivesRow live,
+    List<LiveReservationRequestsRow> requests,
+  ) {
+    final fromReqs = requests
+        .map((r) => r.detectedAt ?? r.updatedAt ?? r.createdAt)
+        .whereType<DateTime>()
+        .fold<DateTime?>(null, (best, t) {
+      if (best == null || t.isAfter(best)) return t;
+      return best;
+    });
+    return fromReqs ?? live.wentLiveAt ?? live.createdAt;
+  }
+
   static Future<List<LiveSessionSummary>> summariesForSeller(
     String sellerId,
   ) async {
     final sid = sellerId.trim();
     if (sid.isEmpty) return const [];
 
-    final lives = await _livesForSeller(sid);
-    if (lives.isEmpty) return const [];
+    var lives = await _livesForSeller(sid);
+    final livesById = <String, LivesRow>{
+      for (final l in lives)
+        if ((l.id ?? '').trim().isNotEmpty) l.id!.trim(): l,
+    };
 
-    final requests = await LiveReservationRequestsTable().queryRows(
-      queryFn: (q) => q.eqOrNull('seller_id', sid).order('created_at', ascending: false),
-      limit: 2000,
+    // Reservas do vendedor — recupera lives em falta na listagem principal.
+    final sellerRequests = await LiveReservationRequestsTable().queryRows(
+      queryFn: (q) => q
+          .eqOrNull('seller_id', sid)
+          .order('created_at', ascending: false),
+      limit: 5000,
     );
+
+    final missingLiveIds = <String>{};
+    for (final r in sellerRequests) {
+      final lid = (r.liveId ?? '').trim();
+      if (lid.isNotEmpty && !livesById.containsKey(lid)) {
+        missingLiveIds.add(lid);
+      }
+    }
+
+    if (missingLiveIds.isNotEmpty) {
+      final extra = await LivesTable().queryRows(
+        queryFn: (q) => q.inFilter('id', missingLiveIds.toList()),
+        limit: missingLiveIds.length,
+      );
+      for (final l in extra) {
+        final id = (l.id ?? '').trim();
+        if (id.isEmpty || !_liveBelongsToSeller(l, sid)) continue;
+        livesById[id] = l;
+      }
+    }
+
     final byLiveReq = <String, List<LiveReservationRequestsRow>>{};
-    for (final r in requests) {
-      final lid = r.liveId ?? '';
-      if (lid.isEmpty) continue;
+    for (final r in sellerRequests) {
+      final lid = (r.liveId ?? '').trim();
+      if (lid.isEmpty || !livesById.containsKey(lid)) continue;
       byLiveReq.putIfAbsent(lid, () => []).add(r);
     }
 
+    lives = livesById.values.toList();
+    if (lives.isEmpty) return const [];
+
     final liveIds = lives.map((l) => l.id).whereType<String>().toList();
+
+    if (liveIds.isNotEmpty) {
+      final byLive = await LiveReservationRequestsTable().queryRows(
+        queryFn: (q) => q.inFilter('live_id', liveIds),
+        limit: 5000,
+      );
+      for (final r in byLive) {
+        final lid = (r.liveId ?? '').trim();
+        if (lid.isEmpty) continue;
+        final bucket = byLiveReq.putIfAbsent(lid, () => []);
+        if (!bucket.any((x) => x.id == r.id)) bucket.add(r);
+      }
+    }
+
+    lives.sort((a, b) {
+      final ta = _sessionDisplayTime(
+        a,
+        byLiveReq[(a.id ?? '').trim()] ?? const [],
+      );
+      final tb = _sessionDisplayTime(
+        b,
+        byLiveReq[(b.id ?? '').trim()] ?? const [],
+      );
+      return tb.compareTo(ta);
+    });
+
     final itemsByLive = await _itemsGroupedByLive(liveIds);
     final orders = await OrdersTable().queryRows(
       queryFn: (q) => q.eqOrNull('seller_id', sid).order('created_at', ascending: false),
@@ -230,10 +357,11 @@ abstract final class LiveSessionResultsService {
         LiveSessionSummary(
           live: live,
           articlesSold: metrics.articlesSold,
-          reservationsCount: reqs.length,
+          reservationsCount: _countableReservations(reqs).length,
           revenueEur: metrics.revenueEur,
           pendingPayments: metrics.pendingPayments,
           hasAlerts: metrics.hasAlerts,
+          sessionAt: sessionCardTimestamp(live, reqs),
         ),
       );
     }
@@ -389,13 +517,32 @@ abstract final class LiveSessionResultsService {
     return {for (final p in rows) if (p.id != null) p.id!: p};
   }
 
+  static String reservationBuyerLabel(
+    LiveReservationRequestsRow r,
+    Map<String, String> buyerNames,
+  ) {
+    final ext = (r.externalDisplayName ?? '').trim();
+    if (ext.isNotEmpty) return ext;
+    final notes = (r.notes ?? '').trim();
+    if (notes.startsWith('manual:')) {
+      return notes.substring('manual:'.length).trim();
+    }
+    final id = (r.buyerId ?? '').trim();
+    if (id.isEmpty) {
+      if (r.source == 'facebook_manual') return 'Facebook';
+      if (r.source == 'helper_manual') return 'Assistente';
+      return 'Cliente';
+    }
+    return buyerNames[id] ?? 'Cliente';
+  }
+
   static Future<Map<String, String>> _resolveBuyerNames(
     Iterable<String> ids,
   ) async {
     final missing = ids.map((e) => e.trim()).where((e) => e.isNotEmpty).toSet();
     if (missing.isEmpty) return {};
     try {
-      final profiles = await ProfilesTable().queryRows(
+      final profiles = await ProfilesDirectoryTable().queryRows(
         queryFn: (q) => q.inFilter('id', missing.toList()),
         limit: missing.length,
       );
@@ -424,35 +571,77 @@ abstract final class LiveSessionResultsService {
   }) {
     final liveOrders = _ordersForLive(live: live, orders: orders, items: items);
 
+    final paidOrders = liveOrders.where(_orderCountsAsSold).toList();
+    final paidKeys = _paidBuyerItemKeys(paidOrders);
+
     var soldQty = 0;
     var revenue = 0.0;
+    // Reserva convertida só entra se ainda não houver encomenda paga
+    // do mesmo comprador+artigo (senão 2 un. + 13,50 € contam duas vezes).
     for (final r in requests.where((r) => r.status == 'converted')) {
+      final iid = (r.liveItemId ?? '').trim();
+      final bid = (r.buyerId ?? '').trim();
+      if (iid.isNotEmpty &&
+          bid.isNotEmpty &&
+          paidKeys.contains('$iid|$bid')) {
+        continue;
+      }
       final q = r.requestedQty < 1 ? 1 : r.requestedQty;
       soldQty += q;
       revenue += _reservationAmountEur(r, items);
     }
 
-    for (final o in liveOrders) {
-      final key = normalizeOrderStatusKey(o.status);
-      if (key != 'pago' && key != 'enviado' && key != 'concluido') continue;
+    for (final o in paidOrders) {
       final q = o.quantity < 1 ? 1 : o.quantity;
       soldQty += q;
       revenue += o.priceTotal ?? 0;
     }
 
     var pending = 0;
-    for (final r in requests) {
-      final st = r.status;
-      if (st == 'pending' || st == 'accepted') pending++;
-    }
+    // Encomendas em estados de pagamento — dedupe por live_item|buyer
+    // (evita 2 linhas Star Wars do mesmo bot contarem 2×).
+    final coveredByOrder = <String>{};
+    final pendingOrdersByKey = <String, OrdersRow>{};
     for (final o in liveOrders) {
       final key = normalizeOrderStatusKey(o.status);
-      if (key == 'pendente' ||
-          key == 'reserva_pendente' ||
-          key == 'reservado' ||
-          key == 'aguarda_confirmacao') {
-        pending++;
+      if (key != 'pendente' &&
+          key != 'reserva_pendente' &&
+          key != 'reservado' &&
+          key != 'aguarda_confirmacao') {
+        continue;
       }
+      final iid = (o.liveItemId ?? '').trim();
+      final bid = (o.buyerId ?? '').trim();
+      final dedupe = (iid.isNotEmpty && bid.isNotEmpty)
+          ? '$iid|$bid'
+          : 'order:${o.id?.trim() ?? ''}';
+      if (dedupe == 'order:') continue;
+      final prev = pendingOrdersByKey[dedupe];
+      if (prev == null) {
+        pendingOrdersByKey[dedupe] = o;
+      } else {
+        final ta = o.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final tb = prev.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        if (ta.isAfter(tb)) pendingOrdersByKey[dedupe] = o;
+      }
+      if (iid.isNotEmpty && bid.isNotEmpty) {
+        coveredByOrder.add('$iid|$bid');
+      }
+    }
+    pending += pendingOrdersByKey.length;
+
+    // Reservas abertas sem encomenda já contada (Marina sem pagar, etc.).
+    for (final r in _countableReservations(requests)) {
+      final st = r.status;
+      if (st != 'pending' && st != 'accepted') continue;
+      final iid = (r.liveItemId ?? '').trim();
+      final bid = (r.buyerId ?? '').trim();
+      if (iid.isNotEmpty &&
+          bid.isNotEmpty &&
+          coveredByOrder.contains('$iid|$bid')) {
+        continue;
+      }
+      pending++;
     }
 
     final conflicts = requests
@@ -548,17 +737,32 @@ abstract final class LiveSessionResultsService {
   }
 
   static String _orderStatusLabel(String? status) {
-    final key = normalizeOrderStatusKey(status);
-    return switch (key) {
-      'pago' => 'Pago',
-      'pendente' => 'Pagamento pendente',
-      'reserva_pendente' => 'Reserva pendente',
-      'reservado' => 'Reservado',
-      'enviado' => 'Enviado',
-      'concluido' => 'Concluído',
-      'aguarda_confirmacao' => 'Aguarda confirmação',
-      _ => key.isEmpty ? '—' : key,
-    };
+    // Mesmo mapping humano que Minhas Encomendas — sem snake_case na UI.
+    return orderStatusDisplayPhrase(status);
+  }
+
+  static bool _orderCountsAsSold(OrdersRow o) {
+    final key = normalizeOrderStatusKey(o.status);
+    return key == 'pago' ||
+        key == 'premio_rifa' ||
+        key == 'enviado' ||
+        key == 'concluido';
+  }
+
+  static String? _buyerItemKey({String? liveItemId, String? buyerId}) {
+    final iid = (liveItemId ?? '').trim();
+    final bid = (buyerId ?? '').trim();
+    if (iid.isEmpty || bid.isEmpty) return null;
+    return '$iid|$bid';
+  }
+
+  static Set<String> _paidBuyerItemKeys(Iterable<OrdersRow> orders) {
+    final keys = <String>{};
+    for (final o in orders.where(_orderCountsAsSold)) {
+      final k = _buyerItemKey(liveItemId: o.liveItemId, buyerId: o.buyerId);
+      if (k != null) keys.add(k);
+    }
+    return keys;
   }
 
   static List<LiveSessionSaleRow> _buildSalesRows({
@@ -569,17 +773,26 @@ abstract final class LiveSessionResultsService {
     required Map<String, String> buyerNames,
   }) {
     final rows = <LiveSessionSaleRow>[];
+    final paidKeys = _paidBuyerItemKeys(orders);
 
     for (final r in reservations.where((r) => r.status == 'converted')) {
+      final skipKey = _buyerItemKey(
+        liveItemId: r.liveItemId,
+        buyerId: r.buyerId,
+      );
+      if (skipKey != null && paidKeys.contains(skipKey)) continue;
       final buyerId = (r.buyerId ?? '').trim();
       final item = itemsById[(r.liveItemId ?? '').trim()];
       rows.add(
         LiveSessionSaleRow(
           buyerId: buyerId,
-          buyerLabel: buyerNames[buyerId] ?? 'Cliente',
+          buyerLabel: reservationBuyerLabel(r, buyerNames),
           articleLabel: _refLabel(item),
           amountEur: _reservationAmountEur(r, itemsById.values.toList()),
-          statusLabel: LiveVendorSellerCopy.reservationStatus(r.status),
+          statusLabel: LiveVendorSellerCopy.reservationStatus(
+            r.status,
+            requestKind: r.requestKind,
+          ),
           at: r.updatedAt ?? r.createdAt,
           requestId: r.id,
           productId: item?.checkoutProductIdOrPrimary ?? item?.productId,
@@ -589,7 +802,10 @@ abstract final class LiveSessionResultsService {
 
     for (final o in orders) {
       final key = normalizeOrderStatusKey(o.status);
-      if (key != 'pago' && key != 'enviado' && key != 'concluido') continue;
+      if (key != 'pago' &&
+          key != 'premio_rifa' &&
+          key != 'enviado' &&
+          key != 'concluido') continue;
       final buyerId = (o.buyerId ?? '').trim();
       final product = productsById[o.productId ?? ''];
       rows.add(
@@ -644,14 +860,19 @@ abstract final class LiveSessionResultsService {
       final available = snap?.availableQty ??
           (initial - sold - reserved).clamp(0, 9999).toInt();
 
-      var revenue = sold * (item.price ?? 0.0);
+      var revenue = 0.0;
+      var fromPaidOrder = false;
       final pid = item.checkoutProductIdOrPrimary ?? item.productId;
       if (pid != null && pid.isNotEmpty) {
         for (final o in orders) {
           if (o.productId != pid) continue;
-          if (normalizeOrderStatusKey(o.status) != 'pago') continue;
+          if (!_orderCountsAsSold(o)) continue;
           revenue += o.priceTotal ?? 0;
+          fromPaidOrder = true;
         }
+      }
+      if (!fromPaidOrder) {
+        revenue = sold * (item.price ?? 0.0);
       }
 
       out.add(
@@ -683,14 +904,21 @@ abstract final class LiveSessionResultsService {
     for (final r in reservations) {
       final id = (r.id ?? '').trim();
       if (id.isEmpty) continue;
-      final buyer = buyerNames[(r.buyerId ?? '').trim()] ?? 'Cliente';
+      final buyer = reservationBuyerLabel(r, buyerNames);
       final ref = _refLabel(itemsById[(r.liveItemId ?? '').trim()]);
       final at = r.createdAt;
+      final item = itemsById[(r.liveItemId ?? '').trim()];
+      final productId =
+          item?.checkoutProductIdOrPrimary ?? item?.productId;
       events.add(
         LiveSessionActivityEntry(
           id: 'req-create-$id',
           message: '$buyer reservou $ref',
           at: at,
+          kind: LiveSessionActivityKind.reservation,
+          buyerId: r.buyerId,
+          productId: productId,
+          reservationId: id,
         ),
       );
       if (r.status == 'converted') {
@@ -699,6 +927,10 @@ abstract final class LiveSessionResultsService {
             id: 'req-conv-$id',
             message: '$buyer comprou $ref',
             at: r.updatedAt ?? at,
+            kind: LiveSessionActivityKind.purchase,
+            buyerId: r.buyerId,
+            productId: productId,
+            reservationId: id,
           ),
         );
       } else if (r.status == 'expired') {
@@ -707,6 +939,7 @@ abstract final class LiveSessionResultsService {
             id: 'req-exp-$id',
             message: 'Reserva expirada · $ref',
             at: r.updatedAt ?? at,
+            kind: LiveSessionActivityKind.info,
           ),
         );
       }

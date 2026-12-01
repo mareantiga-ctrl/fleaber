@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
 import '/auth/supabase_auth/auth_util.dart';
 import '/backend/supabase/supabase.dart';
-import '/index.dart';
+import '/hub/hub_account_routes.dart';
 
 /// Morada + nome legal necessários para checkout com pagamento na app / etiqueta.
 class ProfileShippingRequirements {
@@ -21,6 +20,10 @@ class ProfileShippingRequirements {
         .toList();
     return parts.length >= 2;
   }
+
+  /// Público — validação de nome legal (nome + apelido) na UI de definições.
+  static bool isLegalNameOk(String? legalFullName) =>
+      _legalNameOk(legalFullName);
 
   static bool _shippingFieldsOk({
     String? line1,
@@ -107,7 +110,11 @@ class ProfileShippingRequirements {
   }) {
     final inApp = paymentMethod.contains('na App') &&
         !paymentMethod.contains('Direto');
-    final carrier = shippingMethod.contains('Transportadora');
+    final sm = shippingMethod.toLowerCase();
+    final carrier = sm.contains('transportadora') ||
+        sm.contains('carrier') ||
+        sm.contains('dpd') ||
+        sm == 'carrier';
     return inApp || carrier;
   }
 
@@ -116,7 +123,7 @@ class ProfileShippingRequirements {
     const cols =
         'id, full_name, legal_full_name, location, photo_url, phone, phone_verified_at, '
         'shipping_line1, shipping_line2, shipping_postal_code, shipping_city, shipping_country, '
-        'mb_way, iban, external_payments_enabled';
+        'external_payments_enabled';
     final row = await SupaFlow.client
         .from('profiles')
         .select(cols)
@@ -152,7 +159,7 @@ class ProfileShippingRequirements {
           FilledButton(
             onPressed: () {
               Navigator.pop(ctx);
-              ctx.pushNamed(ContaDefinicoesWidget.routeName);
+              HubAccountRoutes.openContaDefinicoes(ctx);
             },
             child: const Text('Definições de conta'),
           ),

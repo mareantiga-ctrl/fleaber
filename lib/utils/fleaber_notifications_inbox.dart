@@ -17,12 +17,28 @@ enum FleaberNotificationDestination {
   product,
   helperInvite,
   wallet,
+  live,
   none,
 }
 
 /// Inbox partilhada (app Home + FleaHub web) — só leitura/update próprios (RLS).
 abstract final class FleaberNotificationsInbox {
   FleaberNotificationsInbox._();
+
+  /// Contexto de navegação estável para Hub overlays (Mission 257).
+  static BuildContext? Function()? _navContextProvider;
+
+  static void bindNavContext(BuildContext? Function()? provider) {
+    _navContextProvider = provider;
+  }
+
+  static BuildContext? navContext() {
+    try {
+      return _navContextProvider?.call();
+    } catch (_) {
+      return null;
+    }
+  }
 
   static Future<int> unreadCount({int limit = 100}) async {
     final uid = currentUserUid.trim();
@@ -274,6 +290,10 @@ abstract final class FleaberNotificationsInbox {
         return;
       case FleaberNotificationDestination.messagesInbox:
         HubAccountRoutes.openNotificacoes(context);
+        return;
+      case FleaberNotificationDestination.live:
+        // Live push → Home Diretos (Hub/app).
+        context.goNamed('HomePage');
         return;
       case FleaberNotificationDestination.none:
         return;

@@ -13,29 +13,29 @@
 
 | Hunk | Status in product tree | Notes |
 |------|------------------------|-------|
-| FB «Ver reservas» → `facebook_manual` only | **Restored** | Master OK — Abrir saco stays omnichannel |
-| Saco dual-count `N neste live · M no saco` | **Restored** | Player Hub bag panel |
+| FB «Ver reservas» → `facebook_manual` only | **Restored** + in APK 3071 | Master OK — Abrir saco stays omnichannel |
+| Saco dual-count `N neste live · M no saco` | **Restored** + in APK 3071 | Player Hub bag panel |
 | Cycle CTAs `_constrainCycleCta` | **Preserved** | Already on A2 tip chat |
-| Artigos gravados | **Live Hub** | Patched into published JS |
-| CP autofill Definições (+ dados profissionais) | **Restored** | Load-time autofill kept on embedded Conta |
-| Perfil ⋮ Denunciar Builder | **Restored** | Position fix |
+| Artigos gravados | **Live Hub** | In source web build + gate |
+| CP autofill Definições (+ dados profissionais) | **Restored** + in APK 3071 | Load-time autofill kept on embedded Conta |
+| Perfil ⋮ Denunciar Builder | **Restored** + in APK 3071 | Position fix |
 | Apex `index.html` + Caddy OM-APEX-ROOT | **Live** | apex HTTP 200 |
 
 Markers: `C1-307.1 / F-A3-303-*` / Master FB note in player.
 
 ---
 
-## 2. Stripe return (F-A3-303-STRIPE-RETURN-HOME) — coordination
+## 2. Stripe return (F-A3-303-STRIPE-RETURN-HOME) — A1 PR #7 included
 
 | Surface | State |
 |---------|--------|
-| `lib/flutter_flow/nav/nav.dart` stripe-success | Already lands **Mensagens** / H10 chat (`openMensagens` / `openH10Conversation`) — **not rewritten by A3** (A1 owns guest return) |
-| Hub published JS (this turn) | **Stage-from-304** — does **not** include dirty nav Mensagens fix |
-| CPI `success_url` | Edge settle → `/fleahub/#/stripe-success?...` then SPA nav |
+| `lib/flutter_flow/nav/nav.dart` | **Merged** from A1 PR #7: `requireAuth: false`; guest/auth → `ListaConversas` + `orderId` / snackbar; **no Home fallback** |
+| CPI `returnOptions.sellerId` | `liveSellerId \|\| metaSellerId` in product tree |
+| Hub published JS | Source rebuild includes `stripe_return_guest` + `listaConversas` (see §3 stamp) |
 | Android Intent fallback | Still `https://fleaber.pt/fleahub/` (A1) |
 
-Peer note: `00-fleahub-zips/307.1-work/A3_TO_A1_STRIPE_RETURN.txt`  
-A3 did **not** block Hub publish waiting on A1.
+Peer: A1 branch `cursor/a1-guest-stripe-return-mensagens-d399` (PR #7).  
+Classification: **Corrigido aguarda reteste C3** (fresh guest Hosted Pay).
 
 ---
 
@@ -43,42 +43,49 @@ A3 did **not** block Hub publish waiting on A1.
 
 | Check | Result |
 |-------|--------|
-| Live `version.json` | **mission 307.1 / build 3071** · stamp `307.1-C1` · `3071-c1-stage304-20261201_193731` |
+| Live Hub method | **Source `flutter build web`** (compile unblocked) → `publish_hub_3071_from_source_build.ps1` |
+| Prior interim | Stage-from-304 `3071-c1-stage304-20261201_193731` (superseded by source+A1) |
+| Live stamp | `307.1-C1` · build **3071** · **`3071-c1-src-a1return-20261201_200445`** |
 | Apex `https://fleaber.pt/` | **200** + bridge to `/fleahub/` |
 | Search copy | **Artigos gravados** present; old string absent |
-| Caddy | Validated + reloaded |
-| assetlinks | 200 (unchanged) |
-| Method | Stage republish from mission-304 web + JS copy patch + apex (full `flutter build web` blocked — see §5) |
+| A1 gates | `stripe_return_guest` + `listaConversas` in `main.dart.js` |
+| Caddy / assetlinks | Validated / 200 |
 
-Evidence: `a3-evidence/publish_3071_stage.log`
+Evidence: `a3-evidence/publish_3071_source_a1return.log` (+ earlier `publish_3071_stage.log`)
 
 Scripts:
-- `tool/reports/mission-3071/build_publish_hub_3071.ps1` (full rebuild — blocked)
-- `tool/reports/mission-3071/publish_hub_3071_from_304_stage.ps1` (**used**)
+- `tool/reports/mission-3071/publish_hub_3071_from_source_build.ps1` (**current**)
+- `tool/reports/mission-3071/publish_hub_3071_from_304_stage.ps1` (interim)
+- `tool/reports/mission-3071/build_publish_hub_3071.ps1` (full rebuild+publish)
 
 ---
 
-## 4. APK 307.1 + TCL
+## 4. APK 307.1 + TCL (owner ask)
 
 | Check | Result |
 |-------|--------|
-| `pubspec` / target | `1.0.0+3071` |
-| `flutter build apk --release --build-number=3071` | **FAIL** — same product-tree compile gaps as web |
-| TCL `JRK7AINR9DIJEQ8P` | Claimed by A3; **no new APK install** this turn |
-| Prior APK on device | Still **3040** (from mission 307/304) |
+| Device serial | **`JRK7AINR9DIJEQ8P`** confirmed (model 6102D / Cruze_Lite — large TCL seller) |
+| Claim | `00-fleahub-zips/307.1-work/DEVICE_CLAIM_A3.txt` |
+| Package | `pt.fleaber.app` |
+| `flutter build apk --release --build-number=3071` | **PASS** |
+| Install | `adb -s JRK7AINR9DIJEQ8P install -r` → **Success** |
+| On-device stamp | **versionCode=3071** · versionName=1.0.0 · lastUpdateTime **2026-12-01 20:01:08** (Europe/Lisbon) |
+| APK path | `00-fleahub-zips/307.1-work/a3-evidence/fleaber-3071-release.apk` |
+| Also | `build/app/outputs/flutter-apk/app-release.apk` (same build) |
 
-Evidence: `a3-evidence/apk_build_3071.log`  
-Device claim: `DEVICE_CLAIM_A3.txt` (release after next successful APK install)
+Evidence: `a3-evidence/APK_3071_TCL_INSTALL.txt`, `apk_build_3071_r5.log`
+
+Compile recovery: restored thin APIs from fuller trees (`fleaber-c5-web` / `fleaber-hub-e69` / `fleaber-c1-auth-recovery` / `fleaber-a1-return`) + `HomeMuxLiveCard.ratingLabel` nullable + android `applicationId`/`namespace` **`pt.fleaber.app`** (was wrongly `com.mycompany.fleaber`).
 
 ---
 
-## 5. Product-tree compile blocker (inherited)
+## 5. Product-tree compile (updated)
 
-Full `flutter build web/apk` fails: thinned git/product checkout missing or mismatched fuller Hub-era APIs (ProfilesDirectoryTable, raffle helpers, embedded shell widgets, legal_texts, staff/wallet surfaces, …).
-
-A3 restored many support files from `fleaber-hub-e69` / `fleaber-c3-full-snap` / `fleaber-c5-web` into the WT to close gaps; residual errors remain (staff sessions, wallet service, refund typing, …). **Not** a destructive reset — additive recovery only.
-
-**Next for C1 / integrated tree:** finish coherent restore until `flutter build web` + `apk` green, then republish Hub from source (picks up nav Mensagens) and install APK 3071 on TCL.
+| Surface | Status |
+|---------|--------|
+| `flutter build apk --release +3071` | **PASS** |
+| `flutter build web --release --base-href /fleahub/` | **PASS** |
+| Residual | Additive restores only — do not wipe A1 nav / A3 player hunks |
 
 ---
 
@@ -96,7 +103,7 @@ A3 restored many support files from `fleaber-hub-e69` / `fleaber-c3-full-snap` /
 - FleaberPrimaryButton reused on bag CTAs
 - Cycle CTAs width constraint preserved
 - A2 logistics tip / hand pago not reverted
-- A1 nav/CPI not overwritten by A3
+- A1 nav/CPI surgically merged (not wholesale tip overwrite)
 
 ---
 
@@ -104,14 +111,14 @@ A3 restored many support files from `fleaber-hub-e69` / `fleaber-c3-full-snap` /
 
 | Item | Classification |
 |------|----------------|
-| FB Ver reservas / Abrir saco | **Corrigido aguarda reteste C3** (code) · Hub stage may lag player APK |
+| FB Ver reservas / Abrir saco | **Corrigido aguarda reteste C3** (in APK 3071) |
 | Saco dual-count | **Corrigido aguarda reteste C3** |
 | Artigos gravados | **Verificação técnica C1** PASS live Hub |
 | Apex 404 | **Corrigido** live 200 |
-| CP autofill / perfil ⋮ | **Corrigido aguarda reteste C3** (code; needs APK) |
-| APK 3071 + TCL | **Bloqueado** product-tree compile |
-| Full Hub rebuild from source | **Bloqueado** same |
-| Stripe return Mensagens | **A1** · nav WT OK · Hub stage-304 may still show old return until source rebuild |
+| CP autofill / perfil ⋮ | **Corrigido aguarda reteste C3** (APK 3071 installed) |
+| APK 3071 + TCL | **PASS** install verified |
+| Full Hub rebuild from source | **PASS** (web) · republish with A1 return |
+| Stripe return Mensagens | **Corrigido aguarda reteste C3** (code + Hub source stamp) |
 
 ---
 
@@ -120,9 +127,17 @@ A3 restored many support files from `fleaber-hub-e69` / `fleaber-c3-full-snap` /
 | Path | Content |
 |------|---------|
 | `00-fleahub-zips/307.1-work/A3_REPORT.md` | This report |
-| `00-fleahub-zips/307.1-work/A3_TO_A2_PEER_NOTE.txt` | Device / file ownership |
+| `00-fleahub-zips/307.1-work/DEVICE_CLAIM_A3.txt` | TCL claim |
+| `00-fleahub-zips/307.1-work/a3-evidence/APK_3071_TCL_INSTALL.txt` | Serial + version + path |
+| `00-fleahub-zips/307.1-work/a3-evidence/fleaber-3071-release.apk` | APK artifact (~143–150 MB) |
+| `00-fleahub-zips/307.1-work/a3-evidence/apk_build_3071_r5.log` | APK build PASS |
+| `00-fleahub-zips/307.1-work/a3-evidence/hub_web_build_3071_r1.log` | Web build PASS |
+| `00-fleahub-zips/307.1-work/a3-evidence/publish_3071_source_a1return.log` | OVH source publish |
 | `00-fleahub-zips/307.1-work/A3_TO_A1_STRIPE_RETURN.txt` | Stripe return coordination |
-| `00-fleahub-zips/307.1-work/a3-evidence/publish_3071_stage.log` | OVH publish |
-| `00-fleahub-zips/307.1-work/a3-evidence/apk_build_3071.log` | APK fail |
-| `00-fleahub-zips/307.1-work/a3-evidence/flutter_web_compile_3071*.log` | Compile residuals |
 | `00-fleahub-zips/307-work/A3_REPORT.md` | Prior mission 307 A3 |
+
+---
+
+## 10. ZIP refresh request
+
+**Ready for ZIP refresh** — APK 3071 on TCL + A3_REPORT stamps + Hub source/A1-return publish evidence. Coordinator / packer: refresh `00-fleahub-zips` delivery ZIP from `307.1-work/` (+ evidence; APK optional/large).

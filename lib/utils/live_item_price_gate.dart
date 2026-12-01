@@ -44,6 +44,21 @@ abstract final class LiveItemPriceGate {
   static const awaitingSellerPriceLabel =
       'Aguarda que a vendedora defina o preço';
 
+  /// Chip no saco quando a reserva já foi aceite mas ainda não há preço.
+  static const acceptedAwaitingPriceChip =
+      'Aceite · aguarda preço da vendedora';
+
+  /// Chip no saco quando aceite + preço definido (pronto a pagar).
+  static const acceptedReadyToPayChip = 'Aceite · pronto a pagar';
+
+  /// Banner no player quando aceite sem preço (sem CTA Pagar).
+  static String acceptedPlayerBannerTitle(String itemLabel) =>
+      'Reserva aceite — $itemLabel · aguarda preço da vendedora';
+
+  /// Banner no player quando aceite com preço (com prazo de pagamento).
+  static String acceptedPlayerBannerPayTitle(String itemLabel) =>
+      'Ficaste com $itemLabel — 5 dias para pagar';
+
   static void logCheckoutGate(
     String stage, {
     String? liveId,

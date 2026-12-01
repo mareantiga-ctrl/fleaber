@@ -1,11 +1,14 @@
 import '/backend/supabase/supabase.dart';
 import '/batata_reservation_actions.dart';
 import '/order_cancel_eligibility.dart';
-import '/recolocar_ref_code.dart';
+import '/utils/fleaber_stripe_refund.dart';
 
-/// Anula a encomenda, marca o artigo original como vendido e republica cópia no marketplace (ref base/N).
+/// Anula a encomenda e repõe stock (trigger SQL).
 /// Só o `sellerId` da encomenda pode executar.
-Future<void> applyOrderCancelAndRelist({
+///
+/// Seguro Fleaber pago: autoridade = Edge `refund-order`
+/// (Stripe refund + `cancelado` + restock via trigger) — sem PATCH JWT prévio.
+Future<OrderCancelApplyResult> applyOrderCancelAndRelist({
   required String orderId,
   required String sellerUserId,
 }) async {
@@ -15,15 +18,27 @@ Future<void> applyOrderCancelAndRelist({
   if (orderRows.isEmpty) {
     throw Exception('Encomenda não encontrada.');
   }
+
   final order = orderRows.first;
   if (order.sellerId != sellerUserId) {
     throw Exception('Sem permissão.');
   }
+
   if (orderIsCancelled(order.status)) {
+    if (orderNeedsSeguroFleaberStripeRefund(
+      status: order.status,
+      paymentMethod: order.paymentMethod,
+    )) {
+      return requestSeguroFleaberStripeRefund(orderId: orderId);
+    }
     throw Exception('Esta encomenda já está cancelada.');
   }
 
-  // Pedido de reserva pendente: só cancelar (sem republicar artigo no marketplace).
+  final needsStripeRefund = orderNeedsSeguroFleaberStripeRefund(
+    status: order.status,
+    paymentMethod: order.paymentMethod,
+  );
+
   if (normalizeOrderStatusKey(order.status) == 'reserva_pendente') {
     print('BATATA_CANCEL_RELIST reserva_pendente -> cancelado order=$orderId');
     await batataPatchOrderById(
@@ -32,38 +47,39 @@ Future<void> applyOrderCancelAndRelist({
       requireStatusKey: 'reserva_pendente',
     );
     await assertOrderCancelled(orderId);
-    return;
+    return const OrderCancelApplyResult();
   }
 
-  final productId = order.productId;
-  if (productId == null || productId.isEmpty) {
-    throw Exception('Encomenda sem artigo.');
+  // Pós-pago Seguro Fleaber: NÃO PATCH cancelado via JWT (trigger bloqueia).
+  // refund-order (service_role) faz refund + status=cancelado.
+  if (needsStripeRefund) {
+    print('BATATA_STRIPE_REFUND_FIRST order=$orderId');
+    final refund = await requestSeguroFleaberStripeRefund(orderId: orderId);
+    if (!refund.stripeRefundSucceeded) {
+      throw Exception(
+        refund.stripeRefundError ??
+            'Não foi possível reembolsar no Stripe. A encomenda mantém-se activa.',
+      );
+    }
+    // Confirmar cancelado (Edge deve ter aplicado).
+    try {
+      await assertOrderCancelled(orderId);
+    } catch (_) {
+      // already_refunded path may have just set it; re-read once
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      await assertOrderCancelled(orderId);
+    }
+    return refund;
   }
-  final prows = await ProductsTable().querySingleRow(
-    queryFn: (q) => q.eqOrNull('id', productId),
+
+  print(
+    'BATATA_CANCEL_RELIST cancel+restore order=$orderId '
+    'product=${order.productId} qty=${order.quantity ?? 1}',
   );
-  if (prows.isEmpty) throw Exception('Artigo não encontrado.');
-  final source = prows.first;
-  if (source.title == null ||
-      source.title!.trim().isEmpty ||
-      source.price == null) {
-    throw Exception('Dados do artigo incompletos.');
-  }
-  final sellerId = order.sellerId;
-  if (sellerId == null || sellerId.isEmpty) {
-    throw Exception('Vendedor inválido.');
-  }
-
-  print('BATATA_CANCEL_RELIST cancel+relist order=$orderId');
   await batataPatchOrderById(
     orderId: orderId,
     patch: {'status': 'cancelado'},
   );
   await assertOrderCancelled(orderId);
-
-  await insertRelistedProductFromSource(source: source, sellerId: sellerId);
-  await ProductsTable().update(
-    data: {'is_sold': true},
-    matchingRows: (rows) => rows.eqOrNull('id', productId),
-  );
+  return const OrderCancelApplyResult();
 }

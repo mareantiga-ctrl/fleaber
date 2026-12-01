@@ -30,7 +30,8 @@ class HomeMuxLiveCard extends StatelessWidget {
   final String? liveTitle;
   final String thumbnailUrl;
   final String? fallbackAvatarUrl;
-  final String ratingLabel;
+  /// Null/empty → esconder estrela (D17-F010).
+  final String? ratingLabel;
   final double width;
   final VoidCallback onOpenLive;
   final bool isLive;
@@ -164,35 +165,37 @@ class HomeMuxLiveCard extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            SizedBox(height: 4 * scale),
-                            GestureDetector(
-                              onTap: onOpenSellerOpinions,
-                              behavior: HitTestBehavior.opaque,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.star_rounded,
-                                    color: const Color(0xFFFFD700),
-                                    size: starSize,
-                                  ),
-                                  SizedBox(width: 4 * scale),
-                                  Text(
-                                    ratingLabel,
-                                    style: GoogleFonts.inter(
-                                      color: Colors.white.withOpacity(0.92),
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: ratingSize,
-                                      decoration: onOpenSellerOpinions != null
-                                          ? TextDecoration.underline
-                                          : TextDecoration.none,
-                                      decorationColor:
-                                          Colors.white.withOpacity(0.45),
+                            if ((ratingLabel ?? '').trim().isNotEmpty) ...[
+                              SizedBox(height: 4 * scale),
+                              GestureDetector(
+                                onTap: onOpenSellerOpinions,
+                                behavior: HitTestBehavior.opaque,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.star_rounded,
+                                      color: const Color(0xFFFFD700),
+                                      size: starSize,
                                     ),
-                                  ),
-                                ],
+                                    SizedBox(width: 4 * scale),
+                                    Text(
+                                      ratingLabel!.trim(),
+                                      style: GoogleFonts.inter(
+                                        color: Colors.white.withOpacity(0.92),
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: ratingSize,
+                                        decoration: onOpenSellerOpinions != null
+                                            ? TextDecoration.underline
+                                            : TextDecoration.none,
+                                        decorationColor:
+                                            Colors.white.withOpacity(0.45),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
+                            ],
                           ],
                         );
                       },

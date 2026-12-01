@@ -206,6 +206,7 @@ report["classifications"] = classifications
 report["safe_mark_count"] = sum(1 for c in classifications if c["action"] == "MARK_ENVIADO_VIA_RPC")
 report["leave_count"] = sum(1 for c in classifications if c["action"] == "LEAVE_NEEDS_HUMAN")
 
+# Always refresh mig verify (idempotent).
 (OUT / "A2_3071_DPD_MIG_VERIFY.json").write_text(
     json.dumps(
         {
@@ -222,21 +223,34 @@ report["leave_count"] = sum(1 for c in classifications if c["action"] == "LEAVE_
     ),
     encoding="utf-8",
 )
-(OUT / "A2_3071_HAND_PAGO_CLASSIFY.json").write_text(
-    json.dumps(
-        {
-            "count": report["hand_pago_count"],
-            "safe_mark_count": report["safe_mark_count"],
-            "leave_count": report["leave_count"],
-            "classifications": [
-                {k: v for k, v in c.items() if k != "raw"} for c in classifications
-            ],
-        },
-        indent=2,
-        default=str,
-    ),
-    encoding="utf-8",
-)
+# Do not wipe historical classify when backlog is already 0 after fixes.
+classify_path = OUT / "A2_3071_HAND_PAGO_CLASSIFY.json"
+classify_payload = {
+    "count": report["hand_pago_count"],
+    "safe_mark_count": report["safe_mark_count"],
+    "leave_count": report["leave_count"],
+    "classifications": [
+        {k: v for k, v in c.items() if k != "raw"} for c in classifications
+    ],
+}
+if report["hand_pago_count"] == 0 and classify_path.exists():
+    try:
+        prev = json.loads(classify_path.read_text(encoding="utf-8"))
+    except Exception:
+        prev = {}
+    if int(prev.get("count") or 0) > 0:
+        (OUT / "A2_3071_HAND_PAGO_BACKLOG_NOW.json").write_text(
+            json.dumps(classify_payload, indent=2, default=str),
+            encoding="utf-8",
+        )
+    else:
+        classify_path.write_text(
+            json.dumps(classify_payload, indent=2, default=str), encoding="utf-8"
+        )
+else:
+    classify_path.write_text(
+        json.dumps(classify_payload, indent=2, default=str), encoding="utf-8"
+    )
 print(
     json.dumps(
         {

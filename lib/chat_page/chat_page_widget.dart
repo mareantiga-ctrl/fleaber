@@ -223,6 +223,18 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
   final ScrollController _messagesScrollController = ScrollController();
 
   static const Color _kTeal = Color(0xFF007782);
+  /// Ciclo encomenda: menos largos que 100% coluna (F-A3-303-BOTOES-CICLO-LARGOS).
+  static const double _kCycleCtaMaxWidth = 300;
+
+  Widget _constrainCycleCta(Widget child) {
+    return Align(
+      alignment: Alignment.center,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _kCycleCtaMaxWidth),
+        child: SizedBox(width: double.infinity, child: child),
+      ),
+    );
+  }
   static const int _kMinChatLetters = 2;
 
   ProfilesRow? _otherUser;
@@ -2653,16 +2665,18 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
               ],
               if (imBuyer && st == 'enviado') ...[
                 if (showPaymentCountdown) const SizedBox(height: 8),
-                FleaberPrimaryButton(
-                  width: double.infinity,
-                  height: 44,
-                  borderRadius: 10,
-                  label: 'Confirmar receção da encomenda',
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  onPressed: _reservationChatBusy
-                      ? null
-                      : _onBuyerConfirmOrderReceived,
+                _constrainCycleCta(
+                  FleaberPrimaryButton(
+                    width: double.infinity,
+                    height: 44,
+                    borderRadius: 10,
+                    label: 'Confirmar receção da encomenda',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    onPressed: _reservationChatBusy
+                        ? null
+                        : _onBuyerConfirmOrderReceived,
+                  ),
                 ),
               ],
               if (_buyerCanResolveDeliveredOrder(o)) ...[

@@ -3290,12 +3290,16 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     }
   }
 
-  Future<void> _openLiveBagSheet() async {
+  Future<void> _openLiveBagSheet({bool facebookManualOnly = false}) async {
     final liveId = widget.liveId?.trim() ?? '';
     if (liveId.isEmpty) return;
     if (!await _promptAuthForAction(
-      intentLabel: 'ver o teu saco',
-      legacySnack: 'Inicia sessão para ver o teu saco.',
+      intentLabel: facebookManualOnly
+          ? 'ver as tuas reservas do Facebook'
+          : 'ver o teu saco',
+      legacySnack: facebookManualOnly
+          ? 'Inicia sessão para ver as reservas do Facebook.'
+          : 'Inicia sessão para ver o teu saco.',
     )) {
       return;
     }
@@ -3327,18 +3331,25 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       catalogByItemId: byId,
       focusReservationRequestId: LiveEmbedHost.takeFocusReservationRequestId(),
       // Phase 3: commercial bag is buyer+seller (omnichannel), liveId is navigation context.
-      loadRows: () {
+      // C1-307 / F-A3-303-FB-RESERVAS: «Ver reservas» FB filtra facebook_manual.
+      loadRows: () async {
         final sid = _sellerId?.trim() ?? '';
+        late final List<LiveReservationRequestsRow> rows;
         if (sid.isEmpty) {
-          return LiveReservationQueueService().liveBagDisplayRequests(
+          rows = await LiveReservationQueueService().liveBagDisplayRequests(
             liveId: liveId,
             buyerId: currentUserUid,
           );
+        } else {
+          rows = await LiveReservationQueueService().sellerBagDisplayRequests(
+            sellerId: sid,
+            buyerId: currentUserUid,
+          );
         }
-        return LiveReservationQueueService().sellerBagDisplayRequests(
-          sellerId: sid,
-          buyerId: currentUserUid,
-        );
+        if (!facebookManualOnly) return rows;
+        return rows
+            .where((r) => (r.source ?? '').trim() == 'facebook_manual')
+            .toList();
       },
       loadSellerBagMeta: () {
         final sid = _sellerId?.trim() ?? '';
@@ -6894,13 +6905,28 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     final bodyFg = light
         ? const Color(0xFF57636C)
         : Colors.white.withValues(alpha: 0.7);
+    // C1-307 / F-A3-3011-SACO-COUNT: _liveBagRows é saco seller-wide;
+    // «neste live» conta só linhas desta live_id.
+    final liveIdNow = widget.liveId?.trim() ?? '';
+    final thisLiveRows = liveIdNow.isEmpty
+        ? _liveBagRows
+        : _liveBagRows
+            .where((r) => (r.liveId ?? '').trim() == liveIdNow)
+            .toList();
+    final thisLiveSummary = HubReservationSummary.fromRows(thisLiveRows);
+    final liveUnits = thisLiveSummary.hasAny ? thisLiveSummary.total : 0;
+    final bagUnits = _liveBagCount;
     final bagState = !loggedIn
         ? 'Inicia sessão para ver o saco.'
-        : (summary.hasAny
-            ? (summary.hubCardSubline.isNotEmpty
-                ? summary.hubCardSubline
-                : '$_liveBagCount artigo(s) nesta live.')
-            : 'Ainda sem artigos nesta live.');
+        : (liveUnits > 0
+            ? (bagUnits > liveUnits
+                ? '$liveUnits neste live · $bagUnits no saco'
+                : (thisLiveSummary.hubCardSubline.isNotEmpty
+                    ? thisLiveSummary.hubCardSubline
+                    : '$liveUnits artigo(s) nesta live.'))
+            : (bagUnits > 0
+                ? '0 neste live · $bagUnits no saco'
+                : 'Ainda sem artigos nesta live.'));
 
     Widget section({
       required String title,
@@ -6979,7 +7005,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                     HubFacebookReservationsEntryKind.needsFacebookLogin) {
                   unawaited(_continueWithFacebookFromBag());
                 } else {
-                  unawaited(_openLiveBagSheet());
+                  unawaited(_openLiveBagSheet(facebookManualOnly: true));
                 }
               },
             ),
@@ -6990,8 +7016,10 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
             section(
               title: 'O teu saco',
               body: bagState,
-              cta: summary.hasUrgentAction
-                  ? summary.hubCardCta
+              cta: thisLiveSummary.hasUrgentAction || summary.hasUrgentAction
+                  ? (thisLiveSummary.hasUrgentAction
+                      ? thisLiveSummary.hubCardCta
+                      : summary.hubCardCta)
                   : 'Abrir saco',
               onTap: () => unawaited(_openLiveBagSheet()),
             ),

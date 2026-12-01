@@ -1,27 +1,28 @@
 # Missão 307.1 — relatório simples para o dono
 
 **Decisão:** **NO-GO** (ainda)  
-**Pagamentos:** só teste · **DPD comercial OFF**
+**Pagamentos:** só teste · **DPD comercial OFF**  
+**Pacote:** FINAL após A1+A2+A3 (ver ZIP + SHA256)
 
 ## O que ficou claro na cobertura
 
-A lista grande de testes da app **não é 927** — depois da auditoria 301 passou a **944**. O ficheiro interno ainda estava atrasado em 927; no pacote 307.1 fica a reconciliação correcta **sem apagar** falhas antigas. A lista de trabalho de **119** itens mantém-se. O próximo teste manual quando houver C3 é o **#60 tips/rifas em directo**.
+A lista grande de testes da app **não é 927** — depois da auditoria 301 passou a **944**. No pacote 307.1 fica a reconciliação correcta **sem apagar** falhas antigas. Lista de trabalho **119**. Próximo manual C3: **#60 tips/rifas em directo**.
 
-## O que já foi aplicado na base (produção)
+## O que já foi feito
 
-- Correção das notificações de cancelar + permissões de provas de disputa (A1) — **aplicado**.  
-- Colunas das fases DPD (A2) — **presentes** e reconfirmadas.  
-- 19 encomendas «mão» em pago — **fechadas uma a uma** para enviado (A2; sem força em massa).  
-- Ciclo DPD ordenado (aceite → trânsito → pickup → entregue) — **PASS** na base (×2).  
+- Cancelar/disputa (A1) aplicado; CPI redeployed.  
+- Compra convidado Stripe TEST **liquidou** (`65a3bde8…` · **3,28 €** · stock vendido) — **PASS settle**.  
+- Depois do pay o regresso às **Mensagens** falhou nesta volta → corrigido em código (PR #7); falta republicar Hub/APK e retestar.  
+- DPD + 19 «mão» fechadas uma a uma + ciclo ordenado PASS (A2).  
+- Hub no ar **307.1-C1** / build **3071**; `fleaber.pt/` **200** (já não 404); pesquisa «Artigos gravados».  
 
-## O que ainda falta / está partido
+## O que ainda falta
 
-1. Publicar o Hub de novo (o site ainda mostra carimbo 304) e a página inicial `fleaber.pt/` continua **404** — à espera do A3.  
-2. Instalar APK **3071** no telemóvel (TCL) e retestar — à espera do A3.  
-3. Stock em directo ainda responde «não encontrado» em artigos com quantidade (defeito antigo 301) — **não está resolvido**.  
-4. Compra convidado completa — falta teste humano com cartão de teste.  
-5. Botão Avaliar no telemóvel após entregue DPD — base pronta; falta reteste no device.  
-6. Carteira com fantasmas 3×12,50 € — filtro no ecrã ≠ limpeza na base (sem forçar saldos).
+1. **APK 3071 no TCL** — build falhou; telemóvel na **3040**.  
+2. Hub a partir do código completo (levar return→Mensagens) + reteste C3.  
+3. Stock «não encontrado» em directo (301) — aberto.  
+4. Avaliar no telemóvel após entregue DPD.  
+5. Fantasmas carteira 3×12,50 € — sem forçar saldos.
 
 ## Contagens
 

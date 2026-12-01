@@ -108,8 +108,16 @@ Updated under `307.1-work/continuity/` + pack `AUDIT_HANDOFF_3071.md`:
 
 ---
 
-## 6. Pack
+## 6. Pack (FINAL after A1+A2+A3 relaunch)
 
 `00-fleahub-zips/307.1-C1-FECHO-OPERACIONAL-INTEGRAL-307.zip` (+ `.sha256`)
 
-Bottom line: **NO-GO.** Matrix lag fixed in pack (944). Ops partial (A1 mig + DPD cols yes; Hub/apex/CPI deploy proofs no). Stock opacity **still FAIL**. Integration mostly on main +3071 but publish/install cycles incomplete.
+### Intake addendum (replacement A4 `bc-3cee357f`, ~19:45 Lisbon)
+
+| Agent | Folded |
+|-------|--------|
+| A1 | Guest settle **PASS** `65a3bde8…` 3.28 € · return→Mensagens PR #7 **Corrigido aguarda Hub/C3** |
+| A2 | PR #6 re-verify · hand 0 · DPD QA PASS ×2 |
+| A3 | Hub **307.1-C1** live · apex 200 · APK 3071 **FAIL** · TCL 3040 |
+
+Bottom line: **NO-GO.** Matrix 944 in pack. Guest settle observed; return UX + APK 3071 still open. Stock opacity **still FAIL**. Do not mobilize C3.

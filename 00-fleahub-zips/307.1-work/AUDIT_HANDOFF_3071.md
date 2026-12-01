@@ -3,17 +3,17 @@
 **From:** A4 pack lead · C1  
 **To:** C3 — **do not contact / do not mobilize from this run**  
 **NO-GO** · Stripe TEST · DPD comercial OFF  
-**Updated:** 2026-12-01 ~19:25 Europe/Lisbon · no secrets  
-**Pack status:** interim ZIP `D9948D1A…` still current — **FINAL refresh gated on A3** Hub/APK/TCL
+**Updated:** 2026-12-01 ~19:45 Europe/Lisbon · no secrets  
+**Pack:** FINAL after A1+A2+A3 intake (see ZIP + `.sha256`)
 
 ## Agent intake (relaunch)
 
 | Agent | Status | Evidence |
 |-------|--------|----------|
-| **A1** | Done (prior) | `A1_REPORT.md` + `provas/A1_*` — dispute/cancel mig applied + CPI redeploy claimed |
-| **A2** | Done (replacement `bc-8093a4cc`, PR [#6](https://github.com/mareantiga-ctrl/fleaber/pull/6)) | Fresh `A2_REPORT.md` (~19:22) · DPD mig re-verified · 19 hand→enviado individual · DPD QA cycle PASS ×2 (`99ddab35…`, `44bed8e6…`) · backlog **0** |
-| **A3** | **Waiting** (`bc-c7400b28` RUNNING) | Pack-root `A3_REPORT.md` **missing** · Hub publish / APK 3071 / TCL proofs incomplete |
-| **A4** | Holding FINAL | Matrix 944 proposta · omitted findings · this handoff |
+| **A1** | Done + guest follow-up (PR [#7](https://github.com/mareantiga-ctrl/fleaber/pull/7)) | Dispute/cancel mig + CPI · **guest settle PASS** order `65a3bde8-…` **3.28 €** TEST · Stripe return→Mensagens **Corrigido aguarda Hub/C3** |
+| **A2** | Done (PR [#6](https://github.com/mareantiga-ctrl/fleaber/pull/6)) | DPD mig OK · 19 hand→enviado · QA cycle PASS ×2 · backlog **0** |
+| **A3** | Done report (`bc-c7400b28`) | Hub live **307.1-C1** / build **3071** · apex **200** · APK 3071 **build FAIL** · TCL still **3040** |
+| **A4** | FINAL pack | Matrix 944 · omitted findings · this handoff |
 
 ## Denominators (use these)
 
@@ -25,20 +25,40 @@
 | BLOCKED | **16** |
 | Worklist | **119** rows |
 | Next owner/C3 manual | **#60 tips/rifas em directo** |
+| PASS independente this fecho | **0** (guest settle = Verificação técnica / observed settle — not GO) |
 
-## Before retest checklist (ops)
+## Guest Stripe TEST (A1)
 
-1. CPI redeploy: A1 claimed OK (`A1_CPI_DEPLOY_OK.txt`) — smoke resume still needed.  
-2. `dpd-tracking-sync`: A2 redeployed prior session; DPD mig/cols/triggers re-confirmed replacement.  
-3. Hub publish >304-C1 + apex `/` not 404 — **awaiting A3**.  
-4. APK pubspec **3071** on TCL — **awaiting A3**.  
+| Check | Result |
+|-------|--------|
+| Order | `65a3bde8-222c-4440-b845-6dedffed9686` |
+| Amount | **3.28 €** / 328¢ · livemode=false · CS complete/paid |
+| Order BD | `pago` · guest_session set · stock sold (`qty=0`, `is_sold=true`) |
+| Verdict settle | **PASS** (`A1_GUEST_PAY_MONITOR.json` / `A1_GUEST_PAY_DEEP_VERIFY.json`) |
+| Return → Mensagens | Owner fail this cycle → code fix PR #7 · **Corrigido aguarda Hub/C3** (Hub stage-304 may lag App nav) |
+
+## Ops reality check
+
+| Check | Result |
+|-------|--------|
+| Hub `version.json` | mission **307.1** · build **3071** · stamp **307.1-C1** (stage-from-304) |
+| Apex `/` | **200** |
+| APK 3071 on TCL | **Not installed** — compile FAIL; device **3040** |
+| Full flutter build web/apk | **Blocked** (product-tree residuals) |
+
+## Before retest checklist
+
+1. Retest guest Hosted Pay → must open Mensagens (`#/listaConversas?orderId=…`) after Hub/APK carry PR #7.  
+2. DPD ordered cycle BD PASS ×2 — device Avaliar still open.  
+3. Finish product-tree compile → APK **3071** → TCL.  
+4. Hub **source** republish (stage lacks dirty nav Mensagens).  
 5. Stock F-A4-301-003/004 still FAIL — do not PASS.  
-6. Hand pago backlog: **0** after A2 individual RPC (E2E seller UI still C3).
+6. Hand pago backlog **0**.
 
 ## Must retest (subset)
 
-Guest ficha/settle · conjuntos · abandon/cancel · resume · Stripe→Mensagens · cancel notif fresh · dispute upload · DPD phases ordered (BD PASS ×2 — device Avaliar still open) · Marcar enviado/Avaliar/Entregue · botões · FB Ver reservas vs Abrir saco · saco dual-count · App ⋮ · CP Hub · search after publish · **#60 tips/rifas in live last**.
+Guest ficha/settle (settle already observed) · **return→Mensagens** · conjuntos · abandon/cancel · resume · cancel notif · dispute · DPD phases · Avaliar · botões · FB Ver reservas vs Abrir saco · saco dual · App ⋮ · CP Hub · search · **#60 tips/rifas last**.
 
 ## Do not
 
-Shrink matrix · mass financial force · treat mig-applied as PASS · activate DPD comercial · mobilize C3 from this run.
+Shrink matrix · mass financial force · treat stage-publish/mig as PASS independente · activate DPD comercial · mobilize C3 from this run · declare GO while APK 3071 missing.

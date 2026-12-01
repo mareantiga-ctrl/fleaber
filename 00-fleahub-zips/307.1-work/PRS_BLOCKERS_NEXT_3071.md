@@ -5,28 +5,29 @@
 | # | Agent | URL / branch |
 |---|-------|--------------|
 | 1 | A4 (307) | https://github.com/mareantiga-ctrl/fleaber/pull/1 |
-| 2 | A1 | https://github.com/mareantiga-ctrl/fleaber/pull/2 |
+| 2 | A1 payments | https://github.com/mareantiga-ctrl/fleaber/pull/2 |
 | 3 | A3 (307) | https://github.com/mareantiga-ctrl/fleaber/pull/3 |
 | 4 | A2 (307) | https://github.com/mareantiga-ctrl/fleaber/pull/4 |
 | 5 | A4 307.1 pack | https://github.com/mareantiga-ctrl/fleaber/pull/5 · `cursor/a4-3071-fecho-c303` |
-| 6 | A2 307.1 replacement | https://github.com/mareantiga-ctrl/fleaber/pull/6 · `cursor/a2-3071-logistics-reverify-4254` |
+| 6 | A2 307.1 replacement | https://github.com/mareantiga-ctrl/fleaber/pull/6 |
+| 7 | A1 guest return→Mensagens | https://github.com/mareantiga-ctrl/fleaber/pull/7 · `cursor/a1-guest-stripe-return-mensagens-d399` |
+| — | A3 307.1 Hub/APK | branch `cursor/a3-hub-apk-3071-1046` |
+
+## Cleared this relaunch (not mission PASS)
+
+- A1 mig + CPI · **guest settle PASS** `65a3bde8…` 3.28 €  
+- A2 DPD mig · 19 hand individual · DPD QA PASS ×2  
+- A3 Hub **307.1-C1** live · apex **200**  
 
 ## Explicit blockers remaining
 
-1. Hub publish + apex 404 — **A3 gate**  
-2. TCL APK 307.1 install evidence — **A3 gate**  
-3. Stock F-A4-301-003/004 code fix  
-4. Guest Stripe TEST full cycle (human Pay)  
-5. Hub msg PII mask  
-6. Device Avaliar CTA after DPD entregue (BD ready; C3)  
-7. CPI smoke resume (A1 deploy claimed; weak log)
-
-## Cleared this relaunch (not PASS independente)
-
-- DPD mig columns/triggers on PROD (A2 re-verify)  
-- 19 hand/`pago` → `enviado` individual RPC; backlog **0**  
-- DPD QA ordered cycle PASS ×2 (BD + notifs)
+1. Product-tree compile → APK **3071** + TCL install  
+2. Hub **source** republish carrying PR #7 Mensagens return  
+3. C3 retest return→Mensagens after publish  
+4. Stock F-A4-301-003/004  
+5. Device Avaliar after DPD entregue  
+6. Hub msg PII mask  
 
 ## Next
 
-A3 Hub/APK/TCL proofs → A4 FINAL ZIP + AUDIT refresh → then C3 (other Cursor) using handoff — **#60 tips/rifas last**. **Do not mobilize C3 from A4.**
+C1 compile restore → APK+TCL + Hub source with Mensagens return → C3 (other Cursor) — **#60 tips/rifas last**. **Do not mobilize C3 from A4.** **NO-GO.**

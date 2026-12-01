@@ -103,16 +103,17 @@ cur.execute(
 )
 anon_admin = cur.fetchone()
 
-# Marketplace product count visible pattern (hub_published)
+# Marketplace visibility: products table column may not be hub_published —
+# count unsold with price as coarse smoke only.
 cur.execute(
     """
     select count(*)::int as n
     from public.products
-    where coalesce(hub_published,false)=true
-      and coalesce(is_sold,false)=false
+    where coalesce(is_sold,false)=false
+      and coalesce(price,0) > 0
     """
 )
-hub_products = cur.fetchone()
+products_unsold = cur.fetchone()
 
 evidence = {
     "orphan_cs_on_cancelled": [dict(r) for r in orphan_cs],
@@ -122,11 +123,12 @@ evidence = {
     "guest_sample_0b76fb11": [dict(r) for r in guest_sample],
     "cancel_unpaid_rpc": cancel_rpc,
     "anon_batata_is_admin_execute": anon_admin["anon_exec"] if anon_admin else None,
-    "hub_published_unsold_count": hub_products["n"] if hub_products else None,
+    "products_unsold_with_price": products_unsold["n"] if products_unsold else None,
     "notes": [
         "Orphan CS on cancelled: Edge expire + refund path must cover pay-after-cancel.",
         "Fresh guest E2E still needs Hosted Checkout Pay (owner) if automated card unavailable.",
         "CPI redeployed 307.1 with resume live-retrieve + DEFAULT-QTY fail-closed.",
+        "Used A2_OPS_ACCESS_FOR_A1 CredMan pooler path (MCP catalog empty expected).",
     ],
 }
 
@@ -137,5 +139,5 @@ print("orphan_cancelled_cs", len(orphan_cs))
 print("unpaid_cs", len(unpaid_open_cs))
 print("guest_rows", len(guest_sample))
 print("anon_exec", evidence["anon_batata_is_admin_execute"])
-print("hub_products", evidence["hub_published_unsold_count"])
+print("products_unsold", evidence["products_unsold_with_price"])
 conn.close()

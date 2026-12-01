@@ -80,22 +80,26 @@ Future<List<WalletRetainedOrder>> loadWalletRetainedOrders() async {
     limit: 200,
   );
 
-  // C1-307 / F-A2-3011-004: excluir legado «fantasma» sem autoridade de
-  // pagamento (ex. 37,50 € em pago/enviado sem amount_paid / PI). Não é
-  // force financeiro — só deixa de inflacionar «Saldo pendente».
+  // C1-307.1 / F-A2-3011-004: excluir legado «fantasma» sem autoridade de
+  // pagamento (ex. 3×12,50 € = 37,50 com payment_method null, sem PI/cents).
+  // Não é force financeiro — só deixa de inflacionar «Saldo pendente».
   final retained = orders.where((o) {
     if (o.data['wallet_release_processed_at'] != null) return false;
+    if ((o.priceTotal ?? 0) <= 0) return false;
     final paidCents = o.data['amount_paid_cents'];
     final cents = paidCents is int
         ? paidCents
         : int.tryParse(paidCents?.toString() ?? '') ?? 0;
     final pi = (o.stripePaymentIntentId ?? '').trim();
-    final handOrCash = !orderIsSeguroFleaberPayment(o.paymentMethod);
-    // Seguro Fleaber: exige cents>0 ou PI. Mão/outro: price_total basta.
+    final pm = (o.paymentMethod ?? '').trim().toLowerCase();
+    // Sem método + sem PI/cents = fixture/legado sem autoridade → excluir.
+    if (pm.isEmpty && cents <= 0 && pi.isEmpty) return false;
+    // Seguro Fleaber: exige cents>0 ou PI.
     if (orderIsSeguroFleaberPayment(o.paymentMethod)) {
       return cents > 0 || pi.isNotEmpty;
     }
-    return handOrCash && (o.priceTotal ?? 0) > 0;
+    // Mão / MB WAY / etc. com método explícito: price_total.
+    return pm.isNotEmpty;
   }).toList();
   if (retained.isEmpty) return const [];
 

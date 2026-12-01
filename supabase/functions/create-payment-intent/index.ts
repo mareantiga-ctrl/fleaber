@@ -4719,15 +4719,27 @@ Deno.serve(async (req) => {
                           notes: "stripe_paid_direct",
                         });
                       }
-                      const { data: stock } = await supabase.rpc(
+                      // C1-307.1 / F-A1-301-CPI-DEFAULT-QTY: never invent qty=1
+                      // when stock RPC fails / live_item_not_found (service_role).
+                      const { data: stock, error: stockErr } = await supabase.rpc(
                         "batata_live_item_stock",
                         { p_live_item_id: itemId },
                       );
-                      const avail =
-                        stock && typeof stock === "object"
-                          ? Number((stock as { available_qty?: number }).available_qty ?? 1)
-                          : 1;
-                      if (avail <= 0) {
+                      let avail: number | null = null;
+                      if (!stockErr && stock && typeof stock === "object") {
+                        const raw = (stock as { available_qty?: unknown })
+                          .available_qty;
+                        if (raw !== undefined && raw !== null && raw !== "") {
+                          const n = Number(raw);
+                          if (Number.isFinite(n)) avail = n;
+                        }
+                      }
+                      if (avail === null) {
+                        console.error(
+                          "Fleaber live stock unavailable after pay; skip sold mark",
+                          { itemId, stockErr, stock },
+                        );
+                      } else if (avail <= 0) {
                         await supabase
                           .from("live_items")
                           .update({ status: "sold" })

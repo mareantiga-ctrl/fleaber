@@ -45,15 +45,18 @@ Also noted other ghost seller `ee7dbdb2-…` (4 rows / 52.98 €) — out of €
 
 ---
 
-## Guest Stripe TEST full cycle
+## Guest Stripe TEST full cycle (follow-up)
 
 | Item | Status |
 |------|--------|
 | Anon ficha path (GRANT) | Verificação técnica OK (`anon_exec=true`) |
 | Historical guest `0b76fb11` | Still paid/settled (`enviado`) — not a fresh cycle |
-| **Fresh guest → Stripe Hosted Pay → settle** | **Necessita humano** (Hosted Pay button) |
+| **Fresh guest Hosted Pay** order `65a3bde8-…` / CS `cs_test_a0vY95…` | **GUEST-PAY observed** · Stripe paid 3.28 EUR TEST · order `pago` 328¢ · stock sold |
+| Webhook | `webhook.checkout.session.settled` (+ `guest_settle_skip_chat` by design) |
+| Post-pay Mensagens | Owner: **FAIL** land (not Mensagens) → **F-A3-303-STRIPE-RETURN-HOME** fixed in code |
 
-Owner assist (when ready): Chrome guest · open marketplace ficha · checkout TEST · card 4242 · amount shown on Stripe · confirm return → Mensagens/encomenda `pago`. A1 can pre-stage link+order if asked in a follow-up.
+Evidence: `provas/A1_GUEST_PAY_MONITOR.json`, `A1_GUEST_PAY_DEEP_VERIFY.json`, `A1_STRIPE_RETURN_MENSAGENS_FIX.md`  
+Branch: `cursor/a1-guest-stripe-return-mensagens-d399`
 
 ---
 
@@ -82,9 +85,8 @@ A1 did **not** force Hub publish (other agents / OVH). Recommended stamp after A
 
 | Class | n |
 |------|--:|
-| Verificação técnica C1 (mig+deploy+probes) | 6 |
-| Corrigido aguarda reteste C3 (DEFAULT-QTY, wallet UI, resume in edge) | 3 |
-| Necessita humano (fresh guest Hosted Pay) | 1 |
+| Verificação técnica C1 (mig+deploy+probes + guest settle) | 7 |
+| Corrigido aguarda reteste C3 (DEFAULT-QTY, wallet UI, resume, **return→Mensagens**) | 4 |
 | Necessita humano/Master (BD archive of 3 ghosts) | 1 optional |
 | PASS independente | 0 |
 
@@ -92,7 +94,7 @@ A1 did **not** force Hub publish (other agents / OVH). Recommended stamp after A
 
 ## Blockers remaining
 
-1. Fresh guest Stripe Hosted Pay — owner  
+1. **C3/owner retest** Stripe return → Mensagens after Hub/APK publish of return fix  
 2. Hub/`version.json` publish to 307.1 — coordinate with Hub publish owner  
 3. Optional Master decision on archiving the 3 null-payment orders (UI already filters)
 

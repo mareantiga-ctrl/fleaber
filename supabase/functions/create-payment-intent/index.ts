@@ -3920,13 +3920,17 @@ Deno.serve(async (req) => {
       const playbackId = session.metadata?.playback_id;
       const isLive = session.metadata?.is_live;
       const liveSellerId = session.metadata?.live_seller_id;
+      // Marketplace guest/auth: seller_id (not only live_seller_id).
+      const metaSellerId = (session.metadata?.seller_id ?? "").trim();
       const returnOptions = {
         productId,
         orderId,
         liveId,
         playbackId,
         isLive,
-        sellerId: liveSellerId,
+        sellerId: (liveSellerId || metaSellerId || undefined) as
+          | string
+          | undefined,
       };
       const successfulAppUrl = fleaberDeepLinkUrl(sessionId, returnOptions);
       let updateError = "";

@@ -1,0 +1,153 @@
+{
+  "connected": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "hold_cols": [
+    "attempt_id",
+    "buyer_id",
+    "consumed_at",
+    "covers_guaranteed",
+    "created_at",
+    "expires_at",
+    "guest_session_id",
+    "id",
+    "live_item_id",
+    "product_id",
+    "quantity",
+    "released_at",
+    "reservation_request_id",
+    "seller_id",
+    "status"
+  ],
+  "holds_on_timed_out": {
+    "holds": 70,
+    "attempts": 67
+  },
+  "holds_on_gc_queue": 37,
+  "hold_sample_cols": [
+    "id",
+    "attempt_id",
+    "buyer_id",
+    "seller_id",
+    "product_id",
+    "live_item_id",
+    "reservation_request_id",
+    "quantity",
+    "covers_guaranteed",
+    "status",
+    "expires_at",
+    "created_at",
+    "released_at",
+    "consumed_at",
+    "guest_session_id"
+  ],
+  "hold_status_dist": [
+    {
+      "v": "released",
+      "n": 91
+    },
+    {
+      "v": "consumed",
+      "n": 12
+    },
+    {
+      "v": "active",
+      "n": 8
+    }
+  ],
+  "hold_released_at_split": {
+    "open": 33,
+    "closed": 78
+  },
+  "hub_published": {
+    "published": 6,
+    "profiles": 51
+  },
+  "lives_recent": [
+    {
+      "status": "ended",
+      "n": 7,
+      "with_key": 1
+    },
+    {
+      "status": "draft",
+      "n": 1,
+      "with_key": 0
+    }
+  ],
+  "flag_cols": [
+    "key",
+    "enabled",
+    "payload",
+    "updated_at",
+    "note"
+  ],
+  "dpd_flags": [
+    {
+      "key": "dpd_create_enabled",
+      "enabled": false,
+      "payload": {},
+      "updated_at": "2026-11-03 13:26:40.214805+00:00",
+      "note": "Espelho UI — create real = secret DPD_QA_CREATE_ENABLED"
+    },
+    {
+      "key": "dpd_shipping_rates_live",
+      "enabled": true,
+      "payload": {},
+      "updated_at": "2026-11-03 13:48:55.398892+00:00",
+      "note": "Cobrar tabela Célia ao comprador — OFF até GO"
+    },
+    {
+      "key": "dpd_home_charges_enabled",
+      "enabled": true,
+      "payload": {},
+      "updated_at": "2026-11-03 13:48:55.398892+00:00",
+      "note": "Shop2Home tarifas — OFF até validar combustível"
+    }
+  ],
+  "quote_shipping": {
+    "uses_flag": false,
+    "uses_helper": false,
+    "head": "CREATE OR REPLACE FUNCTION public.batata_commerce_quote_shipping_cents(p_shipping_method text, p_lines jsonb DEFAULT NULL::jsonb, p_delivery jsonb DEFAULT NULL::jsonb)\n RETURNS integer\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  m text := lower(trim(coalesce(p_shipping_method, '')));\n  v_is_pickup boolean := false;\n  v_modality text;\n  v_modality_claim text;\n  v_kg numeric;\n  v_band text;\n  v_quote jsonb;\n  v_cents int;\n  v_ref text;\n  v_agg jsonb;\n  v_role text := coalesce(auth.role(), '');\n  v_trust_delivery_weight boolean := false;\n  v_provider text;\n  v_has_modality_claim boolean := false;\nbegin\n  if m = '' then\n    raise exception 'invalid_shipping_method' using errcode = '22023';\n  end if;\n\n  v_is_pickup := public.batata_shipping_method_is_pickup(p_shipping_method);\n\n  -- Free/hand shipping ONLY when shipping_method is hand (C243-F-019/020).\n  -- Never trust p_delivery.shipping_modality / dpd_service alone for €0.\n  if public.batata_shipping_method_is_hand(p_shipping_method) then\n    return 0;\n  end if;\n\n  -- Delivery claims hand but method is not hand → mismatch (buyer inject).\n  v_modality_claim := lower(trim(coalesce(\n   "
+  },
+  "pago_integrity": {
+    "pago_n": 26,
+    "pago_no_stripe_ids": 6,
+    "pago_null_paid": 5
+  },
+  "amazon_fns": [
+    {
+      "name": "batata_amazon_approve_products",
+      "anon": false,
+      "auth": true
+    },
+    {
+      "name": "batata_amazon_compute_missing_reasons",
+      "anon": false,
+      "auth": true
+    },
+    {
+      "name": "batata_amazon_enforce_approve_gate",
+      "anon": true,
+      "auth": true
+    },
+    {
+      "name": "batata_amazon_enrich_write",
+      "anon": false,
+      "auth": true
+    },
+    {
+      "name": "batata_amazon_photos_write",
+      "anon": false,
+      "auth": true
+    },
+    {
+      "name": "batata_amazon_refresh_missing_reasons",
+      "anon": false,
+      "auth": true
+    },
+    {
+      "name": "batata_is_amazon_importer_admin",
+      "anon": false,
+      "auth": true
+    }
+  ]
+}

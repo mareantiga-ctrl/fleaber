@@ -1,0 +1,137 @@
+{
+  "begin_sigs": [
+    {
+      "sig": "batata_commerce_checkout_begin(jsonb,text,text,jsonb,uuid,text,boolean,text)",
+      "args": "p_lines jsonb, p_shipping_method text, p_payment_rail text, p_delivery jsonb, p_live_id uuid, p_client_idempotency_key text, p_confirm_remainder boolean, p_guest_token text",
+      "args_full": "p_lines jsonb, p_shipping_method text, p_payment_rail text, p_delivery jsonb DEFAULT '{}'::jsonb, p_live_id uuid DEFAULT NULL::uuid, p_client_idempotency_key text DEFAULT NULL::text, p_confirm_remainder boolean DEFAULT false, p_guest_token text DEFAULT NULL::text"
+    }
+  ],
+  "begin_like": [
+    {
+      "proname": "batata_bundle_checkout_begin",
+      "args": "p_bundle_id uuid, p_client_idempotency_key text, p_delivery jsonb"
+    },
+    {
+      "proname": "batata_commerce_checkout_begin",
+      "args": "p_lines jsonb, p_shipping_method text, p_payment_rail text, p_delivery jsonb, p_live_id uuid, p_client_idempotency_key text, p_confirm_remainder boolean, p_guest_token text"
+    }
+  ],
+  "begin_grants": [
+    {
+      "sig": "batata_commerce_checkout_begin(jsonb,text,text,jsonb,uuid,text,boolean,text)",
+      "anon_exec": true,
+      "auth_exec": true,
+      "service_exec": true
+    }
+  ],
+  "supabase_functions.functions": {
+    "err": "relation \"supabase_functions.functions\" does not exist\nLINE 1: select slug, name, status from supabase_functions.functions ...\n                                       ^\n"
+  },
+  "net._http_response_sample": [
+    {
+      "n": 164
+    }
+  ],
+  "product_id": "bd82c61c-a384-4f35-9325-d5351ab6953f",
+  "begin_args_full0": "p_lines jsonb, p_shipping_method text, p_payment_rail text, p_delivery jsonb DEFAULT '{}'::jsonb, p_live_id uuid DEFAULT NULL::uuid, p_client_idempotency_key text DEFAULT NULL::text, p_confirm_remainder boolean DEFAULT false, p_guest_token text DEFAULT NULL::text",
+  "retry_args": "p_lines jsonb, p_shipping_method text, p_payment_rail text, p_delivery jsonb, p_live_id uuid, p_client_idempotency_key text, p_confirm_remainder boolean, p_guest_token text",
+  "begin_def_head": "CREATE OR REPLACE FUNCTION public.batata_commerce_checkout_begin(p_lines jsonb, p_shipping_method text, p_payment_rail text, p_delivery jsonb DEFAULT '{}'::jsonb, p_live_id uuid DEFAULT NULL::uuid, p_client_idempotency_key text DEFAULT NULL::text, p_confirm_remainder boolean DEFAULT false, p_guest_token text DEFAULT NULL::text)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public', 'extensions'\nAS $function$\ndeclare\n  v_actor jsonb;\n  v_buyer uuid;\n  v_guest uuid;\n  v_mode text;\n  v_rail text := lower(trim(coalesce(p_payment_rail, '')));\n  v_ceiling interval;\n  v_attempt public.commerce_checkout_attempts%rowtype;\n  v_reval jsonb;\n  v_lines jsonb;\n  v_line jsonb;\n  v_seller uuid;\n  v_ship_cents int;\n  v_items_cents int := 0;\n  v_prot_cents int;\n  v_total_cents int;\n  v_expires timestamptz;\n  v_order_ids uuid[] := array[]::uuid[];\n  v_product_ids uuid[] := array[]::uuid[];\n  v_pid uuid;\n  v_liid uuid;\n  v_req_id uuid;\n  v_qty int;\n  v_unit_cents int;\n  v_line_cents int;\n  v_check jsonb;\n  v_guaranteed boolean;\n  v_order_id uuid;\n  v_hold_id uuid;\n  v_excl_orders uuid[];\n  v_pm text;\n  v_sync jsonb;\n  v_existing uuid;\n  v_snap_at timestamptz;\n  v_lock_row record;\n  v_line_live_id uuid;\n  v_idem text := nullif(trim(coalesce(p_client_idempotency_key, '')), '');\nbegin\n\n  -- ZIP207: begin pode selar checkout_attempt_id / contratos apesar de JWT authenticated\n  perform set_config('batata.allow_internal_order_cols', '1', true);\n\n  -- ZIP208C: rejeitar rails e",
+  "sql_begin_tries": [
+    {
+      "ok": false,
+      "err": "function public.batata_commerce_checkout_begin(p_lines => jsonb, p_shipping_method => unknown, p_delivery => jsonb) does not exist\nLINE 2:                 select public.batata_commerce_checkout_begin...\n                               ^\nHINT:  No function matches the given name and argument types. You might need to add explicit type casts.\n"
+    }
+  ],
+  "begin_rest_attempts": {
+    "batata_commerce_checkout_begin(jsonb,text,text,jsonb,uuid,text,boolean,text)#0": {
+      "http": 404,
+      "body": {
+        "code": "PGRST202",
+        "details": "Searched for the function public.batata_commerce_checkout_begin with parameters p_delivery, p_lines, p_shipping_method or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache.",
+        "hint": null,
+        "message": "Could not find the function public.batata_commerce_checkout_begin(p_delivery, p_lines, p_shipping_method) in the schema cache"
+      },
+      "payload_keys": [
+        "p_lines",
+        "p_shipping_method",
+        "p_delivery"
+      ]
+    }
+  },
+  "local_edge_dirs": [
+    "amazon-importer-enrich-write",
+    "amazon-importer-external-research",
+    "amazon-importer-research",
+    "auth-recover",
+    "complete-mux-live",
+    "create-connect-account",
+    "create-live-tip-checkout",
+    "create-mux-live",
+    "create-payment-intent",
+    "delete-test-account",
+    "dpd-expedition",
+    "dpd-oauth-probe",
+    "dpd-pudo-list",
+    "dpd-qa-rui-create",
+    "dpd-tracking",
+    "dpd-tracking-sync",
+    "ingest-ocr-reservation",
+    "livekit-egress-cleanup",
+    "livekit-mux-publish",
+    "meta-data-deletion",
+    "meta-graph-poll",
+    "meta-graph-post-ingest",
+    "meta-messenger-outbound",
+    "meta-webhook",
+    "moloni-api",
+    "notify-dispatch",
+    "ops-env-audit",
+    "ops-health",
+    "order-shipping-deadline-tick",
+    "ps-heartbeat",
+    "ps-pairing-claim",
+    "ps-panel-log",
+    "pt-postal-resolve",
+    "reconcile-pending-payouts",
+    "reconcile-stale-checkouts",
+    "refund-order",
+    "request-account-deletion",
+    "resolve-mux-playback",
+    "sec-fase2-e2e-oversell",
+    "send-sms-bulkgate",
+    "stripe-webhook",
+    "stripe-webhook-ops",
+    "submit-dispute-evidence"
+  ],
+  "refund_probes": {
+    "POST:['order_id']": {
+      "http": 404,
+      "body": {
+        "ok": false,
+        "error": "Encomenda não encontrada."
+      }
+    },
+    "POST:['p_order_id']": {
+      "http": 400,
+      "body": {
+        "ok": false,
+        "error": "order_id required"
+      }
+    },
+    "GET:[]": {
+      "http": 405,
+      "body": {
+        "ok": false,
+        "error": "Method not allowed"
+      }
+    },
+    "anon_post": {
+      "http": 401,
+      "body": {
+        "ok": false,
+        "error": "Invalid user."
+      }
+    }
+  },
+  "refund_404_is_platform": false
+}

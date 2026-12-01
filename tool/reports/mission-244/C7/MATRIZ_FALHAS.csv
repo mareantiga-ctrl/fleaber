@@ -1,0 +1,10 @@
+id,severidade,dominio,estado,titulo,impacto_monetario,causa,esperado,observado,prova,teste_regressao
+F-243-01,P1,C,OPEN_CONF,Pickup+PUDO inacessivel via method pickup,Perda vendas PUDO / friccao; nao underpay 0EUR,Quote exclui pickup do ramo DPD; shipping_cents raise incondicional; is_pickup nao usado,pickup+ref -> cotacao S2S,pickup_point_required mesmo com ref; Envio DPD+S2S+ref=499c,PROVAS/NOVEL/probe_novel.json; PROVAS/C/def_quote_shipping.sql,quote(pickup+ref)==quote(carrier+s2s+ref)
+F-243-02,P2,C,OPEN_CONF,Carrier sem modality default S2H,+1.50EUR amostra (449 vs 299c) sobrecomprador,CASE else shop_to_home,exigir modality ou fail-closed,bare carrier=S2H,PROVAS/NOVEL/probe_tip_live_bundle.json,assert bare vs s2s documentado ou erro
+F-243-03,P2,E,OPEN_CONF,Guest session EXECUTE anon,Abuse sessoes guest,grants anon em guest_session_create,anon sem EXECUTE ou rate forte,anon+auth EXECUTE,PROVAS/E/probe_E.json; PROVAS/NOVEL/probe_novel.json,has_function_privilege anon false
+OK-FEE,INFO,A,PASS,Protecao 65+5% match indep,0,SQL=half_up,match,match 7/7,PROVAS/A/probe_A.json,fee matrix CI
+OK-TIP,INFO,D,PASS,Tip settle JWT bloqueado,0,service_role+verified_op,forbidden,forbidden_tip_settle,PROVAS/D/probe_D.json,JWT settle raise
+OK-BUNDLE,INFO,A,PASS,Bundle underpay fail-closed,0,confirm_quote catalog gate,block hostile total_eur,bundle_total_below_catalog,PROVAS/NOVEL/probe_tip_live_bundle.json,confirm with low total_eur
+OK-HAND-PICKUP,INFO,C,PASS,Pickup nao e 0EUR silencioso,0,shipping_cents raise,raise ou DPD quote,raise pickup_point_required,PROVAS/C/probe_C.json,pickup bare != 0
+OK-ZOMBIE,INFO,B,PASS,Zombies processing expired=0,0,expire cron+RPC,0 stuck,0,PROVAS/B/probe_B.json,count processing expired no_pi=0
+OK-SEAL,INFO,B,PASS,Seal shipping service_only,0,grants,svc only,postgres+service_role,PROVAS/NOVEL/probe_novel.json,priv auth false

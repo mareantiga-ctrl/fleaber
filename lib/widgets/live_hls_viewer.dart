@@ -17,6 +17,7 @@ class LiveHlsViewer extends StatelessWidget {
     this.vodControlsAtTop = false,
     this.vodControlsTopInset = 0,
     this.onPlaybackTick,
+    this.onProvideSeek,
   });
 
   final String path;
@@ -30,6 +31,7 @@ class LiveHlsViewer extends StatelessWidget {
   final bool vodControlsAtTop;
   final double vodControlsTopInset;
   final void Function(Duration position, Duration duration)? onPlaybackTick;
+  final void Function(void Function(Duration position) seekTo)? onProvideSeek;
 
   @override
   Widget build(BuildContext context) {
@@ -46,6 +48,7 @@ class LiveHlsViewer extends StatelessWidget {
       vodControlsAtTop: vodControlsAtTop,
       vodControlsTopInset: vodControlsTopInset,
       onPlaybackTick: onPlaybackTick,
+      onProvideSeek: onProvideSeek,
     );
 
     if (flipHorizontal) {

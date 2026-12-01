@@ -1,0 +1,12 @@
+id,sev,dominio,titulo,evidencia,causa_raiz,estado,novelty
+C8-243-N01,P0,OPS_RECOVERY,Expire queue 35 rows not drained by Edge,PROVAS/RO29-RO32 RO30 claim works,reconcile_stale_checkouts enabled but ineffective OR silent fail; no GC for timed_out,OPEN,NEW
+C8-243-N02,P1,MONEY_STATE,cancelado with amount_paid+refund attempt timed_out stock null,PROVAS/RO21-RO27 RO22,overload cancelado; dual-write PI; expire released hold never consumed,OPEN,NEW_SAMPLE
+C8-243-N03,P1,STRIPE_SYNC,order PI present attempt PI null same checkout,RO23 vs RO21,CPI/order write gap residual post-242 mirror,OPEN_RESIDUAL,ADJACENT_242_P0D
+C8-243-N04,P2,OPS,No GC for queue rows when attempt already timed_out without Stripe IDs,RO31 all timed_out,missing processed_at path for terminal no-stripe,OPEN,NEW
+C8-243-N05,P2,OPS,verify_cron ok while queue stagnant,RO16 RO32 vs RO29,gate measures install not effectiveness,OPEN,NEW
+C8-243-C01,INFO,REGRESSION,zombie holds expired=0,RO01,expire direct path improved vs prior C8,CLOSED_OBSERVED,RETEST
+C8-243-C02,INFO,REGRESSION,quote S2S requires PUDO; pickup legacy not 0,RO04,mission migrations 902/904,CLOSED_OBSERVED,RETEST
+C8-243-P0A,P0,MARKETPLACE,hand CHECK (242 A),not retested this round,n/a,NOT_RETESTED,242_CLAIM
+C8-243-P0B,P0,COMERCIAL,bundle total_eur (242 B),not retested,n/a,NOT_RETESTED,242_CLAIM
+C8-243-P0C,P0,FINANCAS,settle LIVE sticky (242 C),STOP no LIVE,n/a,NOT_RETESTED,242_CLAIM
+C8-243-P0D,P0,CONCORRENCIA,expire sees order cs_ (242 D),code+zombie0 but queue orphan,partial fix,PARTIAL,242_CLAIM

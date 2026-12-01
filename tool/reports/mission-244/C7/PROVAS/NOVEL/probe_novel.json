@@ -1,0 +1,222 @@
+{
+  "host": "db.bpmpkzwnrbmuqnhgdscf.supabase.co:5432",
+  "pickup_ref_variants": [
+    {
+      "method": "pickup",
+      "delivery": {
+        "delivery_point_ref": "PUDO243"
+      },
+      "error": "pickup_point_required"
+    },
+    {
+      "method": "pickup",
+      "delivery": {
+        "shipping_modality": "shop_to_shop",
+        "delivery_point_ref": "PUDO243"
+      },
+      "error": "pickup_point_required"
+    },
+    {
+      "method": "Envio DPD",
+      "delivery": {
+        "shipping_modality": "shop_to_shop",
+        "delivery_point_ref": "PUDO243"
+      },
+      "cents": 499
+    },
+    {
+      "method": "carrier",
+      "delivery": {
+        "shipping_modality": "shop_to_shop",
+        "delivery_point_ref": "PUDO243"
+      },
+      "cents": 499
+    },
+    {
+      "method": "pickup",
+      "delivery": {
+        "shipping_modality": "shop_to_shop",
+        "delivery_point_ref": "PUDO243",
+        "delivery_point_provider": "dpd"
+      },
+      "error": "pickup_point_required"
+    },
+    {
+      "method": "levantamento",
+      "delivery": {
+        "delivery_point_ref": "PUDO243",
+        "shipping_modality": "shop_to_shop"
+      },
+      "error": "pickup_point_required"
+    }
+  ],
+  "hand_pickup_truth": [
+    {
+      "m": "pickup",
+      "hand": false,
+      "pickup": true
+    },
+    {
+      "m": "levantamento",
+      "hand": false,
+      "pickup": true
+    },
+    {
+      "m": "hand",
+      "hand": true,
+      "pickup": false
+    },
+    {
+      "m": "mão",
+      "hand": true,
+      "pickup": false
+    },
+    {
+      "m": "carrier",
+      "hand": false,
+      "pickup": false
+    },
+    {
+      "m": "dpd_pickup",
+      "hand": false,
+      "pickup": true
+    },
+    {
+      "m": "shop_to_shop",
+      "hand": false,
+      "pickup": true
+    },
+    {
+      "m": "Envio Transportadora (DPD)",
+      "hand": false,
+      "pickup": false
+    }
+  ],
+  "bundle_guard_names": [
+    "batata_product_bundles_guard_write"
+  ],
+  "bundle_batata_product_bundles_guard_write_snip": "CREATE OR REPLACE FUNCTION public.batata_product_bundles_guard_write()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_uid uuid := auth.uid();\n  v_role text := coalesce(auth.role(), '');\n  v_internal boolean := false;\n  v_quoted boolean := false;\n  v_new_st text;\n  v_old_st text;\n  v_sub numeric(12, 2);\n  v_pct numeric(12, 2);\n  v_disc numeric(12, 2);\n  v_bad int := 0;\n  v_dead int := 0;\nbegin\n  v_internal :=\n    coalesce(current_setting('batata.allow_internal_order_cols', true), '') = '1'\n    or coalesce(current_setting('batata.commerce_engine', true), '') = '1'\n    or coalesce(current_setting('batata.commerce_confirm', true), '') = '1'\n    or v_role = 'service_role';\n\n  if v_uid is null or v_role is distinct from 'authenticated'",
+  "bundle_quote_fns": [
+    "batata_bundle_invalidate_stale_quote",
+    "batata_bundle_quote_fingerprint",
+    "batata_bundle_seller_confirm_quote",
+    "batata_bundle_validate_quote"
+  ],
+  "snip_batata_bundle_invalidate_stale_quote": "CREATE OR REPLACE FUNCTION public.batata_bundle_invalidate_stale_quote(p_bundle_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_uid uuid := auth.uid();\n  v_b public.product_bundles%rowtype;\n  v_val jsonb;\n  v_reason text;\nbegin\n  select * into v_b from public.product_bundles where id = p_bundle_id for update;\n  if not found then\n    return jsonb_build_object('ok', false, 'error', 'not_found');\n  end if;\n  if v_uid is not null\n     and v_uid is distinct from v_b.buyer_id\n     and v_uid is distinct from v_b.seller_id\n     and not",
+  "snip_batata_bundle_quote_fingerprint": "CREATE OR REPLACE FUNCTION public.batata_bundle_quote_fingerprint(p_product_ids uuid[])\n RETURNS text\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'public', 'extensions'\nAS $function$\ndeclare\n  v_parts text[] := array[]::text[];\n  v_pid uuid;\n  v_price numeric;\n  v_sold boolean;\n  v_listed boolean;\n  v_qty int;\nbegin\n  if p_product_ids is null or coalesce(array_length(p_product_ids, 1), 0) < 1 then\n    return '';\n  end if;\n  for v_pid, v_qty in\n    select x.pid, count(*)::int\n    from unnest(p_product_ids) as x(pid)\n    group by x.pid\n    order by x.pid\n  loop\n    select p.pr",
+  "snip_batata_bundle_seller_confirm_quote": "CREATE OR REPLACE FUNCTION public.batata_bundle_seller_confirm_quote(p_bundle_id uuid, p_weight_kg numeric, p_weight_band text DEFAULT NULL::text, p_shipping_modality text DEFAULT 'shop_to_shop'::text, p_shipping_method text DEFAULT 'Envio Transportadora (DPD)'::text, p_delivery_point_ref text DEFAULT NULL::text)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_uid uuid := auth.uid();\n  v_b public.product_bundles%rowtype;\n  v_band text;\n  v_modality text;\n  v_ship_method text;\n  v_articles_cents int;\n  v_ship_cents int;\n  v_prot_cents in",
+  "snip_batata_bundle_validate_quote": "CREATE OR REPLACE FUNCTION public.batata_bundle_validate_quote(p_bundle_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_b public.product_bundles%rowtype;\n  v_fp text;\n  v_dead int := 0;\n  v_held int := 0;\n  v_pid uuid;\n  v_need int;\n  v_check jsonb;\nbegin\n  perform public.batata_bundle_touch_expiry(p_bundle_id);\n  select * into v_b from public.product_bundles where id = p_bundle_id;\n  if not found then\n    return jsonb_build_object('ok', false, 'error', 'not_found');\n  end if;\n  if v_b.status = 'expired' then\n    return jsonb_b",
+  "tip_pending": {
+    "grants": [
+      "postgres",
+      "service_role"
+    ],
+    "broadcast": false,
+    "hub": false,
+    "ended_ok_comment": true
+  },
+  "seal": {
+    "grants": [
+      "postgres",
+      "service_role"
+    ],
+    "auth_uid": false,
+    "buyer_check": false
+  },
+  "override_auth": {
+    "cents": 499
+  },
+  "guest": {
+    "create_grants": [
+      "anon",
+      "authenticated",
+      "postgres",
+      "service_role"
+    ]
+  },
+  "attempts_ship0": [
+    {
+      "aid": "e791cc95",
+      "method": "mao",
+      "ship": 0,
+      "total": 590,
+      "items": 500,
+      "prot": 90,
+      "status": "payment_processing"
+    },
+    {
+      "aid": "9abb61e5",
+      "method": "mao",
+      "ship": 0,
+      "total": 3740,
+      "items": 3500,
+      "prot": 240,
+      "status": "payment_abandoned"
+    },
+    {
+      "aid": "bcd5a315",
+      "method": "mao",
+      "ship": 0,
+      "total": 590,
+      "items": 500,
+      "prot": 90,
+      "status": "payment_processing"
+    },
+    {
+      "aid": "0cdc864d",
+      "method": "hand",
+      "ship": 0,
+      "total": 1325,
+      "items": 1200,
+      "prot": 125,
+      "status": "payment_processing"
+    },
+    {
+      "aid": "7670b648",
+      "method": "mao",
+      "ship": 0,
+      "total": 1325,
+      "items": 1200,
+      "prot": 125,
+      "status": "payment_abandoned"
+    },
+    {
+      "aid": "9ffbaba9",
+      "method": "mao",
+      "ship": 0,
+      "total": 1114,
+      "items": 999,
+      "prot": 115,
+      "status": "timed_out"
+    },
+    {
+      "aid": "146bc707",
+      "method": "mao",
+      "ship": 0,
+      "total": 3425,
+      "items": 3200,
+      "prot": 225,
+      "status": "payment_abandoned"
+    },
+    {
+      "aid": "51ae5de6",
+      "method": "mao",
+      "ship": 0,
+      "total": 433,
+      "items": 350,
+      "prot": 83,
+      "status": "timed_out"
+    }
+  ],
+  "cpi_static": {
+    "pickupBlocked": true,
+    "hand_includes_pickup": true,
+    "bundle_total_eur_guard": true
+  },
+  "tip_edge": {
+    "livemode": true,
+    "sk_live_check": false,
+    "sk_test_check": false,
+    "stripe_mode": true
+  }
+}

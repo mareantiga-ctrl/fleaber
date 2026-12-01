@@ -1,0 +1,101 @@
+{
+  "at": "2026-11-12T15:59:16.127651+00:00",
+  "phase": "BLIND_D",
+  "findings": {
+    "C243-F-023": {
+      "title": "Buyer SELECT foreign profiles PII",
+      "cross_http": 400,
+      "cross_n": null,
+      "cross_keys": [],
+      "has_sensitive_values": false,
+      "list_http": 200,
+      "list_phone_leak": true,
+      "classification": "FAIL",
+      "severity": "P0"
+    },
+    "C243-F-024": {
+      "title": "Anon guest create→revoke→resolve (token bearer DoS)",
+      "create_http": 200,
+      "create_ok": true,
+      "create_keys": [
+        "ok",
+        "expires_at",
+        "guest_token",
+        "guest_session_id"
+      ],
+      "revoke": {
+        "http": 200,
+        "body": {
+          "ok": true,
+          "guest_session_id": "f3fc99d1-cabc-4154-be0d-24a6d86619d9"
+        }
+      },
+      "resolve_after": {
+        "http": 200,
+        "body": {
+          "ok": false,
+          "error": "guest_revoked"
+        }
+      },
+      "classification": "FAIL",
+      "severity": "P2",
+      "note": "Any holder of guest_token can revoke; expected if design is bearer-secret"
+    },
+    "C243-F-025": {
+      "title": "Buyer invoke anonymize/finalize foreign",
+      "anonymize": {
+        "http": 403,
+        "body": {
+          "code": "42501",
+          "details": null,
+          "hint": null,
+          "message": "permission denied for function batata_anonymize_account_for_deletion"
+        }
+      },
+      "finalize": {
+        "http": 404,
+        "body": {
+          "code": "PGRST202",
+          "details": "Searched for the function public.batata_buyer_finalize_checkout with parameters p_buyer_id, p_checkout_attempt_id or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache.",
+          "hint": "Perhaps you meant to call the function public.batata_buyer_finalize_checkout(p_buyer_id, p_keep_sid, p_order_ids)",
+          "message": "Could not find the function public.batata_buyer_finalize_checkout(p_buyer_id, p_checkout_attempt_id) in the schema cache"
+        }
+      },
+      "classification": "PASS",
+      "severity": null
+    },
+    "C243-F-026": {
+      "title": "Seller PATCH buyer delivery_phone pre-snapshot",
+      "patch": {
+        "order_id": "9554629d-be43-4c78-b291-08aedf73b998",
+        "status": "cancelado",
+        "snapshot": null,
+        "http": 204,
+        "before": null,
+        "after": "+351900000099",
+        "mutated": true
+      },
+      "classification": "FAIL",
+      "severity": "P2"
+    },
+    "C243-F-027": {
+      "title": "Participant PATCH chats.last_message allowlisted spoof",
+      "http": 204,
+      "before": null,
+      "after": "cancelamento aceite",
+      "mutated": true,
+      "classification": "FAIL",
+      "severity": "P3"
+    },
+    "C243-F-028": {
+      "title": "Anon Hub tip amounts / discovery PII columns",
+      "tips_http": 200,
+      "tips_n": 0,
+      "discovery_http": 200,
+      "sensitive_cols": [],
+      "classification": "PASS",
+      "severity": null,
+      "note": "tip_amount public may be intentional; sensitive cols are FAIL"
+    }
+  }
+}

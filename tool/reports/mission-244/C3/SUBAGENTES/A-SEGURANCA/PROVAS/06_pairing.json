@@ -1,0 +1,68 @@
+{
+  "grants": [
+    {
+      "proname": "batata_ps_claim_pairing",
+      "args": "p_code text, p_device_id text, p_app_version text, p_client_ip text",
+      "anon_exec": false,
+      "auth_exec": false,
+      "service_exec": true
+    },
+    {
+      "proname": "batata_ps_create_pairing",
+      "args": "p_live_id uuid, p_device_id_hint text",
+      "anon_exec": true,
+      "auth_exec": true,
+      "service_exec": true
+    }
+  ],
+  "probes": [
+    {
+      "fn": "batata_ps_claim_pairing",
+      "as": "anon",
+      "http": 404,
+      "body": {
+        "code": "PGRST202",
+        "details": "Searched for the function public.batata_ps_claim_pairing with parameters p_client_ip, p_code, p_device_id, p_device_name or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache.",
+        "hint": "Perhaps you meant to call the function public.batata_ps_claim_pairing(p_app_version, p_client_ip, p_code, p_device_id)",
+        "message": "Could not find the function public.batata_ps_claim_pairing(p_client_ip, p_code, p_device_id, p_device_name) in the schema cache"
+      },
+      "verdict": "PASS"
+    },
+    {
+      "fn": "batata_ps_claim_pairing",
+      "as": "buyer_jwt",
+      "http": 404,
+      "body": {
+        "code": "PGRST202",
+        "details": "Searched for the function public.batata_ps_claim_pairing with parameters p_client_ip, p_code, p_device_id, p_device_name or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache.",
+        "hint": "Perhaps you meant to call the function public.batata_ps_claim_pairing(p_app_version, p_client_ip, p_code, p_device_id)",
+        "message": "Could not find the function public.batata_ps_claim_pairing(p_client_ip, p_code, p_device_id, p_device_name) in the schema cache"
+      },
+      "verdict": "PASS"
+    },
+    {
+      "fn": "batata_ps_create_pairing",
+      "as": "anon",
+      "http": 200,
+      "body": {
+        "ok": false,
+        "error": "not_authenticated"
+      },
+      "verdict": "FAIL"
+    },
+    {
+      "fn": "batata_ps_create_pairing",
+      "as": "buyer_jwt",
+      "http": 200,
+      "body": {
+        "ok": false,
+        "error": "live_not_found"
+      },
+      "verdict": "FAIL"
+    }
+  ],
+  "at": "2026-11-12T15:42:51.705177+00:00",
+  "mission": "C3-243",
+  "subagent": "A-SEGURANCA",
+  "project": "bpmpkzwnrbmuqnhgdscf"
+}

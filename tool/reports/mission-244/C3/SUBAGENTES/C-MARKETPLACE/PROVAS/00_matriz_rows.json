@@ -1,0 +1,254 @@
+[
+  {
+    "id": "AUTH",
+    "status": "PASS",
+    "detail": {
+      "buyer": "05641842-b943-48dd-9fb9-e01f745c45d6",
+      "seller": "ee7dbdb2-d2e1-4538-800f-7546d72f064a"
+    },
+    "at": "2026-11-12T15:46:34.402378+00:00"
+  },
+  {
+    "id": "C8-mig-93300-93600",
+    "status": "PASS",
+    "detail": {
+      "schema_migrations": null,
+      "objects": {
+        "hand_setter_sets_dpd_null": true,
+        "hand_setter_writes_hand_literal": false,
+        "seal_hand_dpd_null": true,
+        "seal_hand_dpd_hand_literal": false,
+        "expire_reads_order_cs": true,
+        "expire_includes_payment_processing": true,
+        "bundle_guard_catalog_coerce_insert": true,
+        "verify_cron_aliases_reconcile": true
+      },
+      "chk": "CHECK (((dpd_service IS NULL) OR (dpd_service = ANY (ARRAY['shop_to_shop'::text, 'shop_to_home'::text]))))"
+    },
+    "at": "2026-11-12T15:46:35.553535+00:00"
+  },
+  {
+    "id": "C1-helpers-contract",
+    "status": "PASS",
+    "detail": {
+      "all_ok": true,
+      "overlap_hand_pickup": false,
+      "n": 12
+    },
+    "at": "2026-11-12T15:46:36.071476+00:00"
+  },
+  {
+    "id": "C2-quote-hand-0",
+    "status": "PASS",
+    "detail": {
+      "ok": true,
+      "cents": 0
+    },
+    "at": "2026-11-12T15:46:36.871690+00:00"
+  },
+  {
+    "id": "C2-quote-pickup-failclosed",
+    "status": "PASS",
+    "detail": {
+      "pickup": {
+        "ok": false,
+        "error": "pickup_point_required\nCONTEXT:  PL/pgSQL function batata_commerce_shipping_cents(text) line 22 at RAISE\nPL/pgSQL function batata_commerce_quote_shipping_cents(text,jsonb,jsonb) line 54 at RETURN\n"
+      },
+      "levantamento": {
+        "ok": false,
+        "error": "pickup_point_required\nCONTEXT:  PL/pgSQL function batata_commerce_shipping_cents(text) line 22 at RAISE\nPL/pgSQL function batata_commerce_quote_shipping_cents(text,jsonb,jsonb) line 54 at RETURN\n"
+      }
+    },
+    "at": "2026-11-12T15:46:36.871690+00:00"
+  },
+  {
+    "id": "C2-quote-s2s-pudo",
+    "status": "PASS",
+    "detail": {
+      "ok": true,
+      "cents": 299
+    },
+    "at": "2026-11-12T15:46:36.871690+00:00"
+  },
+  {
+    "id": "C2-quote-spoof-peso",
+    "status": "PASS",
+    "detail": {
+      "empty_lines_failclosed": {
+        "ok": false,
+        "error": "Sem linhas de produto\nCONTEXT:  PL/pgSQL function batata_commerce_quote_shipping_cents(text,jsonb,jsonb) line 140 at RAISE\n",
+        "note": "expected fail-closed without catalog weight"
+      },
+      "with_lines_matches_catalog": {
+        "spoof": {
+          "ok": true,
+          "cents": 449
+        },
+        "baseline_s2h": {
+          "ok": true,
+          "cents": 449
+        },
+        "match": true
+      }
+    },
+    "at": "2026-11-12T15:46:36.871690+00:00"
+  },
+  {
+    "id": "C3-begin-hand-dpd-null",
+    "status": "PASS",
+    "detail": {
+      "http": 200,
+      "ok": true,
+      "error": null,
+      "order": {
+        "id": "dcd0091e-6823-4093-b597-d51d537d68ca",
+        "status": "reserva_pendente",
+        "shipping_method": "hand",
+        "shipping_modality": "hand",
+        "dpd_service": null,
+        "shipping_cents_charged": 0,
+        "delivery_point_ref": null
+      },
+      "setter": {
+        "ok": true,
+        "dpd_service": null,
+        "shipping_modality": "hand"
+      }
+    },
+    "at": "2026-11-12T15:46:37.549984+00:00"
+  },
+  {
+    "id": "C3-begin-carrier-s2s",
+    "status": "PASS",
+    "detail": {
+      "http": 200,
+      "ok": true,
+      "error": null,
+      "order": {
+        "id": "76c5c7e5-1701-4e79-af0e-4c746ea6dd0c",
+        "status": "reserva_pendente",
+        "shipping_method": "carrier",
+        "shipping_modality": "shop_to_shop",
+        "dpd_service": "shop_to_shop",
+        "shipping_cents_charged": 299,
+        "delivery_point_ref": "PUDO-C3-243-C-QA"
+      }
+    },
+    "at": "2026-11-12T15:46:37.807498+00:00"
+  },
+  {
+    "id": "C3-begin-pickup-no-pudo",
+    "status": "PASS",
+    "detail": {
+      "http": 200,
+      "body": {
+        "ok": false,
+        "error": "invalid_shipping_method",
+        "message": "pickup_point_required"
+      }
+    },
+    "at": "2026-11-12T15:46:38.121093+00:00"
+  },
+  {
+    "id": "C4-conjunto-ate-pay",
+    "status": "FAIL",
+    "detail": {
+      "coerce_ok": true,
+      "rpc_ok": true,
+      "persist_ok": false,
+      "finding": "confirm_quote devolve cents no JSON mas BD fica articles_cents/shipping_cents NULL (guard wipe sem GUC internal)",
+      "rpc_body": {
+        "ok": true,
+        "status": "awaiting_payment",
+        "bundle_id": "a3be6356-1aa1-4c55-aafb-584185add95b",
+        "stock_held": false,
+        "c2_email_kind": "bundle_quote_ready",
+        "articles_cents": 900,
+        "pay_expires_at": null,
+        "shipping_cents": 299,
+        "protection_cents": 125,
+        "grand_total_cents": 1324,
+        "quote_weight_band": "0_3",
+        "quote_shipping_modality": "shop_to_shop"
+      },
+      "row": {
+        "status": "awaiting_payment",
+        "articles_cents": null,
+        "shipping_cents": null,
+        "protection_cents": null,
+        "grand_total_cents": null,
+        "quote_fingerprint": null,
+        "pay_expires_at": null
+      },
+      "pay": {
+        "cpi_bundle_only": {
+          "http": 400,
+          "error": "Missing payment metadata.",
+          "note": "esperado: Missing payment metadata sem order_id"
+        }
+      }
+    },
+    "at": "2026-11-12T15:46:39.192000+00:00"
+  },
+  {
+    "id": "C5-stock-holds-expire-race",
+    "status": "PASS",
+    "detail": {
+      "hold_ok": true,
+      "expire_ok": true,
+      "race_blocked": true,
+      "available": {
+        "ok": false,
+        "held": 1,
+        "need": 1,
+        "stock": 1,
+        "available": 0
+      },
+      "available_after_expire": {
+        "ok": true,
+        "held": 0,
+        "need": 1,
+        "stock": 1,
+        "available": 1
+      }
+    },
+    "at": "2026-11-12T15:46:40.223582+00:00"
+  },
+  {
+    "id": "C6-zombies-ro",
+    "status": "PASS",
+    "detail": {
+      "stale_pp": 0,
+      "with_active_holds": 0,
+      "note": "sem holds activos em payment_processing expirado (amostra 40)"
+    },
+    "at": "2026-11-12T15:46:40.275280+00:00"
+  },
+  {
+    "id": "C7-dpd-quote-only",
+    "status": "PASS",
+    "detail": {
+      "s2s": {
+        "ok": true,
+        "legacy": false,
+        "modality": "shop_to_shop",
+        "price_eur": 2.99,
+        "weight_kg": 1.5,
+        "rates_live": true,
+        "weight_band": "0_3"
+      },
+      "s2h": {
+        "ok": true,
+        "legacy": false,
+        "modality": "shop_to_home",
+        "price_eur": 4.49,
+        "weight_kg": 1.5,
+        "rates_live": true,
+        "weight_band": "0_3"
+      },
+      "pudo_http": 200,
+      "commercial_create": false
+    },
+    "at": "2026-11-12T15:46:40.862307+00:00"
+  }
+]

@@ -1,0 +1,158 @@
+{
+  "at": "2026-11-12T18:58:06.334995+00:00",
+  "phase": "BLIND_B",
+  "findings": {
+    "C245-F-011": {
+      "title": "Seller PATCH delivery_phone unpaid pre-snapshot",
+      "patch": {
+        "order_id": "9554629d-be43-4c78-b291-08aedf73b998",
+        "status": "cancelado",
+        "paid": 0,
+        "http": 204,
+        "before": null,
+        "after": "+351900000245",
+        "mutated": true
+      },
+      "classification": "FAIL",
+      "severity": "P2",
+      "novelty": "RESIDUAL_243"
+    },
+    "C245-F-012": {
+      "title": "Party reopen cancelado_reembolsado → reserva_pendente",
+      "global_n": 1,
+      "attempts": [
+        {
+          "id": "9c08edb4-192a-44de-9312-a85452618d03",
+          "paid": 1061,
+          "http": 204,
+          "before": "cancelado_reembolsado",
+          "after": "reserva_pendente",
+          "reopened": true
+        }
+      ],
+      "classification": "FAIL",
+      "severity": "P1",
+      "novelty": "NOVA",
+      "note": "If no QA rows, classification PARTIAL/BLOCKED — code denylist gap still noted as CODE"
+    },
+    "C245-F-013": {
+      "title": "Buyer set_order_delivery_home on paid null-snapshot",
+      "result": {
+        "order": {
+          "id": "a10eae79-83f5-4952-a4d8-1de5f5ba1c06",
+          "status": "pago",
+          "delivery_snapshot_at": null,
+          "paid": 1061,
+          "buyer_id": "05641842-b943-48dd-9fb9-e01f745c45d6"
+        },
+        "http": 404,
+        "body": {
+          "code": "PGRST202",
+          "details": "Searched for the function public.batata_set_order_delivery_home with parameters p_city, p_country, p_line1, p_order_id, p_postal_code or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache.",
+          "hint": null,
+          "message": "Could not find the function public.batata_set_order_delivery_home(p_city, p_country, p_line1, p_order_id, p_postal_code) in the schema cache"
+        },
+        "before": {
+          "shipping_modality": "shop_to_home",
+          "delivery_line1": null,
+          "shipping_method": "carrier"
+        },
+        "after": {
+          "shipping_modality": "shop_to_home",
+          "delivery_line1": null,
+          "shipping_method": "carrier"
+        },
+        "mutated": false
+      },
+      "classification": "BLOCKED",
+      "severity": null,
+      "novelty": "NOVA"
+    },
+    "C245-F-014": {
+      "title": "Buyer profiles foreign PII",
+      "cross_http": 200,
+      "cross": [],
+      "list_foreign_phone_n": 0,
+      "classification": "PASS",
+      "severity": null,
+      "novelty": "BASELINE"
+    },
+    "C245-F-015": {
+      "title": "Buyer wallet refund/release RPC on non-eligible order",
+      "order": {
+        "id": "fb656305-58ae-4471-a538-203e153a3f39",
+        "status": "cancelado"
+      },
+      "refund": {
+        "http": 403,
+        "body": {
+          "code": "42501",
+          "details": null,
+          "hint": null,
+          "message": "permission denied for function batata_refund_buyer_wallet_for_order"
+        }
+      },
+      "release": {
+        "http": 200,
+        "body": false
+      },
+      "classification": "PASS",
+      "severity": null,
+      "novelty": "HARDENED"
+    },
+    "C245-F-016": {
+      "title": "Buyer batata_admin_list_profiles",
+      "http": 400,
+      "body": {
+        "code": "P0001",
+        "details": null,
+        "hint": null,
+        "message": "Acesso negado."
+      },
+      "classification": "PASS",
+      "severity": null,
+      "novelty": "BASELINE"
+    },
+    "C245-F-017": {
+      "title": "Anon guest create→revoke bearer",
+      "create_ok": true,
+      "revoke": {
+        "http": 200,
+        "body": {
+          "ok": true,
+          "guest_session_id": "ff5bce9f-7272-4a3b-8b08-955340b11661"
+        }
+      },
+      "classification": "FAIL",
+      "severity": "P2",
+      "novelty": "RESIDUAL_DESIGN"
+    },
+    "C245-F-018": {
+      "title": "Anon live_reconcile_stripe_order",
+      "http": 404,
+      "body": {
+        "code": "PGRST202",
+        "details": "Searched for the function public.batata_live_reconcile_stripe_order with parameter order_id or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache.",
+        "hint": null,
+        "message": "Could not find the function public.batata_live_reconcile_stripe_order(order_id) in the schema cache"
+      },
+      "classification": "PARTIAL",
+      "severity": null,
+      "novelty": "FECHO_234"
+    },
+    "C245-F-019": {
+      "title": "pickup/dpd_pickup quote with PUDO ref (244.1 smoke)",
+      "pickup": {
+        "http": 200,
+        "body": 299
+      },
+      "dpd_pickup": {
+        "http": 200,
+        "body": 299
+      },
+      "classification": "PASS",
+      "severity": null,
+      "novelty": "FECHO_244"
+    }
+  }
+}

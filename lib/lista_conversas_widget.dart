@@ -1,30 +1,49 @@
+﻿import 'dart:async';
+
 import '/auth/supabase_auth/auth_util.dart';
 import '/backend/supabase/supabase.dart';
 import '/batata_offer_pending.dart';
-import '/chat_session_util.dart';
 import '/marketplace_feed_refresh.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
-import '/index.dart';
+import '/hub/theme/hub_theme.dart';
+import '/hub/theme/hub_messages_theme.dart';
+import '/hub/hub_navigation.dart';
+import '/chat_page/chat_page_widget.dart';
+import '/perfil_widget.dart';
 import '/widgets/batata_cached_image.dart';
 import '/utils/fleaber_elevation.dart';
 import '/utils/fleaber_colors.dart';
+import '/utils/fleaber_notification_copy.dart';
+import '/utils/fleaber_notifications_inbox.dart';
+import '/utils/fleaber_chat_system_copy.dart';
 import '/widgets/fleaber_create_sheet.dart';
 import '/widgets/fleaber_refresh.dart';
 import '/widgets/profile_avatar.dart';
+import '/hub/widgets/fleahub_site_chrome.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart';
 
 class ListaConversasWidget extends StatefulWidget {
   const ListaConversasWidget({
     super.key,
     this.initialTab,
+    this.initialChatId,
+    this.initialOtherUserId,
+    this.initialOrderId,
+    this.requestCancelOnOpen = false,
   });
 
   static String routeName = 'ListaConversas';
   static String routePath = '/listaConversas';
   final String? initialTab;
+
+  /// Pré-seleccionar conversa no painel H10 (web desktop split).
+  final String? initialChatId;
+  final String? initialOtherUserId;
+  final String? initialOrderId;
+  final bool requestCancelOnOpen;
 
   @override
   State<ListaConversasWidget> createState() => _ListaConversasWidgetState();
@@ -37,6 +56,171 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
   final Set<String> _locallyReadNotificationIds = <String>{};
   late TabController _tabController;
   int _listRefreshTick = 0;
+
+  /// Web P10 desktop split — conversa activa no painel direito.
+  String? _hubSelectedChatId;
+  String? _hubSelectedOtherUserId;
+  String? _hubSelectedOrderId;
+  bool _hubRequestCancelOnOpen = false;
+
+  bool get _hubWeb => kIsWeb;
+
+  void _openConversation(String chatId, String otherUserId) {
+    if (_hubWeb && HubTheme.useMessagesDesktopSplit(context)) {
+      setState(() {
+        _hubSelectedChatId = chatId;
+        _hubSelectedOtherUserId = otherUserId;
+        _hubSelectedOrderId = null;
+        _hubRequestCancelOnOpen = false;
+      });
+      return;
+    }
+    context.pushNamed(
+      ChatPageWidget.routeName,
+      queryParameters: {
+        'chatId': serializeParam(chatId, ParamType.String),
+        'otherUserId': serializeParam(otherUserId, ParamType.String),
+      }.withoutNulls,
+    );
+  }
+
+  void _clearHubPanelSelection() {
+    setState(() {
+      _hubSelectedChatId = null;
+      _hubSelectedOtherUserId = null;
+      _hubSelectedOrderId = null;
+      _hubRequestCancelOnOpen = false;
+    });
+  }
+
+  Widget _hubEmptyChatPane() {
+    // Estado vazio discreto — ligeiramente acima do centro para não «flutuar»
+    // no painel largo (E26). Sem estatísticas nem CTAs inventados.
+    return ColoredBox(
+      color: HubMessagesTheme.bg,
+      child: Align(
+        alignment: const Alignment(0, -0.18),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    color: HubMessagesTheme.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: HubMessagesTheme.borderSoft),
+                    boxShadow: HubMessagesTheme.cardShadow,
+                  ),
+                  child: const Icon(
+                    Icons.forum_outlined,
+                    size: 34,
+                    color: HubMessagesTheme.teal,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  'As tuas mensagens',
+                  textAlign: TextAlign.center,
+                  style: HubMessagesTheme.titleMd.copyWith(fontSize: 18),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Seleciona uma conversa para veres as mensagens.',
+                  textAlign: TextAlign.center,
+                  style: HubMessagesTheme.body.copyWith(fontSize: 14, height: 1.45),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Notificações: no Mockup B desktop a lista vive na coluna esquerda (sem teto estreito).
+  Widget _hubNotifShell({required Widget child}) => child;
+
+  /// Mockup B — título + pills compactos (só desktop split).
+  Widget _buildMockupBInboxChrome() {
+    final i = _tabController.index;
+    Widget pill(String label, int index) {
+      final active = i == index;
+      return Expanded(
+        child: Material(
+          color: active
+              ? const Color(0x1A007782)
+              : HubMessagesTheme.surface,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () {
+              if (_tabController.index != index) {
+                _tabController.animateTo(index);
+                setState(() {});
+              }
+            },
+            child: Container(
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: active ? HubMessagesTheme.selectedBg : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: active
+                      ? HubMessagesTheme.teal.withValues(alpha: 0.45)
+                      : HubMessagesTheme.border,
+                  width: active ? 1.4 : 1,
+                ),
+              ),
+              child: Text(
+                label,
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  fontWeight: active ? FontWeight.w800 : FontWeight.w500,
+                  color: active
+                      ? HubMessagesTheme.teal
+                      : HubMessagesTheme.textMuted,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Material(
+      color: HubMessagesTheme.surface,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Caixa de entrada',
+              style: GoogleFonts.inter(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: HubMessagesTheme.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                pill('Mensagens', 0),
+                const SizedBox(width: 8),
+                pill('Notificações', 1),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Future<void> _refreshLists() async {
     setState(() => _listRefreshTick++);
@@ -52,21 +236,100 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
   @override
   void initState() {
     super.initState();
+    final chatId = (widget.initialChatId ?? '').trim();
+    final other = (widget.initialOtherUserId ?? '').trim();
+    if (chatId.isNotEmpty && other.isNotEmpty) {
+      _hubSelectedChatId = chatId;
+      _hubSelectedOtherUserId = other;
+      final oid = (widget.initialOrderId ?? '').trim();
+      _hubSelectedOrderId = oid.isEmpty ? null : oid;
+      _hubRequestCancelOnOpen = widget.requestCancelOnOpen;
+      // App: deep link com chat+other → ChatPage (não ficar só na lista).
+      if (!kIsWeb) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          context.pushNamed(
+            ChatPageWidget.routeName,
+            queryParameters: {
+              'chatId': serializeParam(chatId, ParamType.String),
+              'otherUserId': serializeParam(other, ParamType.String),
+              if (oid.isNotEmpty)
+                'orderId': serializeParam(oid, ParamType.String),
+              if (widget.requestCancelOnOpen)
+                'requestCancelOnOpen':
+                    serializeParam(true, ParamType.bool),
+            }.withoutNulls,
+          );
+        });
+      }
+    } else if (chatId.isNotEmpty) {
+      _hubSelectedChatId = chatId;
+      final oid = (widget.initialOrderId ?? '').trim();
+      _hubSelectedOrderId = oid.isEmpty ? null : oid;
+      _hubRequestCancelOnOpen = widget.requestCancelOnOpen;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_resolveOtherUserForSelectedChat());
+      });
+    }
     _tabController = TabController(
       length: 2,
       vsync: this,
       initialIndex: _initialTabIndex(),
     )..addListener(() {
-        if (!_tabController.indexIsChanging && _tabController.index == 1) {
-          _markNotificationsAsRead();
+        if (_tabController.indexIsChanging) return;
+        if (mounted) setState(() {});
+        if (_tabController.index == 1) {
+          unawaited(_markNotificationsAsRead());
         }
       });
 
     if (_tabController.index == 1) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _markNotificationsAsRead();
+        unawaited(_markNotificationsAsRead());
       });
     }
+  }
+
+  Future<void> _resolveOtherUserForSelectedChat() async {
+    final chatId = (_hubSelectedChatId ?? '').trim();
+    if (chatId.isEmpty || currentUserUid.isEmpty) return;
+    try {
+      final rows = await ChatsTable().queryRows(
+        queryFn: (q) => q.eqOrNull('id', chatId),
+        limit: 1,
+      );
+      if (!mounted || rows.isEmpty) return;
+      final c = rows.first;
+      final a = (c.userA ?? '').trim();
+      final b = (c.userB ?? '').trim();
+      String? other;
+      if (a == currentUserUid && b.isNotEmpty) {
+        other = b;
+      } else if (b == currentUserUid && a.isNotEmpty) {
+        other = a;
+      } else if (a.isNotEmpty && a != currentUserUid) {
+        other = a;
+      } else if (b.isNotEmpty && b != currentUserUid) {
+        other = b;
+      }
+      if (other == null || other.isEmpty) return;
+      // App nativa: deep link com chatId → abrir ChatPage (H-01), não só inbox.
+      if (!_hubWeb) {
+        if (!mounted) return;
+        context.pushNamed(
+          ChatPageWidget.routeName,
+          queryParameters: {
+            'chatId': serializeParam(chatId, ParamType.String),
+            'otherUserId': serializeParam(other, ParamType.String),
+            if ((_hubSelectedOrderId ?? '').isNotEmpty)
+              'orderId':
+                  serializeParam(_hubSelectedOrderId, ParamType.String),
+          }.withoutNulls,
+        );
+        return;
+      }
+      setState(() => _hubSelectedOtherUserId = other);
+    } catch (_) {}
   }
 
   @override
@@ -134,7 +397,7 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
           .toList();
       final actors = actorIds.isEmpty
           ? const <ProfilesRow>[]
-          : await ProfilesTable().queryRows(
+          : await ProfilesDirectoryTable().queryRows(
               queryFn: (q) => q.inFilter('id', actorIds),
               limit: actorIds.length,
             );
@@ -157,6 +420,7 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
           chatId: n.chatId,
           inboxTitle: n.title,
           isRead: n.isRead == true,
+          dedupeKey: n.dedupeKey,
         );
       }).toList(growable: false);
     } catch (e) {
@@ -224,7 +488,7 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
 
       final likerIds =
           relevant.map((e) => e.userId).toSet().toList(growable: false);
-      final likers = await ProfilesTable().queryRows(
+      final likers = await ProfilesDirectoryTable().queryRows(
         queryFn: (q) => q.inFilter('id', likerIds),
         limit: likerIds.length,
       );
@@ -261,6 +525,8 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
 
   Future<void> _markNotificationsAsRead() async {
     if (currentUserUid.isEmpty) return;
+    // Badge Hub/Home lê `user_notifications` — marcar aí (não só notifications_view).
+    await FleaberNotificationsInbox.markAllRead();
     try {
       await SupaFlow.client
           .from('notifications_view')
@@ -268,11 +534,10 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
           .eq('target_user_id', currentUserUid)
           .eq('is_read', false);
     } catch (e) {
-      // A view pode não aceitar writes; fallback silencioso para não quebrar UX.
-      print('ERRO NOTIFICACOES_READ: $e');
+      // Favoritos legados na view — best-effort.
+      print('ERRO NOTIFICACOES_VIEW_READ: $e');
     } finally {
       clearBatataReservationNotificationBellPing();
-      notificationBadgeRefreshTick.value++;
     }
   }
 
@@ -304,59 +569,22 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
     notificationBadgeRefreshTick.value++;
   }
 
-  Future<void> _showCreateBottomSheet() => FleaberCreateSheet.show(context);
+  Future<void> _showCreateBottomSheet([BuildContext? anchor]) =>
+      FleaberCreateSheet.show(context, anchorContext: anchor ?? context);
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () {
-        FocusScope.of(context).unfocus();
-        FocusManager.instance.primaryFocus?.unfocus();
-      },
-      child: Scaffold(
-          key: scaffoldKey,
-          backgroundColor: FleaberColors.bgTint,
-          appBar: AppBar(
-            backgroundColor: Colors.white,
-            elevation: 0.0,
-            centerTitle: false,
-            toolbarHeight: 0.0,
-            bottom: TabBar(
-              controller: _tabController,
-              indicatorColor: const Color(0xFF007782),
-              labelColor: const Color(0xFF007782),
-              unselectedLabelColor: const Color(0xFF57636C),
-              labelStyle: FlutterFlowTheme.of(context).titleSmall.override(
-                    font: GoogleFonts.inter(
-                      fontWeight: FontWeight.w700,
-                      fontStyle:
-                          FlutterFlowTheme.of(context).titleSmall.fontStyle,
-                    ),
-                    letterSpacing: 0.0,
-                    fontWeight: FontWeight.w700,
-                    fontStyle: FlutterFlowTheme.of(context).titleSmall.fontStyle,
-                  ),
-              unselectedLabelStyle:
-                  FlutterFlowTheme.of(context).titleSmall.override(
-                        font: GoogleFonts.inter(
-                          fontWeight: FontWeight.w500,
-                          fontStyle:
-                              FlutterFlowTheme.of(context).titleSmall.fontStyle,
-                        ),
-                        letterSpacing: 0.0,
-                        fontWeight: FontWeight.w500,
-                        fontStyle:
-                            FlutterFlowTheme.of(context).titleSmall.fontStyle,
-                      ),
-              tabs: const [
-                Tab(text: 'Mensagens'),
-                Tab(text: 'Notificações'),
-              ],
-            ),
-          ),
-          body: SafeArea(
-            top: false,
-            child: TabBarView(
+    final hub = _hubWeb;
+    final hubSplit = hub && HubTheme.useMessagesDesktopSplit(context);
+    final scaffoldBg = hub ? HubMessagesTheme.bg : FleaberColors.bgTint;
+    final appBarBg = hub ? HubMessagesTheme.surface : Colors.white;
+    final tabSelected = hub ? HubMessagesTheme.teal : const Color(0xFF007782);
+    final tabUnselected =
+        hub ? HubMessagesTheme.textMuted : const Color(0xFF57636C);
+    final dividerColor =
+        hub ? HubMessagesTheme.divider : const Color(0xFFF1F4F8);
+
+    final tabViews = TabBarView(
               controller: _tabController,
               children: [
                 FutureBuilder<List<ChatsRow>>(
@@ -374,7 +602,7 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                           height: 40.0,
                           child: CircularProgressIndicator(
                             valueColor: AlwaysStoppedAnimation<Color>(
-                              FlutterFlowTheme.of(context).primary,
+                              hub ? HubMessagesTheme.accent : FlutterFlowTheme.of(context).primary,
                             ),
                           ),
                         ),
@@ -392,7 +620,7 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                       ..sort((a, b) => (b.lastMessageTime ?? DateTime(1970))
                           .compareTo(a.lastMessageTime ?? DateTime(1970)));
                     if (uniqueChats.isEmpty) {
-                      return Center(
+                      final emptyListBody = Center(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 24.0),
                           child: Column(
@@ -400,33 +628,41 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                             children: [
                               Icon(
                                 Icons.forum_outlined,
-                                size: 80.0,
-                                color: const Color(0xFF007782),
+                                size: hubSplit ? 48.0 : 80.0,
+                                color: hub
+                                    ? HubMessagesTheme.accent
+                                    : const Color(0xFF007782),
                               ),
                               const SizedBox(height: 14.0),
                               Text(
                                 'Ainda não tens conversas.',
                                 textAlign: TextAlign.center,
-                                style: FlutterFlowTheme.of(context)
-                                    .bodyLarge
-                                    .override(
-                                      font: GoogleFonts.inter(
-                                        fontWeight: FontWeight.w600,
-                                        fontStyle: FlutterFlowTheme.of(context)
-                                            .bodyLarge
-                                            .fontStyle,
-                                      ),
-                                      letterSpacing: 0.0,
-                                      fontWeight: FontWeight.w600,
-                                      fontStyle: FlutterFlowTheme.of(context)
-                                          .bodyLarge
-                                          .fontStyle,
-                                    ),
+                                style: hub
+                                    ? HubMessagesTheme.titleMd
+                                    : FlutterFlowTheme.of(context)
+                                        .bodyLarge
+                                        .override(
+                                          font: GoogleFonts.inter(
+                                            fontWeight: FontWeight.w600,
+                                            fontStyle:
+                                                FlutterFlowTheme.of(context)
+                                                    .bodyLarge
+                                                    .fontStyle,
+                                          ),
+                                          letterSpacing: 0.0,
+                                          fontWeight: FontWeight.w600,
+                                          fontStyle:
+                                              FlutterFlowTheme.of(context)
+                                                  .bodyLarge
+                                                  .fontStyle,
+                                        ),
                               ),
                             ],
                           ),
                         ),
                       );
+                      // Desktop Mockup B: empty só na coluna esquerda.
+                      return emptyListBody;
                     }
 
                     return FutureBuilder<Set<String>>(
@@ -434,16 +670,16 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                       builder: (context, pendingSnap) {
                         final pendingOfferChatIds =
                             pendingSnap.data ?? const {};
-                        return FleaberRefresh(
+                        final listPane = FleaberRefresh(
                       onRefresh: _refreshLists,
                       child: ListView.separated(
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.symmetric(vertical: 6.0),
                         itemCount: uniqueChats.length,
-                      separatorBuilder: (_, __) => const Divider(
+                      separatorBuilder: (_, __) => Divider(
                         height: 1.0,
                         thickness: 1.0,
-                        color: Color(0xFFF1F4F8),
+                        color: dividerColor,
                       ),
                       itemBuilder: (context, index) {
                         final chat = uniqueChats[index];
@@ -452,13 +688,16 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                           chat.id,
                         );
                         final otherUserId = _otherUserIdForChat(chat);
+                        final isSelected = hubSplit &&
+                            chat.id != null &&
+                            chat.id == _hubSelectedChatId;
 
                         final productId = chat.productId;
                         final hasProductContext =
                             productId != null && productId.isNotEmpty;
 
                         return FutureBuilder<List<ProfilesRow>>(
-                          future: ProfilesTable().queryRows(
+                          future: ProfilesDirectoryTable().queryRows(
                             queryFn: (q) => q.eqOrNull('id', otherUserId),
                           ),
                           builder: (context, profileSnapshot) {
@@ -502,42 +741,41 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                                     messageSnapshot.data!.isNotEmpty;
                                 final isUnread = hasUnread;
 
-                                return InkWell(
-                                  splashColor: Colors.transparent,
-                                  focusColor: Colors.transparent,
-                                  hoverColor: Colors.transparent,
-                                  highlightColor: Colors.transparent,
-                                  onTap: () async {
-                                    context.pushNamed(
-                                      ChatPageWidget.routeName,
-                                      queryParameters: {
-                                        'chatId': serializeParam(
-                                          chat.id,
-                                          ParamType.String,
-                                        ),
-                                        'otherUserId': serializeParam(
-                                          otherUserId,
-                                          ParamType.String,
-                                        ),
-                                      }.withoutNulls,
-                                    );
+                                return Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                  splashColor: HubMessagesTheme.teal
+                                      .withValues(alpha: 0.08),
+                                  hoverColor: HubMessagesTheme.hoverBg,
+                                  onTap: () {
+                                    final id = chat.id;
+                                    if (id == null || id.isEmpty) return;
+                                    _openConversation(id, otherUserId);
                                   },
                                   child: Container(
                                     decoration: BoxDecoration(
-                                      color: isUnread
-                                          ? const Color(0xFFEFF9FA)
-                                          : Colors.white,
+                                      color: hub
+                                          ? (isSelected
+                                              ? HubMessagesTheme.selectedBg
+                                              : (isUnread
+                                                  ? HubMessagesTheme.unreadBg
+                                                  : HubMessagesTheme.surface))
+                                          : (isUnread
+                                              ? const Color(0xFFEFF9FA)
+                                              : Colors.white),
                                       border: Border(
                                         left: BorderSide(
-                                          color: isUnread
-                                              ? const Color(0xFF007782)
+                                          color: (isSelected || isUnread)
+                                              ? (hub
+                                                  ? HubMessagesTheme.teal
+                                                  : const Color(0xFF007782))
                                               : Colors.transparent,
-                                          width: 3,
+                                          width: isSelected ? 3 : 2,
                                         ),
                                       ),
                                     ),
                                     padding: const EdgeInsetsDirectional.fromSTEB(
-                                        16.0, 12.0, 16.0, 12.0),
+                                        14.0, 12.0, 12.0, 12.0),
                                     child: Row(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
@@ -546,7 +784,7 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                                           userId: otherUserId,
                                           fullName: profile?.fullName,
                                           photoUrl: profile?.photoUrl,
-                                          radius: 24.0,
+                                          radius: 22.0,
                                         ),
                                         const SizedBox(width: 12.0),
                                         Expanded(
@@ -563,7 +801,8 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                                                     .bodyLarge
                                                     .override(
                                                       font: GoogleFonts.inter(
-                                                        fontWeight: isUnread
+                                                        fontWeight: isUnread ||
+                                                                isSelected
                                                             ? FontWeight.w700
                                                             : FontWeight.w500,
                                                         fontStyle:
@@ -572,10 +811,14 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                                                                 .bodyLarge
                                                                 .fontStyle,
                                                       ),
-                                                      color: const Color(
-                                                          0xFF101518),
+                                                      color: hub
+                                                          ? HubMessagesTheme
+                                                              .textPrimary
+                                                          : const Color(
+                                                              0xFF101518),
                                                       letterSpacing: 0.0,
-                                                      fontWeight: isUnread
+                                                      fontWeight: isUnread ||
+                                                              isSelected
                                                           ? FontWeight.w700
                                                           : FontWeight.w500,
                                                       fontStyle:
@@ -587,17 +830,14 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                                               ),
                                               const SizedBox(height: 4.0),
                                               Text(
-                                                hasProductContext
-                                                    ? (productRow?.title
-                                                                ?.isNotEmpty ==
-                                                            true
-                                                        ? productRow!.title!
-                                                        : 'Artigo')
-                                                    : (chat.lastMessage
-                                                                    ?.isNotEmpty ==
-                                                                true
-                                                            ? chat.lastMessage!
-                                                            : 'Sem mensagens ainda'),
+                                                // Âncora product_id mantém-se no chat; o assunto
+                                                // visual de conjunto vem do last_message (Android).
+                                                fleaberChatInboxSubject(
+                                                  lastMessage: chat.lastMessage,
+                                                  productTitle: hasProductContext
+                                                      ? productRow?.title
+                                                      : null,
+                                                ),
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: FlutterFlowTheme.of(
@@ -614,8 +854,10 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                                                                 .bodyMedium
                                                                 .fontStyle,
                                                       ),
-                                                      color: const Color(
-                                                          0xFF3F4A53),
+                                                      color: hub
+                                                          ? HubMessagesTheme.textSecondary
+                                                          : const Color(
+                                                              0xFF3F4A53),
                                                       letterSpacing: 0.0,
                                                       fontWeight: isUnread
                                                           ? FontWeight.w600
@@ -727,8 +969,10 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                                                               .labelMedium
                                                               .fontStyle,
                                                     ),
-                                                    color:
-                                                        const Color(0xFF57636C),
+                                                    color: hub
+                                                        ? HubMessagesTheme.textMuted
+                                                        : const Color(
+                                                            0xFF57636C),
                                                     letterSpacing: 0.0,
                                                     fontWeight: FontWeight.w500,
                                                     fontStyle:
@@ -746,7 +990,9 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                                                   vertical: 3,
                                                 ),
                                                 decoration: BoxDecoration(
-                                                  color: const Color(0xFF007782),
+                                                  color: hub
+                                                      ? HubMessagesTheme.teal
+                                                      : const Color(0xFF007782),
                                                   borderRadius: BorderRadius.circular(
                                                     999,
                                                   ),
@@ -765,6 +1011,7 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                                       ],
                                     ),
                                   ),
+                                  ),
                                 );
                               },
                             );
@@ -775,6 +1022,12 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                   },
                 ),
               );
+
+                        // Desktop Mockup B: lista só na coluna esquerda (chat à direita no shell).
+                        return ColoredBox(
+                          color: hub ? HubMessagesTheme.surface : FleaberColors.bgTint,
+                          child: listPane,
+                        );
                       },
                     );
                   },
@@ -784,74 +1037,98 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                   future: _loadFavoriteNotifications(),
                   builder: (context, snapshot) {
                     if (!snapshot.hasData) {
-                      return const Center(
+                      return Center(
                         child: SizedBox(
                           width: 36,
                           height: 36,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: hub ? HubMessagesTheme.accent : null,
+                          ),
                         ),
                       );
                     }
                     final notifications = snapshot.data!;
                     if (notifications.isEmpty) {
-                      return Center(
+                      final emptyNotif = Center(
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 24.0),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.notifications_none_rounded,
-                                size: 84.0,
-                                color: Color(0xFF007782),
-                              ),
-                              const SizedBox(height: 14.0),
-                              Text(
-                                'Ainda não tens notificações',
-                                textAlign: TextAlign.center,
-                                style: FlutterFlowTheme.of(context)
-                                    .bodyLarge
-                                    .override(
-                                      font: GoogleFonts.inter(
-                                        fontWeight: FontWeight.w600,
-                                        fontStyle: FlutterFlowTheme.of(context)
-                                            .bodyLarge
-                                            .fontStyle,
-                                      ),
-                                      color: const Color(0xFF57636C),
-                                      letterSpacing: 0.0,
-                                      fontWeight: FontWeight.w600,
-                                      fontStyle: FlutterFlowTheme.of(context)
-                                          .bodyLarge
-                                          .fontStyle,
-                                    ),
-                              ),
-                              if (_notificationsErrorHint != null) ...[
-                                const SizedBox(height: 10),
-                                Text(
-                                  _notificationsErrorHint!,
-                                  textAlign: TextAlign.center,
-                                  style: GoogleFonts.inter(
-                                    fontSize: 12,
-                                    color: const Color(0xFFB00020),
-                                    fontWeight: FontWeight.w500,
-                                  ),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 24.0,
+                            vertical: hub && hubSplit ? 48.0 : 24.0,
+                          ),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 360),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.notifications_none_rounded,
+                                  size: hub ? 64.0 : 84.0,
+                                  color: hub
+                                      ? HubMessagesTheme.accent
+                                      : const Color(0xFF007782),
                                 ),
+                                const SizedBox(height: 14.0),
+                                Text(
+                                  'Ainda não tens notificações',
+                                  textAlign: TextAlign.center,
+                                  style: hub
+                                      ? HubMessagesTheme.titleMd
+                                      : FlutterFlowTheme.of(context)
+                                          .bodyLarge
+                                          .override(
+                                            font: GoogleFonts.inter(
+                                              fontWeight: FontWeight.w600,
+                                              fontStyle:
+                                                  FlutterFlowTheme.of(context)
+                                                      .bodyLarge
+                                                      .fontStyle,
+                                            ),
+                                            color: const Color(0xFF57636C),
+                                            letterSpacing: 0.0,
+                                            fontWeight: FontWeight.w600,
+                                            fontStyle:
+                                                FlutterFlowTheme.of(context)
+                                                    .bodyLarge
+                                                    .fontStyle,
+                                          ),
+                                ),
+                                if (_notificationsErrorHint != null) ...[
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    _notificationsErrorHint!,
+                                    textAlign: TextAlign.center,
+                                    style: GoogleFonts.inter(
+                                      fontSize: 12,
+                                      color: hub
+                                          ? const Color(0xFFFF8A80)
+                                          : const Color(0xFFB00020),
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
                       );
+                      return ColoredBox(
+                        color: hub ? HubMessagesTheme.bg : FleaberColors.bgTint,
+                        child: _hubNotifShell(child: emptyNotif),
+                      );
                     }
-                    return FleaberRefresh(
+                    final notifList = FleaberRefresh(
                       onRefresh: _refreshLists,
                       child: ListView.separated(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        padding: EdgeInsets.symmetric(
+                          vertical: hub && hubSplit ? 16 : 8,
+                          horizontal: hub && hubSplit ? 4 : 0,
+                        ),
                         itemCount: notifications.length,
-                        separatorBuilder: (_, __) => const Divider(
+                        separatorBuilder: (_, __) => Divider(
                           height: 1,
-                          color: Color(0xFFF1F4F8),
+                          color: dividerColor,
                         ),
                         itemBuilder: (context, index) {
                           final n = notifications[index];
@@ -861,13 +1138,19 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                           final isUnread = n.isRead != true && !localRead;
                         return Container(
                           decoration: BoxDecoration(
-                            color: isUnread
-                                ? const Color(0xFFEFF9FA)
-                                : Colors.white,
+                            color: hub
+                                ? (isUnread
+                                    ? HubMessagesTheme.unreadBg
+                                    : HubMessagesTheme.surface)
+                                : (isUnread
+                                    ? const Color(0xFFEFF9FA)
+                                    : Colors.white),
                             border: Border(
                               left: BorderSide(
                                 color: isUnread
-                                    ? const Color(0xFF007782)
+                                    ? (hub
+                                        ? HubMessagesTheme.teal
+                                        : const Color(0xFF007782))
                                     : Colors.transparent,
                                 width: 3,
                               ),
@@ -885,22 +1168,33 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                               radius: 20,
                             ),
                             title: Text(
-                              n.isPriceOffer
-                                  ? (n.inboxTitle ?? 'Proposta de preço')
-                                  : '${n.likerName} gostou do seu artigo: ${n.productTitle}',
+                              fleaberNotificationInboxTitle(
+                                kind: n.kind,
+                                inboxTitle: n.inboxTitle,
+                                likerName: n.likerName,
+                                productTitle: n.productTitle,
+                              ),
                               style: GoogleFonts.inter(
                                 fontSize: 13.5,
                                 fontWeight:
                                     isUnread ? FontWeight.w700 : FontWeight.w600,
-                                color: const Color(0xFF101518),
+                                color: hub
+                                    ? HubMessagesTheme.textPrimary
+                                    : const Color(0xFF101518),
                               ),
                             ),
-                            subtitle: n.isPriceOffer
+                            subtitle: n.usesInboxTitle
                                 ? Text(
-                                    '${n.likerName} · ${n.productTitle}',
+                                    n.isBundleNotif
+                                        ? (n.productTitle.isNotEmpty
+                                            ? '${n.likerName} · ${n.productTitle}'
+                                            : n.likerName)
+                                        : '${n.likerName} · ${n.productTitle}',
                                     style: GoogleFonts.inter(
                                       fontSize: 12,
-                                      color: const Color(0xFF57636C),
+                                      color: hub
+                                          ? HubMessagesTheme.textSecondary
+                                          : const Color(0xFF57636C),
                                     ),
                                   )
                                 : (when.isNotEmpty
@@ -908,7 +1202,9 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                                         when,
                                         style: GoogleFonts.inter(
                                           fontSize: 12,
-                                          color: const Color(0xFF57636C),
+                                          color: hub
+                                              ? HubMessagesTheme.textMuted
+                                              : const Color(0xFF57636C),
                                         ),
                                       )
                                     : null),
@@ -919,7 +1215,9 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                                       vertical: 3,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFF007782),
+                                      color: hub
+                                          ? HubMessagesTheme.teal
+                                          : const Color(0xFF007782),
                                       borderRadius: BorderRadius.circular(999),
                                     ),
                                     child: Text(
@@ -935,91 +1233,160 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                             onTap: () async {
                               final id = n.notificationId?.trim();
                               if (id != null && id.isNotEmpty && mounted) {
-                                setState(() => _locallyReadNotificationIds.add(id));
+                                setState(() =>
+                                    _locallyReadNotificationIds.add(id));
                               }
-                            if (n.isPriceOffer) {
-                              await _markOfferNotificationRead(n.notificationId);
-                            } else {
-                              await _markNotificationAsRead(n);
-                            }
-                            if (n.isHelperInvitation) {
                               if (!context.mounted) return;
-                              context.pushNamed(
-                                HelperInvitationPageWidget.routeName,
-                                queryParameters: {
-                                  'helperLinkId': serializeParam(
-                                    n.helperLinkId,
-                                    ParamType.String,
-                                  ),
-                                }.withoutNulls,
+                              // Destino único (encomenda / chat / artigo / saco).
+                              await FleaberNotificationsInbox.openDestination(
+                                context,
+                                n.toNotificationsRow(),
                               );
-                              return;
-                            }
-                            if (n.likerId.isEmpty && (n.chatId?.isEmpty ?? true)) {
-                              return;
-                            }
-                            try {
-                              if (n.chatId != null && n.chatId!.isNotEmpty) {
-                                if (!context.mounted) return;
-                                context.pushNamed(
-                                  ChatPageWidget.routeName,
-                                  queryParameters: {
-                                    'chatId': serializeParam(
-                                      n.chatId,
-                                      ParamType.String,
-                                    ),
-                                    if (n.likerId.isNotEmpty)
-                                      'otherUserId': serializeParam(
-                                        n.likerId,
-                                        ParamType.String,
-                                      ),
-                                  }.withoutNulls,
-                                );
-                                return;
-                              }
-                              final chat = await ensureSellerChat(
-                                otherUserId: n.likerId,
-                                productId: n.productId,
-                              );
-                              if (!context.mounted) return;
-                              context.pushNamed(
-                                ChatPageWidget.routeName,
-                                queryParameters: {
-                                  'chatId': serializeParam(
-                                    chat.id,
-                                    ParamType.String,
-                                  ),
-                                  'otherUserId': serializeParam(
-                                    n.likerId,
-                                    ParamType.String,
-                                  ),
-                                }.withoutNulls,
-                              );
-                            } catch (_) {
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Não foi possível abrir o chat.'),
-                                ),
-                              );
-                            }
                             },
                           ),
                         );
                         },
                       ),
                     );
+                    return ColoredBox(
+                      color: hub ? HubMessagesTheme.bg : FleaberColors.bgTint,
+                      child: _hubNotifShell(child: notifList),
+                    );
                   },
                 ),
               ],
+            );
+
+    // —— Desktop Mockup B: topbar Hub + caixa de entrada | conversa ——
+    if (hubSplit) {
+      return GestureDetector(
+        onTap: () {
+          FocusScope.of(context).unfocus();
+          FocusManager.instance.primaryFocus?.unfocus();
+        },
+        child: Scaffold(
+          key: scaffoldKey,
+          backgroundColor: FleaberColors.bgTint,
+          body: SafeArea(
+            child: Column(
+              children: [
+                const FleaHubSiteTopBar(),
+                const FleaHubTopBarBleed(),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        width: HubTheme.messagesListPaneWidthFor(context),
+                        child: ColoredBox(
+                          color: HubMessagesTheme.surface,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _buildMockupBInboxChrome(),
+                              const Divider(height: 1, thickness: 1),
+                              Expanded(child: tabViews),
+                            ],
+                          ),
+                        ),
+                      ),
+                      VerticalDivider(
+                        width: 1,
+                        thickness: 1,
+                        color: HubMessagesTheme.divider,
+                      ),
+                      Expanded(
+                        child: _hubSelectedChatId == null ||
+                                _hubSelectedOtherUserId == null
+                            ? _hubEmptyChatPane()
+                            : ChatPageWidget(
+                                key: ValueKey(
+                                  '${_hubSelectedChatId}_${_hubSelectedOrderId ?? ''}',
+                                ),
+                                chatId: _hubSelectedChatId,
+                                otherUserId: _hubSelectedOtherUserId,
+                                orderId: _hubSelectedOrderId,
+                                requestCancelOnOpen: _hubRequestCancelOnOpen,
+                                hubPanelMode: true,
+                                onHubPanelClose: _clearHubPanelSelection,
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    // —— Mobile / estreito: experiência Fleaber original ——
+    // H-02/H-04: sem GestureDetector full-screen (roubava taps às tabs).
+    return Scaffold(
+          key: scaffoldKey,
+          backgroundColor: scaffoldBg,
+          appBar: AppBar(
+            backgroundColor: appBarBg,
+            elevation: 0.0,
+            scrolledUnderElevation: 0,
+            centerTitle: false,
+            toolbarHeight: 0.0,
+            bottom: TabBar(
+              controller: _tabController,
+              indicatorColor: tabSelected,
+              labelColor: tabSelected,
+              unselectedLabelColor: tabUnselected,
+              labelStyle: FlutterFlowTheme.of(context).titleSmall.override(
+                    font: GoogleFonts.inter(
+                      fontWeight: FontWeight.w700,
+                      fontStyle:
+                          FlutterFlowTheme.of(context).titleSmall.fontStyle,
+                    ),
+                    letterSpacing: 0.0,
+                    fontWeight: FontWeight.w700,
+                    fontStyle: FlutterFlowTheme.of(context).titleSmall.fontStyle,
+                  ),
+              unselectedLabelStyle:
+                  FlutterFlowTheme.of(context).titleSmall.override(
+                        font: GoogleFonts.inter(
+                          fontWeight: FontWeight.w500,
+                          fontStyle:
+                              FlutterFlowTheme.of(context).titleSmall.fontStyle,
+                        ),
+                        letterSpacing: 0.0,
+                        fontWeight: FontWeight.w500,
+                        fontStyle:
+                            FlutterFlowTheme.of(context).titleSmall.fontStyle,
+                      ),
+              tabs: const [
+                Tab(text: 'Mensagens'),
+                Tab(text: 'Notificações'),
+              ],
+            ),
+          ),
+          body: GestureDetector(
+            onTap: () {
+              FocusScope.of(context).unfocus();
+              FocusManager.instance.primaryFocus?.unfocus();
+            },
+            behavior: HitTestBehavior.deferToChild,
+            child: SafeArea(
+              top: false,
+              child: tabViews,
             ),
           ),
           bottomNavigationBar: Container(
             width: double.infinity,
             height: 80.0,
-            decoration: const BoxDecoration(
-              color: FleaberColors.bgTint,
+            decoration: BoxDecoration(
+              color: hub ? HubMessagesTheme.surface : FleaberColors.bgTint,
               boxShadow: const [FleaberElevation.smNav],
+              border: hub
+                  ? const Border(
+                      top: BorderSide(color: HubMessagesTheme.divider),
+                    )
+                  : null,
             ),
             child: Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(0.0, 0.0, 0.0, 8.0),
@@ -1035,7 +1402,8 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                       hoverColor: Colors.transparent,
                       highlightColor: Colors.transparent,
                       onTap: () async {
-                        context.pushNamed(HomePageWidget.routeName);
+                        // Web: landing H01 (não Home clássica).
+                        HubNavigation.goAppHome(context, replace: false);
                       },
                       child: Column(
                         mainAxisSize: MainAxisSize.max,
@@ -1077,8 +1445,12 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
                       focusColor: Colors.transparent,
                       hoverColor: Colors.transparent,
                       highlightColor: Colors.transparent,
-                      onTap: () =>
-                          context.pushNamed(ListaConversasWidget.routeName),
+                      onTap: () {
+                        // Já em Mensagens — não empilhar outra ListaConversas.
+                        if (_tabController.index != 0) {
+                          _tabController.animateTo(0);
+                        }
+                      },
                       child: Column(
                         mainAxisSize: MainAxisSize.max,
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -1234,7 +1606,6 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
               ),
             ),
           ),
-      ),
     );
   }
 }
@@ -1253,6 +1624,7 @@ class _FavoriteNotificationItem {
     this.chatId,
     this.inboxTitle,
     this.isRead,
+    this.dedupeKey,
   });
 
   final String? notificationId;
@@ -1267,9 +1639,41 @@ class _FavoriteNotificationItem {
   final String? chatId;
   final String? inboxTitle;
   final bool? isRead;
+  final String? dedupeKey;
 
   bool get isPriceOffer =>
       kind == 'price_offer' || kind == 'price_offer_counter';
 
+  bool get isBundleNotif =>
+      kind == 'bundle_proposal' ||
+      kind == 'bundle_proposal_counter' ||
+      kind == 'bundle_purchase_request';
+
+  /// Notificações com título próprio (não «gostou do artigo»).
+  bool get usesInboxTitle =>
+      isPriceOffer ||
+      isBundleNotif ||
+      isHelperInvitation ||
+      FleaberNotificationsInbox.isOrderLifecycleKind(kind) ||
+      kind == 'seguro_fleaber_paid' ||
+      kind == 'chat_message' ||
+      kind == 'new_message' ||
+      kind == 'message' ||
+      kind.contains('reserv') ||
+      kind.contains('encomenda') ||
+      kind.startsWith('wallet_');
+
   bool get isHelperInvitation => kind.startsWith('helper_invitation');
+
+  UserNotificationsRow toNotificationsRow() => UserNotificationsRow({
+        'id': notificationId,
+        'kind': kind,
+        'title': inboxTitle,
+        'body': productTitle,
+        'chat_id': chatId,
+        'product_id': productId,
+        'actor_id': likerId,
+        'dedupe_key': dedupeKey,
+        'is_read': isRead == true,
+      });
 }

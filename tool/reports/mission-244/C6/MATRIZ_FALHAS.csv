@@ -1,0 +1,31 @@
+id,titulo,classificacao,severidade,causa,impacto,evidencia,reproducao_segura,dominio,novo_vs_cego
+C243-F-001,Anon oracle batata_live_reconcile_stripe_order,PASS,,RPC/Edge exige JWT,N/A,PROVAS/prod_hunt_243_blind.json,POST anon 4 order_ids → 401,Stripe/RPC,fecho_pos_234
+C243-F-002,batata_set_order_delivery_hand buyer força hand,FAIL,P2,Sem gate status/amount_paid; snapshot null,Buyer zera portes em ordem própria pré-selo,PROVAS/prod_hunt_243_blind.json,RPC buyer p_order_id próprio sem pagar,Commerce,residual
+C243-F-003,Anon SELECT orders,PASS,,RLS,N/A,prod_hunt_243_blind.json,GET /orders anon,RLS,baseline
+C243-F-004,Buyer SELECT foreign order,PASS,,RLS,N/A,prod_hunt_243_blind.json,GET order outro buyer,RLS/IDOR,baseline
+C243-F-005,Buyer UPDATE foreign money,PASS,,RLS+trigger,N/A,prod_hunt_243_blind.json,PATCH amount_paid foreign,RLS,baseline
+C243-F-006,GoTrue recover enum email,FAIL,P2,GoTrue /recover 500 vs 200,Enumeração existência conta via anon key,prod_hunt_243_blind.json,POST /auth/v1/recover exists vs missing,Auth,regressao_aberta
+C243-F-007,Buyer Connect/payout,PASS,,seller_only Edge,N/A,prod_hunt_243_blind.json,POST payout/onboard buyer,Stripe,fecho_pos_234
+C243-F-008,Buyer DPD get_label,PASS,,ACL Edge,N/A,prod_hunt_243_blind.json,POST dpd get_label,DPD,fecho_pos_234
+C243-F-009,Anon reconcile Edge,PASS,,forbidden/401,N/A,prod_hunt_243_blind.json,invoke reconcile-*,Stripe,baseline
+C243-F-010,stripe-webhook sem assinatura,PASS,,missing_signature,N/A,prod_hunt_243_blind.json,POST webhook sem sig,Stripe,baseline
+C243-F-011,consumer_withdrawal money trigger,PASS,,GUC/path OK,N/A,prod_hunt_243_blind.json,RPC withdrawal eligible,Wallet,fecho_pos_220
+C243-F-012,checkout_begin underprice unit_cents,PASS,,catalog coerce,N/A,prod_hunt_243_blind.json,begin client 100 vs catalog,Commerce,fecho_242
+C243-F-013,Buyer batata_admin_*,PASS,,is_admin gate,N/A,prod_hunt_243b.json,RPC admin_* buyer,ACL,baseline
+C243-F-014,Force hand pós begin carrier curto,PARTIAL,,invalid_shipping_method,N/A,prod_hunt_243b.json,begin method=dpd,Commerce,bloqueado_metodo
+C243-F-015,Buyer refund-order foreign,PASS,,Sem permissão,N/A,prod_hunt_243b.json,POST refund-order,Stripe,baseline
+C243-F-016,tip-checkout live ended,PASS,,validação tip/live,N/A,prod_hunt_243b.json,POST create-live-tip-checkout,Tips,baseline
+C243-F-017,Buyer list order_proofs prefix,PASS,,storage policy,N/A,prod_hunt_243b.json,storage list,Storage,baseline
+C243-F-018,Self PATCH user_type=admin,PASS,,coluna/RLS,N/A,prod_hunt_243b.json,PATCH profiles,PrivEsc,baseline
+C243-F-019,Quote portes 0 via p_delivery hand sob DPD,FAIL,P0,quote modality/dpd_service=hand early return 0,Portes grátis em método transportadora,prod_hunt_243c_freeship.json,quote DPD+hand vs shop_to_shop,Commerce,**NOVO_P0**
+C243-F-020,begin shipping_cents=0 com order DPD modality,FAIL,P0,begin consome quote 0; seal DPD,Cobrança Stripe sem portes; custo DPD,prod_hunt_243c_freeship.json,begin+SELECT attempt/orders; abandonar,Commerce,**NOVO_P0**
+C243-F-021,Multi-line stamp portes N×,PARTIAL,,all_unavailable,N/A,prod_hunt_243c_freeship.json,begin 2 SKUs,Commerce,NOT_TESTED_stock
+C243-F-022,Seller qty durante hold,PARTIAL,,begin falhou,N/A,prod_hunt_243c_freeship.json,hold+PATCH qty,Stock,NOT_TESTED
+C243-F-023,Profiles list phone (1a),FAIL,P0,falso positivo list own,N/A,prod_hunt_243d_idor.json,reclass via F-023b,PII,falso_positivo
+C243-F-023b,Profiles foreign phone,PASS,,RLS own-row,N/A,prod_hunt_243e_recheck.json,list+filter foreign,PII,corrigido
+C243-F-024,Guest bearer revoke,FAIL,P2,revoke world-exec com token,DoS checkout guest se token vaza,prod_hunt_243d_idor.json,create→revoke→resolve,Guest,residual_design
+C243-F-025,anonymize/finalize foreign,PASS,,EXECUTE denied,N/A,prod_hunt_243d_idor.json,RPC foreign uuids,ACL,baseline
+C243-F-026,Seller PATCH delivery_phone pré-snapshot,FAIL,P2,guard só pós snapshot/pago,Integridade PII entrega,prod_hunt_243d_idor.json,PATCH seller+revert,IDOR,NOVO_residual
+C243-F-027,Chat last_message spoof allowlist,FAIL,P3,UPDATE chats participantes,Engenharia social inbox,prod_hunt_243d_idor.json,PATCH last_message+revert,Chat,NOVO_residual
+C243-F-028,Hub anon sensitive cols,PASS,,view whitelist,N/A,prod_hunt_243d_idor.json,GET hub_* anon,Hub,baseline
+C243-F-029,auth-recover evil redirect_to,PASS,,allowlist fleaber:// e *.fleaber.pt,N/A,auth-recover/index.ts + 243e,POST evil redirect_to,Auth,fecho_codigo

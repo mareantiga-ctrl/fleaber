@@ -1,0 +1,23 @@
+-- begin forwards p_delivery to revalidate; revalidate maps real quote errors.
+CREATE OR REPLACE FUNCTION public.batata_commerce_checkout_revalidate(p_lines jsonb, p_shipping_method text, p_seller_id uuid DEFAULT NULL::uuid, p_guest_token text DEFAULT NULL::text, p_delivery jsonb DEFAULT '{}'::jsonb)
+p_shipping_method, p_lines, coalesce(p_delivery, '{}'::jsonb)
+when SQLERRM ilike '%pickup_point%' then 'pickup_point_required'
+else 'shipping_quote_failed'
+p_delivery jsonb default '{}'::jsonb,
+p_lines, p_shipping_method, null::uuid, p_guest_token, p_delivery
+p_delivery
+'error', 'shipping_quote_failed',
+p_lines, p_shipping_method, v_seller, p_guest_token, p_delivery
+when coalesce(nullif(trim(p_delivery->>'line1'), ''), '') <> ''
+or coalesce(nullif(trim(p_delivery->>'recipient_name'), ''), '') <> ''
+nullif(trim(p_delivery->>'recipient_name'), ''),
+nullif(trim(p_delivery->>'line1'), ''),
+nullif(trim(p_delivery->>'line2'), ''),
+nullif(trim(p_delivery->>'postal_code'), ''),
+nullif(trim(p_delivery->>'city'), ''),
+nullif(trim(p_delivery->>'country'), ''),
+nullif(trim(p_delivery->>'phone'), ''),
+nullif(trim(coalesce(nullif(p_delivery->>'delivery_point_ref',''), p_delivery->>'point_ref')), ''),
+when lower(trim(coalesce(nullif(p_delivery->>'delivery_point_provider',''), p_delivery->>'point_provider', ''))) in ('dpd','pickup','pudo','shop_to_shop','s2s')
+else nullif(trim(coalesce(nullif(p_delivery->>'delivery_point_provider',''), p_delivery->>'point_provider')), '')
+nullif(trim(coalesce(nullif(p_delivery->>'delivery_point_label',''), p_delivery->>'point_label')), ''),

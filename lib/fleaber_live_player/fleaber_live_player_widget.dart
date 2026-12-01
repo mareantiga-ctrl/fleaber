@@ -11,6 +11,7 @@ import '/utils/mux_playback_resolve.dart';
 import '/utils/mux_urls.dart';
 import '/utils/fleaber_screen_wake.dart';
 import '/widgets/batata_cached_image.dart';
+import '/widgets/fleaber_primary_button.dart';
 import '/widgets/live_hls_viewer.dart';
 import '/utils/live_system_chat_humanizer.dart';
 import '/widgets/live_public_chat_line.dart';
@@ -31,13 +32,30 @@ import '/widgets/live_bag_checkout_sheet.dart';
 import '/widgets/live_bag_sheet.dart';
 import '/widgets/live_vendor_ops_ui.dart';
 import '/utils/live_raffle_service.dart';
+import '/utils/live_raffle_share.dart';
+import '/utils/raffle_log.dart';
+import '/utils/live_embed_host.dart';
+import '/hub/hub_actions.dart';
+import '/hub/hub_ps_claim.dart';
+import '/utils/live_row_playback_status.dart';
+import '/utils/seller_vacation_mode.dart';
+import '/hub/hub_player_diag.dart';
+import '/hub/data/hub_public_repository.dart';
+import '/hub/hub_qa_diag.dart';
+import '/hub/hub_live_reservation_ui.dart';
+import '/hub/theme/hub_theme.dart';
+import '/hub/widgets/hub_facebook_reservations_entry.dart';
 import '/widgets/live_raffle_buyer_card.dart';
+import '/widgets/live_raffle_winner_celebration.dart';
 import '/order_cancel_eligibility.dart';
+import '/utils/seller_professional.dart';
+import '/widgets/professional_seller_badge.dart';
 import '/index.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:go_router/go_router.dart';
 import 'fleaber_live_player_model.dart';
 export 'fleaber_live_player_model.dart';
 
@@ -66,6 +84,16 @@ class FleaberLivePlayerWidget extends StatefulWidget {
     this.isLive,
     this.sellerId,
     this.raffleRef,
+    this.embedInHub = false,
+    this.onEmbedClose,
+    this.showEmbedClose = true,
+    this.hubShowBagReservationHint = false,
+    this.sharePreferredLink,
+    this.hubExternalChat = false,
+    this.hubExternalProducts = false,
+    this.hubLightShell = false,
+    this.hubHideOverlaySideActions = false,
+    this.hubTrailing,
   });
 
   final String? liveId;
@@ -76,6 +104,33 @@ class FleaberLivePlayerWidget extends StatefulWidget {
   final String? sellerId;
   /// Código referral da Rifa da Live (`?ref=` no link partilhado).
   final String? raffleRef;
+  /// Dentro do FleaHub — mesma UX Fleaber; fechar via [onEmbedClose].
+  final bool embedInHub;
+  final VoidCallback? onEmbedClose;
+  /// Hub: false quando entrada directa (URL externa) — esconde botão fechar.
+  final bool showEmbedClose;
+  /// Hub: coachmark junto ao saco quando há reservas activas.
+  final bool hubShowBagReservationHint;
+  /// Link a copiar na partilha (ex. Hub `fleaber.pt/.../live`). Null → fleaber.app/live.
+  final String? sharePreferredLink;
+  /// Hub B1 desktop: chat na coluna ao lado do vídeo (mesma State / LiveRoom).
+  /// Não cria segunda subscrição — só muda apresentação.
+  final bool hubExternalChat;
+  /// Hub B2 desktop: produtos desta live na coluna esquerda (mesmo catálogo /
+  /// `_onReservarItem` / stock — sem lógica paralela).
+  final bool hubExternalProducts;
+
+  /// H03 FleaHub claro — colunas laterais e fundo do shell em superfície branca
+  /// (o vídeo mantém-se escuro). Sem alterar Mux / reservas / stock.
+  final bool hubLightShell;
+
+  /// Marketplace (ou outra zona) na mesma Row do shell — evita vão entre chat e MP.
+  final Widget? hubTrailing;
+
+  /// H03 desktop: esconde a coluna de ícones sobreposta ao vídeo (partilhar /
+  /// saco / chat) quando essas acções estão fora do player. Mantém rifa se
+  /// activa. Não altera Mux nem lógica de reservas.
+  final bool hubHideOverlaySideActions;
 
   static String routeName = 'FleaberLivePlayer';
   static String routePath = '/fleaberLivePlayer';
@@ -109,13 +164,14 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
   static double get _kCatalogStride => _kCatalogCardW + _kCatalogSpacing;
 
   /// Corpo do card (sem contar selo que sobrepõe o topo).
-  static const double _kCatalogCardBodyH = 156;
+  /// 168: título 2 linhas + preço + «Reservas: N» + botão cabem sem overflow (APP QA 2026-08-09).
+  static const double _kCatalogCardBodyH = 168;
   /// Espaço extra no topo para o selo "A MOSTRAR" à meia-altura na borda.
   static const double _kCatalogSealOverhang = 14;
   static double get _kCatalogStackH =>
       _kCatalogCardBodyH + _kCatalogSealOverhang;
 
-  static const double _kCarouselStripH = 186;
+  static const double _kCarouselStripH = 198;
   static const double _kInputBandH = 30;
   static const double _kChatH = 205;
   static const double _kInputOverlapCarousel = 4;
@@ -129,9 +185,13 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
 
   List<LiveItemsRow>? _catalogRows;
   Map<String, LiveCatalogStockSnapshot> _catalogStockByItemId = {};
+  /// Foto marketplace quando `live_items.photo_url` está vazio.
+  Map<String, String> _catalogFallbackPhotoByItemId = {};
   List<LiveItemShowEventsRow> _catalogShowEvents = [];
   String? _vodActiveItemId;
   bool _catalogLoading = true;
+  bool _catalogInitialLoadPending = true;
+  int _catalogEmptyRetries = 0;
   bool _showCatalogScrollHint = false;
   bool _catalogMinimized = false;
   String? _spotlightItemId;
@@ -152,6 +212,11 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
   RealtimeChannel? _liveBagChannel;
   int _liveViewerCount = 0;
   int _liveBagCount = 0;
+  /// Linhas do saco (mesma fetch que o badge) — painel B3 desktop.
+  List<LiveReservationRequestsRow> _liveBagRows = const [];
+  /// Claim RPC devolveu `facebook_login_required` — UI no painel B3.
+  bool _needsFacebookLogin = false;
+  bool _facebookContinueBusy = false;
   final Set<String> _purchaseBroadcastAnnounced = {};
   final Set<String> _acceptedReservationNotified = {};
   final Set<String> _buyerAcceptedNoticeDismissed = {};
@@ -170,16 +235,25 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
   Timer? _priceDefinedNoticeTimer;
   Timer? _catalogActivePollTimer;
   Timer? _catalogStockPollTimer;
+  /// Coalesce realtime/poll stock refreshes (evita 80 RPCs × N eventos).
+  Timer? _catalogStockRefreshDebounce;
+  bool _catalogStockRefreshAllPending = false;
+  final Set<String> _pendingCatalogStockIds = <String>{};
   LiveRaffleState? _raffleState;
   bool _raffleRefVisitRegistered = false;
   int? _raffleParticipantCount;
   bool _raffleJoinLoading = false;
   bool? _isFollowingSeller;
+  /// C5-F-004: CTA Reservar/Comprar desactivado quando o vendedor está de férias.
+  bool _sellerOnVacation = false;
   Timer? _rafflePollTimer;
   RealtimeChannel? _raffleChannel;
   StreamSubscription<List<Map<String, dynamic>>>? _raffleStreamSub;
+  bool? _raffleWinnerCelebrationShown;
   bool _playbackIsLive = true;
   Duration _playbackPosition = Duration.zero;
+  Duration _playbackDuration = Duration.zero;
+  void Function(Duration position)? _vodSeekTo;
   DateTime? _liveChatAnchor;
   final Map<String, String> _userNameCacheById = {};
   final Map<String, String> _userPhotoCacheById = {};
@@ -254,6 +328,24 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
   }
 
   Future<List<LiveItemsRow>> _fetchCatalogFromNetwork(String liveId) async {
+    // Sempre tentar catálogo público primeiro (iframe Lab / web anon sem login).
+    // embedInHub já usava isto; o player standalone no Lab ficava sem cards.
+    try {
+      final hubRows =
+          await HubPublicRepository().fetchLiveItemsAsPlayerRows(liveId);
+      HubPlayerDiag.log('hub_catalog_fetch', {
+        'live_id': liveId,
+        'item_count': hubRows.length,
+        'source': 'hub_live_items_public',
+        'embed_in_hub': widget.embedInHub,
+      });
+      if (hubRows.isNotEmpty) return hubRows;
+    } catch (e) {
+      HubPlayerDiag.log('hub_catalog_fetch_error', {
+        'live_id': liveId,
+        'error': e.toString(),
+      });
+    }
     return LiveItemsTable().queryRows(
       queryFn: (q) => q
           .eqOrNull('live_id', liveId)
@@ -279,11 +371,14 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     final liveId = widget.liveId?.trim() ?? '';
     final hintSeen = await LiveCatalogCache.scrollHintDismissed();
 
+    HubPlayerDiag.logCatalogStart(liveId: liveId, skipCache: skipCache);
+
     if (liveId.isEmpty) {
       if (!mounted) return;
       setState(() {
         _catalogRows = _demoCatalogRows();
         _catalogLoading = false;
+        _catalogInitialLoadPending = false;
         _showCatalogScrollHint = !hintSeen && _catalogRows!.length > 1;
       });
       return;
@@ -296,6 +391,13 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
         _catalogLoading = false;
         _showCatalogScrollHint = !hintSeen && cached.length > 1;
       });
+      HubPlayerDiag.logCatalogResult(
+        liveId: liveId,
+        itemCount: cached.length,
+        fromCache: true,
+        definitive: false,
+      );
+      unawaited(_prefetchCatalogFallbackPhotos(cached));
     }
 
     try {
@@ -307,7 +409,24 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       final events = results[1] as List<LiveItemShowEventsRow>;
       if (rows.isNotEmpty) {
         await LiveCatalogCache.write(liveId, rows);
+      } else if (_catalogEmptyRetries < 2) {
+        _catalogEmptyRetries++;
+        HubPlayerDiag.logCatalogEmptyReason(
+          liveId: liveId,
+          reason: 'network_empty_retry_$_catalogEmptyRetries',
+          loading: true,
+        );
+        await Future.delayed(
+          Duration(milliseconds: 700 * _catalogEmptyRetries),
+        );
+        if (!mounted) return;
+        return _initCatalog(skipCache: true);
       } else {
+        HubPlayerDiag.logCatalogEmptyReason(
+          liveId: liveId,
+          reason: 'network_empty_final',
+          loading: false,
+        );
         unawaited(
           FleaberLogger.instance.event('video.player.catalog.empty', {
             'live_id': liveId,
@@ -319,9 +438,17 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
         _catalogRows = rows;
         _catalogShowEvents = events;
         _catalogLoading = false;
+        _catalogInitialLoadPending = false;
         _showCatalogScrollHint = !hintSeen && rows.length > 1;
       });
+      HubPlayerDiag.logCatalogResult(
+        liveId: liveId,
+        itemCount: rows.length,
+        fromCache: false,
+        definitive: true,
+      );
       unawaited(_refreshCatalogStock(rows));
+      unawaited(_prefetchCatalogFallbackPhotos(rows));
       _startCatalogStockPoll();
       _notifyActiveCatalogItemIfChanged(rows);
       _syncVodCatalogHighlight(force: true);
@@ -332,6 +459,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
         _scrollCatalogToIndex(activeI >= 0 ? activeI : 0);
       });
     } catch (e, st) {
+      HubPlayerDiag.logCatalogError(liveId: liveId, error: e);
       unawaited(
         FleaberLogger.instance.reportFailure(
           category: 'video.player.catalog',
@@ -345,6 +473,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       setState(() {
         _catalogRows = fallback;
         _catalogLoading = false;
+        _catalogInitialLoadPending = false;
         _showCatalogScrollHint = !hintSeen && fallback.length > 1;
       });
     }
@@ -360,9 +489,11 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       );
       if (lives.isEmpty || !mounted) return;
       _liveRow = lives.first;
+      unawaited(_initCatalog());
       final sellerId = _liveRow!.sellerId;
       if (sellerId != null && sellerId.isNotEmpty) {
-        final profiles = await ProfilesTable().queryRows(
+        unawaited(SellerProfessionalCache.warm([sellerId]));
+        final profiles = await ProfilesDirectoryTable().queryRows(
           queryFn: (q) => q.eqOrNull('id', sellerId),
           limit: 1,
         );
@@ -374,7 +505,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
             _userPhotoCacheById[sid] = photo;
           }
         }
-        final reviews = await ReviewsTable().queryRows(
+        final reviews = await ReviewsPublicRatingsTable().queryRows(
           queryFn: (q) => q.eqOrNull('target_id', sellerId),
           limit: 200,
         );
@@ -391,22 +522,35 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       }
       await _seedCurrentUserProfilePhoto();
       await _refreshFollowState();
+      if (_liveRow != null) {
+        if (_liveIsEnded(_liveRow!)) {
+          _playbackIsLive = false;
+        } else if (!_playbackIsLive) {
+          // Row ainda live: nunca ficar preso em Gravado por flag antiga.
+          _playbackIsLive = true;
+        }
+      }
       if (mounted) {
         setState(() {});
+        _logHeaderBadgeOnce();
         _ensureLiveClock();
         _subscribeBuyerCheckoutRealtime(liveId);
         _subscribeSellerCatalogStockRealtime();
       }
       _ensurePrivateRoom();
-      if (liveId.isNotEmpty) {
-        unawaited(_initCatalog());
-        if (_liveRow != null &&
-            _liveIsEnded(_liveRow!) &&
-            (_liveRow?.muxVodPlaybackId?.trim().isEmpty ?? true)) {
-          _startEndedVodPoll(liveId);
-        }
+      if (liveId.isNotEmpty &&
+          _liveRow != null &&
+          _liveIsEnded(_liveRow!) &&
+          (_liveRow?.muxVodPlaybackId?.trim().isEmpty ?? true)) {
+        _startEndedVodPoll(liveId);
       }
-    } catch (_) {}
+    } catch (e, st) {
+      HubPlayerDiag.logError(liveId: liveId, phase: 'load_live_context', error: e);
+      // Catálogo já arrancou se a row existia; garantir fetch mesmo em erro parcial.
+      if (liveId.isNotEmpty && _catalogRows == null) {
+        unawaited(_initCatalog());
+      }
+    }
   }
 
   Future<String?> _resolveSellerIdForTip() async {
@@ -448,6 +592,43 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     );
   }
 
+  /// Auth contextual FleaHub embed — modal B20 (player Hub live/gravado).
+  Future<bool> _ensureHubAuth({
+    required String intentLabel,
+    String? titleOverride,
+  }) async {
+    if (currentUserUid.isNotEmpty) return true;
+    if (!widget.embedInHub) return false;
+    await HubActions.requireAuth(
+      context,
+      intentLabel: intentLabel,
+      titleOverride: titleOverride,
+      inLivePlayer: true,
+    );
+    // requireAuth abre login e sai — só true se a sessão já existir.
+    return currentUserUid.isNotEmpty;
+  }
+
+  Future<bool> _promptAuthForAction({
+    required String intentLabel,
+    required String legacySnack,
+    String? titleOverride,
+  }) async {
+    if (currentUserUid.isNotEmpty) return true;
+    if (widget.embedInHub) {
+      return _ensureHubAuth(
+        intentLabel: intentLabel,
+        titleOverride: titleOverride,
+      );
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(legacySnack)),
+      );
+    }
+    return false;
+  }
+
   Future<void> _openTipSheet() async {
     final liveId = widget.liveId?.trim() ?? '';
     if (liveId.isEmpty) {
@@ -455,7 +636,11 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       return;
     }
     if (currentUserUid.isEmpty) {
-      await _showTipMessage('Inicia sessão para enviar uma gorjeta.');
+      if (widget.embedInHub) {
+        await _ensureHubAuth(intentLabel: 'enviar uma gorjeta');
+      } else {
+        await _showTipMessage('Inicia sessão para enviar uma gorjeta.');
+      }
       return;
     }
 
@@ -502,7 +687,16 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     });
   }
 
+  /// Permite um pop programático (X / Back) com [PopScope.canPop] false.
+  bool _allowSystemPop = false;
+
   void _closePlayer() {
+    if (widget.embedInHub) {
+      if (widget.showEmbedClose && widget.onEmbedClose != null) {
+        widget.onEmbedClose!();
+      }
+      return;
+    }
     final seller = widget.sellerId?.trim() ?? '';
     final isOwnEndedLive =
         seller.isNotEmpty && seller == currentUserUid && !_liveIsActive;
@@ -510,7 +704,24 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       context.goNamed(HomePageWidget.routeName);
       return;
     }
-    context.safePop();
+    // P0 GRAVADO: libertar PopScope e pop → Diretos (não terminar a task).
+    if (!_allowSystemPop) {
+      setState(() => _allowSystemPop = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.goNamed(HomePageWidget.routeName);
+        }
+      });
+      return;
+    }
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.goNamed(HomePageWidget.routeName);
+    }
   }
 
   void _showCatalogSpotlight(String activeId, List<LiveItemsRow> rows) {
@@ -568,10 +779,15 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       }
     }
     if (!mounted) return;
-    if (changed || force) {
+    // Só faz scroll quando a montra MUDA. Poll/force com o mesmo id
+    // não deve puxar o carrossel de volta enquanto o utilizador vê outros artigos.
+    if (changed) {
       _lastTrackedActiveCatalogId = null;
       setState(() {});
       _showCatalogSpotlight(id, rows);
+    } else if (force) {
+      // Actualiza flags locais sem animateTo.
+      setState(() {});
     }
   }
 
@@ -617,17 +833,45 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
   void _startCatalogActivePoll(String liveId) {
     if (liveId.isEmpty || _isVodReplay) return;
     _catalogActivePollTimer?.cancel();
-    _catalogActivePollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+    _catalogActivePollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       unawaited(_syncActiveCatalogItemFromServer(liveId));
     });
   }
 
   void _startCatalogStockPoll() {
     _catalogStockPollTimer?.cancel();
-    _catalogStockPollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+    // Realtime cobre a maioria das mudanças; poll é fallback (menos agressivo).
+    _catalogStockPollTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       final rows = _catalogRows;
       if (rows == null || rows.isEmpty) return;
-      unawaited(_refreshCatalogStock(rows));
+      _scheduleCatalogStockRefresh();
+    });
+  }
+
+  void _scheduleCatalogStockRefresh({Iterable<String>? onlyIds}) {
+    if (onlyIds == null) {
+      _catalogStockRefreshAllPending = true;
+      _pendingCatalogStockIds.clear();
+    } else if (!_catalogStockRefreshAllPending) {
+      for (final id in onlyIds) {
+        final t = id.trim();
+        if (t.isNotEmpty) _pendingCatalogStockIds.add(t);
+      }
+    }
+    _catalogStockRefreshDebounce?.cancel();
+    _catalogStockRefreshDebounce =
+        Timer(const Duration(milliseconds: 400), () {
+      if (!mounted) return;
+      final rows = _catalogRows;
+      if (rows == null || rows.isEmpty) return;
+      final all = _catalogStockRefreshAllPending;
+      final only = Set<String>.from(_pendingCatalogStockIds);
+      _catalogStockRefreshAllPending = false;
+      _pendingCatalogStockIds.clear();
+      if (!all && only.isEmpty) return;
+      unawaited(
+        _refreshCatalogStock(rows, onlyIds: all ? null : only),
+      );
     });
   }
 
@@ -636,7 +880,12 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     final liveId = widget.liveId?.trim() ?? '';
     if (liveId.isEmpty) return;
     unawaited(_syncActiveCatalogItemFromServer(liveId));
-    unawaited(_initCatalog(skipCache: true));
+    final itemId = payload.newRecord['id']?.toString().trim() ?? '';
+    if (itemId.isNotEmpty) {
+      _scheduleCatalogStockRefresh(onlyIds: [itemId]);
+    } else {
+      _scheduleCatalogStockRefresh();
+    }
   }
 
   LiveItemsRow? _catalogRowById(String? id) {
@@ -804,7 +1053,33 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     try {
       final previous = await _playbackSourceFuture;
       final source = await _loadPlaybackSource(retryResolve: true);
-      if (!mounted || source.url.isEmpty) return;
+      if (!mounted || source.url.isEmpty) {
+        HubPlayerDiag.logUi(
+          liveId: liveId,
+          state: 'upgrade_skipped',
+          reason: !mounted ? 'unmounted' : 'empty_url',
+        );
+        return;
+      }
+      final rowStillLive =
+          _liveRow != null && !_liveIsEnded(_liveRow!);
+      final assumeStillLive = rowStillLive ||
+          (_liveRow == null && widget.isLive != false && previous.isLive);
+      if (!source.isLive && assumeStillLive) {
+        RaffleLog.d('playback upgrade BLOCKED (row still live)', {
+          'liveId': liveId,
+          'prevLive': previous.isLive,
+          'rowNull': _liveRow == null,
+        });
+        HubPlayerDiag.logUi(
+          liveId: liveId,
+          state: 'upgrade_blocked',
+          reason: rowStillLive
+              ? 'source_vod_row_still_live'
+              : 'source_vod_row_pending_hint_live',
+        );
+        return;
+      }
       if (previous.url == source.url && previous.isLive == source.isLive) {
         return;
       }
@@ -820,6 +1095,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
         _playbackSourceFuture = Future.value(source);
       });
     } catch (e, st) {
+      HubPlayerDiag.logError(liveId: liveId, phase: 'upgrade_playback', error: e);
       unawaited(
         FleaberLogger.instance.reportFailure(
           category: 'video.playback.upgrade',
@@ -831,14 +1107,61 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     }
   }
 
-  static bool _liveIsEnded(LivesRow live) {
-    final status = (live.status ?? '').toLowerCase();
-    if (status == 'ended' || status == 'cancelled') return true;
-    if (status == 'live') return false;
-    // Conservador: se ainda não sabemos (status null/unknown), não forçar VOD.
-    // Só consideramos “ended” quando o backend diz explicitamente.
-    if (live.isActive == false) return true;
-    return false;
+  static bool _liveIsEnded(LivesRow live) =>
+      liveRowIsEnded(status: live.status, isActive: live.isActive);
+
+  /// Anon / Hub web: `lives` está revogada — fallback `hub_lives_public`.
+  Future<LivesRow?> _fetchLiveRowForViewer(String liveId) async {
+    final id = liveId.trim();
+    if (id.isEmpty) return null;
+    try {
+      final rows = await LivesTable()
+          .queryRows(
+            queryFn: (q) => q.eqOrNull('id', id),
+            limit: 1,
+          )
+          .timeout(const Duration(seconds: 8));
+      if (rows.isNotEmpty) return rows.first;
+    } catch (e) {
+      HubPlayerDiag.logUi(
+        liveId: id,
+        state: 'lives_table_unavailable',
+        reason: e.toString(),
+      );
+    }
+    try {
+      final client = SupaFlow.client;
+      for (final view in ['hub_lives_public', 'hub_lives_discovery_public']) {
+        final rows = await client.from(view).select().eq('id', id).limit(1);
+        if (rows.isEmpty) continue;
+        final m = Map<String, dynamic>.from(rows.first as Map);
+        HubPlayerDiag.logUi(
+          liveId: id,
+          state: 'hub_lives_public_fallback',
+          reason: view,
+        );
+        return LivesRow({
+          'id': m['id'],
+          'seller_id': m['seller_id'],
+          'status': m['status'],
+          'is_active': m['is_active'],
+          'mux_playback_id': m['mux_playback_id'],
+          'mux_vod_playback_id': m['mux_vod_playback_id'],
+          'publish_backend': m['publish_backend'],
+          'title': m['title'],
+          'went_live_at': m['went_live_at'],
+          'created_at': m['created_at'],
+          'viewer_count': m['viewer_count'],
+        });
+      }
+    } catch (e) {
+      HubPlayerDiag.logError(
+        liveId: id,
+        phase: 'hub_lives_public_fallback',
+        error: e,
+      );
+    }
+    return null;
   }
 
   Future<String?> _resolveVodPlaybackUrl(String liveId) async {
@@ -863,13 +1186,22 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
 
   void _startEndedVodPoll(String liveId) {
     _endedVodPoll?.cancel();
+    HubPlayerDiag.logPoll(liveId: liveId, action: 'start');
     var ticks = 0;
     _endedVodPoll = Timer.periodic(const Duration(seconds: 6), (_) async {
       ticks++;
       if (!mounted || ticks > 20) {
+        if (ticks > 20) {
+          HubPlayerDiag.logPoll(
+            liveId: liveId,
+            action: 'stop_max_ticks',
+            tick: ticks,
+          );
+        }
         _endedVodPoll?.cancel();
         return;
       }
+      HubPlayerDiag.logPoll(liveId: liveId, action: 'tick', tick: ticks);
       await _upgradePlaybackFromDb(liveId);
     });
   }
@@ -880,112 +1212,226 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
 
     if (liveId.isNotEmpty) {
       try {
-        final rows = await LivesTable()
-            .queryRows(
-              queryFn: (q) => q.eqOrNull('id', liveId),
-              limit: 1,
-            )
-            .timeout(const Duration(seconds: 8));
-        if (rows.isNotEmpty) {
-          final live = rows.first;
+        final live = await _fetchLiveRowForViewer(liveId);
+        if (live != null) {
           _liveRow = live;
           final playbackId = live.muxPlaybackId?.trim() ?? '';
           final isEnded = _liveIsEnded(live);
+          HubPlayerDiag.logLiveRow(
+            liveId: liveId,
+            status: live.status,
+            isActive: live.isActive,
+            muxPlaybackId: live.muxPlaybackId,
+            muxVodPlaybackId: live.muxVodPlaybackId,
+            derivedEnded: isEnded,
+            derivedLiveNow: liveRowIsLiveNow(
+              status: live.status,
+              isActive: live.isActive,
+            ),
+          );
           // Não confiar no hint de `widget.isLive` (pode vir errado da Home).
           // Forçamos VOD apenas quando o backend indica mesmo “ended”.
           final forceVod = isEnded;
 
-          if (playbackId.isNotEmpty || isEnded || forceVod || retryResolve) {
-            if (forceVod) {
-              final server = await MuxPlaybackResolve.fetchFromServer(
-                liveId,
-                logContext: retryResolve ? 'poll' : 'initial',
-                timeout: retryResolve
-                    ? const Duration(seconds: 12)
-                    : const Duration(seconds: 28),
+          // Live activa: Mux servidor primeiro (mux_playback_id pode ainda não estar na BD).
+          if (!forceVod) {
+            final server = await MuxPlaybackResolve.fetchFromServer(
+              liveId,
+              logContext: retryResolve ? 'poll_live' : 'initial_live',
+              timeout: retryResolve
+                  ? const Duration(seconds: 12)
+                  : const Duration(seconds: 28),
+            );
+            if (server != null && server.ok && server.url.isNotEmpty) {
+              // Live row ainda activa: NUNCA marcar Gravado só porque o Mux
+              // devolveu isLive=false (asset/VOD transitório) — isso fazia o
+              // iframe Lab saltar directo → gravado sozinho.
+              final playAsLive = true;
+              final playUrl = server.isLive
+                  ? server.url
+                  : MuxUrls.playbackHls(server.playbackId, live: true);
+              final source = _PlaybackSource(
+                url: playUrl,
+                isLive: playAsLive,
+                thumbnailUrl: MuxUrls.portraitThumbnail(
+                  server.playbackId,
+                  width: 720,
+                  live: playAsLive,
+                ),
               );
-              if (server != null && server.ok) {
-                final playAsLive = forceVod ? false : server.isLive;
-                final thumbId = server.playbackId;
-                final playUrl =
-                    MuxUrls.playbackHls(server.playbackId, live: playAsLive);
-                final source = _PlaybackSource(
-                  url: playUrl,
-                  isLive: playAsLive,
-                  thumbnailUrl: MuxUrls.portraitThumbnail(
+              if (!server.isLive) {
+                RaffleLog.d('playback mux said vod; keep live UI', {
+                  'liveId': liveId,
+                  'muxSource': server.source,
+                  'playbackId': server.playbackId,
+                });
+                HubPlayerDiag.logUi(
+                  liveId: liveId,
+                  state: 'mux_vod_ignored_while_live_row',
+                  reason: 'server_isLive_false_db_active',
+                );
+              }
+              _logPlaybackSourceChosen(live, source, server.source);
+              HubPlayerDiag.logPlaybackResolve(
+                liveId: liveId,
+                forceVod: forceVod,
+                isEnded: isEnded,
+                resolveSource: server.source,
+                url: playUrl,
+                playAsLive: playAsLive,
+                retryResolve: retryResolve,
+              );
+              return source;
+            }
+            // Preferir playback da BD/view; senão hint do embed Hub / query URL.
+            final effectivePlayback = playbackId.isNotEmpty
+                ? playbackId
+                : (directPlayback ?? '');
+            if (effectivePlayback.isNotEmpty) {
+              final playUrl = MuxUrls.playbackHls(effectivePlayback, live: true);
+              final source = _PlaybackSource(
+                url: playUrl,
+                isLive: true,
+                thumbnailUrl: MuxUrls.portraitThumbnail(
+                  effectivePlayback,
+                  width: 720,
+                  live: true,
+                ),
+              );
+              _logPlaybackSourceChosen(
+                live,
+                source,
+                playbackId.isNotEmpty
+                    ? 'db_mux_playback_id'
+                    : 'playback_id_hint',
+              );
+              HubPlayerDiag.logPlaybackResolve(
+                liveId: liveId,
+                forceVod: forceVod,
+                isEnded: isEnded,
+                resolveSource: playbackId.isNotEmpty
+                    ? 'db_mux_playback_id'
+                    : 'playback_id_hint',
+                url: playUrl,
+                playAsLive: true,
+                retryResolve: retryResolve,
+              );
+              return source;
+            }
+          }
+
+          if (forceVod) {
+            final server = await MuxPlaybackResolve.fetchFromServer(
+              liveId,
+              logContext: retryResolve ? 'poll' : 'initial',
+              timeout: retryResolve
+                  ? const Duration(seconds: 12)
+                  : const Duration(seconds: 28),
+            );
+            if (server != null && server.ok) {
+              final playAsLive = forceVod ? false : server.isLive;
+              final thumbId = server.playbackId;
+              final playUrl =
+                  MuxUrls.playbackHls(server.playbackId, live: playAsLive);
+              final source = _PlaybackSource(
+                url: playUrl,
+                isLive: playAsLive,
+                thumbnailUrl: MuxUrls.portraitThumbnail(
+                  thumbId,
+                  width: 720,
+                  live: playAsLive,
+                ),
+              );
+              _logPlaybackSourceChosen(live, source, server.source);
+              HubPlayerDiag.logPlaybackResolve(
+                liveId: liveId,
+                forceVod: forceVod,
+                isEnded: isEnded,
+                resolveSource: server.source,
+                url: playUrl,
+                playAsLive: playAsLive,
+                retryResolve: retryResolve,
+              );
+              return source;
+            }
+            final vodLocal = live.muxVodPlaybackId?.trim() ?? '';
+            if (forceVod && vodLocal.isNotEmpty) {
+              final source = _PlaybackSource(
+                url: MuxUrls.playbackHls(vodLocal, live: false),
+                isLive: false,
+                thumbnailUrl: MuxUrls.portraitThumbnail(
+                  vodLocal,
+                  width: 720,
+                  live: false,
+                ),
+              );
+              _logPlaybackSourceChosen(live, source, 'vod_db_fallback');
+              HubPlayerDiag.logPlaybackResolve(
+                liveId: liveId,
+                forceVod: forceVod,
+                isEnded: isEnded,
+                resolveSource: 'vod_db_fallback',
+                url: source.url,
+                playAsLive: false,
+                retryResolve: retryResolve,
+              );
+              return source;
+            }
+          }
+
+          final resolved = await MuxPlaybackResolve.resolveForLive(
+            liveId: liveId,
+            muxPlaybackId: live.muxPlaybackId,
+            muxVodPlaybackId: live.muxVodPlaybackId,
+            status: forceVod ? 'ended' : live.status,
+            forceVod: forceVod,
+          );
+          // Enquanto a row não está ended, UI + HLS = live (mesmo se resolve VOD).
+          final playAsLive = !forceVod;
+          final playUrl = playAsLive && !resolved.isLive && playbackId.isNotEmpty
+              ? MuxUrls.playbackHls(playbackId, live: true)
+              : resolved.url;
+          final thumbId =
+              live.muxVodPlaybackId?.trim().isNotEmpty == true
+                  ? live.muxVodPlaybackId!
+                  : playbackId;
+          final source = _PlaybackSource(
+            url: playUrl,
+            isLive: playAsLive,
+            thumbnailUrl: thumbId.isNotEmpty
+                ? MuxUrls.portraitThumbnail(
                     thumbId,
                     width: 720,
                     live: playAsLive,
-                  ),
-                );
-                _logPlaybackSourceChosen(live, source, server.source);
-                return source;
-              }
-              final vodLocal = live.muxVodPlaybackId?.trim() ?? '';
-              if (forceVod && vodLocal.isNotEmpty) {
-                final source = _PlaybackSource(
-                  url: MuxUrls.playbackHls(vodLocal, live: false),
-                  isLive: false,
-                  thumbnailUrl: MuxUrls.portraitThumbnail(
-                    vodLocal,
-                    width: 720,
-                    live: false,
-                  ),
-                );
-                _logPlaybackSourceChosen(live, source, 'vod_db_fallback');
-                return source;
-              }
-            }
-
-            if (retryResolve && !forceVod) {
-              final server = await MuxPlaybackResolve.fetchFromServer(
-                liveId,
-                logContext: 'poll_live_refresh',
-                timeout: const Duration(seconds: 12),
-              );
-              if (server != null && server.ok && server.isLive) {
-                final source = _PlaybackSource(
-                  url: server.url,
-                  isLive: true,
-                  thumbnailUrl: MuxUrls.portraitThumbnail(
-                    server.playbackId,
-                    width: 720,
-                    live: true,
-                  ),
-                );
-                _logPlaybackSourceChosen(live, source, server.source);
-                return source;
-              }
-            }
-
-            final resolved = await MuxPlaybackResolve.resolveForLive(
-              liveId: liveId,
-              muxPlaybackId: live.muxPlaybackId,
-              muxVodPlaybackId: live.muxVodPlaybackId,
-              status: forceVod ? 'ended' : live.status,
-              forceVod: forceVod,
-            );
-            final playAsLive = !forceVod && resolved.isLive;
-            final thumbId =
-                live.muxVodPlaybackId?.trim().isNotEmpty == true
-                    ? live.muxVodPlaybackId!
-                    : playbackId;
-            final source = _PlaybackSource(
-              url: resolved.url,
-              isLive: playAsLive,
-              thumbnailUrl: thumbId.isNotEmpty
-                  ? MuxUrls.portraitThumbnail(
-                      thumbId,
-                      width: 720,
-                      live: playAsLive,
-                    )
-                  : null,
-            );
-            _logPlaybackSourceChosen(live, source, 'db_resolve');
-            return source;
+                  )
+                : null,
+          );
+          if (!forceVod && !resolved.isLive) {
+            RaffleLog.d('playback db_resolve vod coerced to live', {
+              'liveId': liveId,
+              'playbackId': playbackId,
+            });
           }
+          _logPlaybackSourceChosen(live, source, 'db_resolve');
+          HubPlayerDiag.logPlaybackResolve(
+            liveId: liveId,
+            forceVod: forceVod,
+            isEnded: isEnded,
+            resolveSource: 'db_resolve',
+            url: playUrl,
+            playAsLive: playAsLive,
+            retryResolve: retryResolve,
+          );
+          return source;
+        } else {
+          HubPlayerDiag.logUi(
+            liveId: liveId,
+            state: 'live_row_missing',
+            reason: 'lives_and_hub_public_empty',
+          );
         }
       } catch (e, st) {
+        HubPlayerDiag.logError(liveId: liveId, phase: 'load_playback_source', error: e);
         unawaited(
           FleaberLogger.instance.reportFailure(
             category: 'video.playback.load_source',
@@ -1032,7 +1478,26 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
         'is_live_hint': widget.isLive,
       }),
     );
-    return const _PlaybackSource(url: '', isLive: true);
+    final endedHint =
+        _liveRow != null && _liveIsEnded(_liveRow!);
+    HubPlayerDiag.logPlaybackResolve(
+      liveId: liveId,
+      forceVod: endedHint,
+      isEnded: endedHint,
+      resolveSource: 'empty_fallback',
+      url: '',
+      playAsLive: !endedHint && (widget.isLive ?? true),
+      retryResolve: retryResolve,
+    );
+    HubPlayerDiag.logUi(
+      liveId: liveId,
+      state: 'empty_playback_source',
+      reason: endedHint ? 'ended_no_url_yet' : 'no_playback_resolved',
+    );
+    return _PlaybackSource(
+      url: '',
+      isLive: !endedHint && (widget.isLive ?? true),
+    );
   }
 
   void _logPlaybackSourceChosen(
@@ -1056,22 +1521,100 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     );
   }
 
+  String? _lastBadgeDiagKey;
+
+  /// Fonte de verdade = row BD (status/is_active), NÃO `_playbackIsLive`.
+  /// Antes: `!_playbackIsLive → false` fazia o badge saltar para GRAVADO quando
+  /// o Mux/resolve mentia VOD (iframe Lab APP-216b-IFRAME).
   bool get _liveIsActive {
-    if (!_playbackIsLive) return false;
     final live = _liveRow;
-    if (live != null && (live.status ?? '').toLowerCase() == 'ended') {
-      return false;
+    if (live != null) return !_liveIsEnded(live);
+    // Row ainda a carregar: confiar no hint / flag de playback.
+    if (widget.isLive == false) return false;
+    return _playbackIsLive;
+  }
+
+  ({String label, String reason}) _headerBadgeInfo() {
+    final live = _liveRow;
+    final rowLive = live != null && !_liveIsEnded(live);
+    final rowEnded = live != null && _liveIsEnded(live);
+
+    // Enquanto a BD diz live: SEMPRE AO VIVO (mesmo se HLS for VOD transitório).
+    if (rowLive) {
+      return (label: 'AO VIVO', reason: 'db_row_live');
     }
-    return true;
+    if (live == null && _playbackIsLive && widget.isLive != false) {
+      return (label: 'AO VIVO', reason: 'hint_live_row_pending');
+    }
+    if (rowEnded && _hasWatchablePlayback) {
+      return (label: 'GRAVADO', reason: 'replay_with_playback_id');
+    }
+    if (rowEnded || !_playbackIsLive) {
+      return (
+        label: 'GRAVAÇÃO A PREPARAR',
+        reason: 'no_replay_playback_yet',
+      );
+    }
+    return (label: '', reason: 'none');
+  }
+
+  void _logHeaderBadgeOnce() {
+    final info = _headerBadgeInfo();
+    if (info.label.isEmpty) return;
+    final key =
+        '${info.label}|${info.reason}|$_playbackIsLive|${_liveRow?.status}|${_liveRow?.isActive}';
+    if (key == _lastBadgeDiagKey) return;
+    _lastBadgeDiagKey = key;
+    HubPlayerDiag.logBadge(
+      liveId: widget.liveId,
+      label: info.label,
+      reason: info.reason,
+      playbackIsLive: _playbackIsLive,
+      liveIsActive: _liveIsActive,
+    );
   }
 
   bool get _isVodReplay => !_liveIsActive;
+
+  bool get _hasWatchablePlayback {
+    final live = _liveRow;
+    if (live == null) return widget.playbackId?.trim().isNotEmpty ?? false;
+    final vod = live.muxVodPlaybackId?.trim() ?? '';
+    if (vod.isNotEmpty) return true;
+    return live.muxPlaybackId?.trim().isNotEmpty ?? false;
+  }
+
+  bool get _catalogStripLoading =>
+      _catalogLoading ||
+      _catalogRows == null ||
+      (_catalogInitialLoadPending && (_catalogRows?.isEmpty ?? true));
 
   bool get _showChatInput => _liveIsActive;
 
   bool get _showChatPanel {
     final liveId = widget.liveId?.trim() ?? '';
     return liveId.isEmpty || _liveRoom != null;
+  }
+
+  /// Overlay de chat no vídeo — desligado no shell desktop B1 (coluna externa).
+  bool get _showChatOverlay => _showChatPanel && !widget.hubExternalChat;
+
+  /// Carrossel/spotlight no vídeo — desligado no shell desktop B2 (coluna esquerda).
+  bool get _showCatalogOverlay => !widget.hubExternalProducts;
+
+  /// B2.1 — shell Hub já tem chrome (vendedor/Seguir/badge/fechar). Esconde só a
+  /// barra superior duplicada no vídeo; rail/ações do player mantêm-se.
+  bool get _hideDuplicatePlayerHeader =>
+      widget.hubExternalChat || widget.hubExternalProducts;
+
+  /// Produto actual desta live (active / VOD highlight) — mesma regra do carousel.
+  LiveItemsRow? get _featuredCatalogRow {
+    final rows = _catalogRows;
+    if (rows == null || rows.isEmpty) return null;
+    for (final r in rows) {
+      if (_isCatalogRowActive(r)) return r;
+    }
+    return rows.first;
   }
 
   static const double _kChatSyncLeadSec = 0.85;
@@ -1359,7 +1902,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     final cached = _userNameCacheById[uid];
     if (cached != null && cached.trim().isNotEmpty) return cached.trim();
     try {
-      final rows = await ProfilesTable().queryRows(
+      final rows = await ProfilesDirectoryTable().queryRows(
         queryFn: (q) => q.eqOrNull('id', uid),
         limit: 1,
       );
@@ -1438,7 +1981,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       return;
     }
     try {
-      final profiles = await ProfilesTable().queryRows(
+      final profiles = await ProfilesDirectoryTable().queryRows(
         queryFn: (q) => q.eqOrNull('id', uid),
         limit: 1,
       );
@@ -1500,7 +2043,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
 
     unawaited(() async {
       try {
-        final profiles = await ProfilesTable().queryRows(
+        final profiles = await ProfilesDirectoryTable().queryRows(
           queryFn: (q) => q.inFilter('id', ids),
         );
         final names = <String, String>{};
@@ -1541,6 +2084,9 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
 
   List<LiveRoomMessage> _filterMessagesForPlayback(List<LiveRoomMessage> msgs) {
     if (_showChatInput) return msgs;
+    // Hub: coluna de chat externa (fundo claro) mostra o histórico completo
+    // do gravado — o sync por posição fica só no overlay sobre o vídeo.
+    if (widget.hubExternalChat) return msgs;
 
     final dated = msgs.where((m) => m.createdAt != null).toList();
     if (dated.isEmpty) return const [];
@@ -1570,8 +2116,14 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
 
   void _onPlaybackTick(Duration position, Duration duration) {
     if (!_isVodReplay) return;
-    if (_playbackPosition.inMilliseconds == position.inMilliseconds) return;
-    setState(() => _playbackPosition = position);
+    if (_playbackPosition.inMilliseconds == position.inMilliseconds &&
+        _playbackDuration.inMilliseconds == duration.inMilliseconds) {
+      return;
+    }
+    setState(() {
+      _playbackPosition = position;
+      _playbackDuration = duration;
+    });
     _syncVodCatalogHighlight();
   }
 
@@ -1596,6 +2148,12 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     final text = _model.chatTextController.text.trim();
     if (text.isEmpty) return;
     if (_privateChatMode) {
+      if (!await _promptAuthForAction(
+        intentLabel: 'enviar mensagem privada',
+        legacySnack: 'Inicia sessão para enviar mensagem privada.',
+      )) {
+        return;
+      }
       _ensurePrivateRoom();
       final priv = _privateRoom;
       final seller = _sellerId?.trim();
@@ -1603,7 +2161,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Inicia sessão para enviar mensagem privada.'),
+            content: Text('Não foi possível abrir o chat privado.'),
           ),
         );
         return;
@@ -1630,11 +2188,10 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     }
     final room = _liveRoom;
     if (room != null) {
-      if (currentUserUid.isEmpty) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Inicia sessão para escrever no chat.')),
-        );
+      if (!await _promptAuthForAction(
+        intentLabel: 'escrever no chat',
+        legacySnack: 'Inicia sessão para escrever no chat.',
+      )) {
         return;
       }
       if (!_liveIsActive) {
@@ -1676,6 +2233,28 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     );
   }
 
+  Future<void> _refreshSellerVacationFlag() async {
+    final sellerId = _sellerId?.trim() ?? '';
+    if (sellerId.isEmpty) return;
+    final onVacation = await SellerVacationMode.isOnVacation(sellerId);
+    final hide = SellerVacationMode.hideSellerFromPublicDiscovery(
+      sellerOnVacation: onVacation,
+      sellerId: sellerId,
+    );
+    if (!mounted) return;
+    if (_sellerOnVacation != hide) {
+      setState(() => _sellerOnVacation = hide);
+    }
+  }
+
+  bool _showVacationBlockedSnack() {
+    if (!_sellerOnVacation) return false;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text(SellerVacationMode.vacationBannerMessage)),
+    );
+    return true;
+  }
+
   void _onReservarItem(String? itemId) {
     final liveId = widget.liveId?.trim() ?? '';
     final sellerId = _sellerId?.trim() ?? _liveRow?.sellerId?.trim() ?? '';
@@ -1685,14 +2264,27 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       );
       return;
     }
-    final itemRow = _catalogRowById(itemId);
-    if (currentUserUid.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Inicia sessão para reservar.')),
-      );
-      return;
-    }
+    if (_showVacationBlockedSnack()) return;
     unawaited(() async {
+      // C5-F-004: revalidar no servidor — não reservar a vendedores em férias.
+      if (await SellerVacationMode.isOnVacation(sellerId) &&
+          SellerVacationMode.hideSellerFromPublicDiscovery(
+            sellerOnVacation: true,
+            sellerId: sellerId,
+          )) {
+        if (!mounted) return;
+        setState(() => _sellerOnVacation = true);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text(SellerVacationMode.vacationBannerMessage)),
+        );
+        return;
+      }
+      if (!await _promptAuthForAction(
+        intentLabel: 'reservar este artigo',
+        legacySnack: 'Inicia sessão para reservar.',
+      )) {
+        return;
+      }
       try {
         final queue = LiveReservationQueueService();
         final priorOpen = await queue.countBuyerOpenReservationsOnItem(
@@ -1746,12 +2338,20 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              LiveReservationQueueService.buyerReserveSnackMessage(
-                priorOpenCount: priorOpen,
-                queuePosition: pos,
-                waitlist: waitlist,
-                othersWantItem: othersCount > 0,
-              ),
+              () {
+                final base = LiveReservationQueueService.buyerReserveSnackMessage(
+                  priorOpenCount: priorOpen,
+                  queuePosition: pos,
+                  waitlist: waitlist,
+                  othersWantItem: othersCount > 0,
+                );
+                final raffleItemId =
+                    _raffleState?.raffle?.liveItemId?.trim() ?? '';
+                if (raffleItemId.isNotEmpty && raffleItemId == itemId.trim()) {
+                  return '$base Reserva independente da participação na Rifa.';
+                }
+                return base;
+              }(),
             ),
           ),
         );
@@ -1797,14 +2397,66 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     );
   }
 
-  Future<void> _refreshCatalogStock(List<LiveItemsRow> rows) async {
-    final ids = rows
+  /// Foto do artigo: `live_items.photo_url`, senão imagem marketplace pré-carregada.
+  String _photoUrlForCatalogRow(LiveItemsRow row) {
+    final direct = row.photoUrl?.trim() ?? '';
+    if (direct.isNotEmpty) return direct;
+    final id = row.id?.trim() ?? '';
+    if (id.isEmpty) return '';
+    return (_catalogFallbackPhotoByItemId[id] ?? '').trim();
+  }
+
+  Future<void> _prefetchCatalogFallbackPhotos(List<LiveItemsRow> rows) async {
+    final need = rows
+        .where((r) =>
+            (r.photoUrl?.trim().isEmpty ?? true) &&
+            (r.id?.trim().isNotEmpty ?? false))
+        .take(24)
+        .toList();
+    if (need.isEmpty) return;
+    final next = <String, String>{..._catalogFallbackPhotoByItemId};
+    for (final row in need) {
+      final id = row.id!.trim();
+      if (next[id]?.isNotEmpty == true) continue;
+      try {
+        final p = await _resolveProductForLiveItem(row);
+        final url = (p?.imageUrls.isNotEmpty == true)
+            ? p!.imageUrls.first.trim()
+            : '';
+        if (url.isNotEmpty) next[id] = url;
+      } catch (_) {}
+    }
+    if (!mounted || next.length == _catalogFallbackPhotoByItemId.length) {
+      return;
+    }
+    setState(() => _catalogFallbackPhotoByItemId = next);
+  }
+
+  Future<void> _refreshCatalogStock(
+    List<LiveItemsRow> rows, {
+    Set<String>? onlyIds,
+  }) async {
+    Iterable<String> ids = rows
         .map((r) => r.id?.trim() ?? '')
         .where((id) => id.isNotEmpty);
-    if (ids.isEmpty) return;
-    final snaps = await LiveCatalogStockService.fetchMany(ids);
+    if (onlyIds != null) {
+      if (onlyIds.isEmpty) return;
+      ids = ids.where(onlyIds.contains);
+    }
+    final idList = ids.toList();
+    if (idList.isEmpty) return;
+    final snaps = await LiveCatalogStockService.fetchMany(idList);
     if (!mounted) return;
-    setState(() => _catalogStockByItemId = snaps);
+    setState(() {
+      if (onlyIds != null) {
+        _catalogStockByItemId = {
+          ..._catalogStockByItemId,
+          ...snaps,
+        };
+      } else {
+        _catalogStockByItemId = snaps;
+      }
+    });
   }
 
   Future<LiveCatalogStockSnapshot?> _fetchLiveItemStock(LiveItemsRow row) async {
@@ -1857,6 +2509,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     VoidCallback? onPaymentStarted,
   }) async {
     if (!mounted) return;
+    if (_showVacationBlockedSnack()) return;
     final liveId = widget.liveId?.trim() ?? '';
     if (liveId.isEmpty) {
       context.push(
@@ -1877,10 +2530,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
           limit: 1,
         );
         if (reqRows.isNotEmpty &&
-            LiveReservationQueueService.buyerCanPayBagReservation(
-              reqRows.first.status,
-              notes: reqRows.first.notes,
-            )) {
+            LiveReservationQueueService.buyerCanPayBagReservation(reqRows.first.status, notes: reqRows.first.notes, requestKind: reqRows.first.requestKind)) {
           if (!mounted) return;
           await LiveBagCheckoutSheet.show(
             context: context,
@@ -2039,76 +2689,94 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
   }
 
   Future<void> _openItemActionsModal(LiveItemsRow row) async {
-    var loading = true;
+    final itemId = row.id?.trim() ?? '';
+    final cachedStock =
+        itemId.isNotEmpty ? _catalogStockByItemId[itemId] : null;
+    final rowQty = row.quantity;
+    var loading = cachedStock == null && (rowQty == null || rowQty < 1);
     ProductsRow? product;
-    LiveCatalogStockSnapshot? stock;
-    int qtyInBag = 1;
-    int? qtyAvailable;
-    int soldQty = 0;
-    int reservationsQty = 0;
-    unawaited(() async {
-      stock = await _fetchLiveItemStock(row);
-      product = await _resolveProductForLiveItem(row);
-      qtyAvailable = stock?.availableQty;
-      qtyAvailable ??= await _resolveAvailableQtyForProduct(product);
-      soldQty = stock?.soldConvertedQty ??
-          await _resolveSoldQty(product);
-      reservationsQty = _reservationsCountFromStock(stock);
-      final pid = row.id?.trim();
-      final lid = widget.liveId?.trim() ?? '';
-      if (pid != null && pid.isNotEmpty && lid.isNotEmpty && currentUserUid.isNotEmpty) {
-        final bag = await LiveReservationQueueService().liveBagRequests(
-          liveId: lid,
-          buyerId: currentUserUid,
-          limit: 120,
-        );
-        qtyInBag = bag
-            .where((r) => r.liveItemId == pid)
-            .fold<int>(0, (a, b) => a + b.requestedQty);
-      }
-      loading = false;
-      if (mounted) setState(() {});
-    }());
+    LiveCatalogStockSnapshot? stock = cachedStock;
+    int qtyInBag = 0;
+    // Disp. = availableQty (com hold da rifa). Nunca totalQty / product.quantity.
+    int? qtyAvailable = cachedStock?.availableQty;
+    int soldQty = cachedStock?.soldConvertedQty ?? 0;
+    int reservationsQty = _reservationsCountFromStock(cachedStock);
+    int raffleHoldQty = cachedStock?.raffleHoldQty ?? 0;
 
     Timer? stockRefreshTimer;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      barrierColor: Colors.transparent,
-      backgroundColor: const Color(0xFF11181C),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            stockRefreshTimer ??= Timer.periodic(const Duration(seconds: 2), (_) {
-              unawaited(() async {
-                final st = await _fetchLiveItemStock(row);
-                if (!ctx.mounted) return;
-                setModalState(() {
-                  stock = st;
-                  qtyAvailable = st?.availableQty;
-                  soldQty = st?.soldConvertedQty ?? soldQty;
-                  reservationsQty = _reservationsCountFromStock(st);
-                });
-              }());
-            });
-            unawaited(() async {
-              if (loading) {
-                final st = await _fetchLiveItemStock(row);
-                final p = await _resolveProductForLiveItem(row);
-                var avail = st?.availableQty;
-                avail ??= await _resolveAvailableQtyForProduct(p);
-                final sold = st?.soldConvertedQty ?? await _resolveSoldQty(p);
-                final pid = row.id?.trim();
-                final lid = widget.liveId?.trim() ?? '';
-                var bagQty = 0;
+    final useHubChrome = widget.hubLightShell;
+    final wideHub = useHubChrome && MediaQuery.sizeOf(context).width >= 900;
+
+    Future<void> presentItemModal(
+      Widget Function(BuildContext ctx, void Function(void Function()) setModalState)
+          buildModal,
+    ) async {
+      if (wideHub) {
+        await showDialog<void>(
+          context: context,
+          barrierColor: Colors.black.withValues(alpha: 0.45),
+          builder: (ctx) {
+            return Dialog(
+              backgroundColor: Colors.white,
+              insetPadding:
+                  const EdgeInsets.symmetric(horizontal: 36, vertical: 28),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: 880,
+                  maxHeight: MediaQuery.sizeOf(ctx).height * 0.92,
+                ),
+                child: StatefulBuilder(
+                  builder: (ctx, setModalState) =>
+                      buildModal(ctx, setModalState),
+                ),
+              ),
+            );
+          },
+        );
+        return;
+      }
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        barrierColor: Colors.black.withValues(alpha: 0.35),
+        backgroundColor:
+            useHubChrome ? Colors.white : const Color(0xFF11181C),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+        ),
+        builder: (ctx) {
+          return StatefulBuilder(
+            builder: (ctx, setModalState) => buildModal(ctx, setModalState),
+          );
+        },
+      );
+    }
+
+    await presentItemModal((ctx, setModalState) {
+            Future<void> refreshStockIntoModal({bool force = false}) async {
+              final st = await _fetchLiveItemStock(row);
+              final p = product ?? await _resolveProductForLiveItem(row);
+              // Só fallback marketplace se a RPC live falhar — e mesmo assim
+              // não misturar com hold de rifa (melhor mostrar 0 do que total).
+              var avail = st?.availableQty;
+              if (st == null) {
+                avail = await _resolveAvailableQtyForProduct(p);
+              }
+              final sold = st?.soldConvertedQty ?? await _resolveSoldQty(p);
+              final pid = row.id?.trim();
+              final lid = widget.liveId?.trim() ?? '';
+              var bagQty = qtyInBag;
+              if (force || bagQty == 0) {
+                bagQty = 0;
                 if (pid != null &&
                     pid.isNotEmpty &&
                     lid.isNotEmpty &&
                     currentUserUid.isNotEmpty) {
-                  final bag = await LiveReservationQueueService().liveBagRequests(
+                  final bag =
+                      await LiveReservationQueueService().liveBagRequests(
                     liveId: lid,
                     buyerId: currentUserUid,
                     limit: 120,
@@ -2117,21 +2785,40 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                       .where((r) => r.liveItemId == pid)
                       .fold<int>(0, (a, b) => a + b.requestedQty);
                 }
-                if (!ctx.mounted) return;
-                setModalState(() {
-                  loading = false;
-                  product = p;
-                  stock = st;
-                  qtyAvailable = avail;
-                  soldQty = sold;
-                  qtyInBag = bagQty;
-                  reservationsQty = _reservationsCountFromStock(st);
-                });
               }
-            }());
+              if (!ctx.mounted) return;
+              setModalState(() {
+                loading = false;
+                product = p;
+                stock = st ?? stock;
+                qtyAvailable = avail ?? qtyAvailable;
+                soldQty = sold;
+                qtyInBag = bagQty;
+                reservationsQty = _reservationsCountFromStock(st ?? stock);
+                raffleHoldQty = st?.raffleHoldQty ?? raffleHoldQty;
+              });
+              RaffleLog.d('item detail stock', {
+                'itemId': itemId,
+                'available': avail,
+                'total': st?.totalQty,
+                'raffleHold': st?.raffleHoldQty,
+                'fromCache': st == null && cachedStock != null,
+              });
+            }
+
+            stockRefreshTimer ??= Timer.periodic(const Duration(seconds: 5), (_) {
+              unawaited(refreshStockIntoModal());
+            });
+            unawaited(refreshStockIntoModal(force: true));
 
             final hasExternal = _sellerProfile?.externalPaymentsEnabled == true;
-            final image = (row.photoUrl ?? '').trim();
+            // Mesma origem que a lista/miniatura — sem transformar URL no modal Hub
+            // (ResizeImage/transform Supabase falhava → cinzento com foto válida).
+            var image = _photoUrlForCatalogRow(row);
+            if (image.isEmpty && product != null) {
+              final urls = product!.imageUrls;
+              if (urls.isNotEmpty) image = urls.first.trim();
+            }
             final ref = (row.refCode ?? '').trim();
             final title = (row.title ?? '').trim();
             final price = _formatPriceEur(row) ?? '—';
@@ -2141,8 +2828,10 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
             final availableNow = loading
                 ? null
                 : (qtyAvailable ?? stock?.availableQty ?? 0);
-            final totalInitial =
-                stock?.totalQty ?? product?.quantity ?? 1;
+            // Nunca usar «1» como placeholder — parece stock falso ao expandir.
+            final totalInitial = stock?.totalQty ??
+                ((rowQty != null && rowQty > 0) ? rowQty : null) ??
+                product?.quantity;
             final size = row.clothingSize?.trim().isNotEmpty == true
                 ? row.clothingSize!.trim()
                 : (product?.clothingSize?.trim() ?? '');
@@ -2154,27 +2843,82 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                 : '';
             final isAlreadyInBag = qtyInBag > 0;
 
-            return SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (image.isNotEmpty)
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: SizedBox(
-                          height: 140,
-                          child: BatataCachedNetworkImage(
-                            imageUrl: image,
-                            fit: BoxFit.cover,
-                            placeholderColor: const Color(0xFF1B2428),
-                            errorWidget: _placeholderImage(),
+            Widget photoPane() {
+              final bg = useHubChrome
+                  ? const Color(0xFFF0F4F6)
+                  : const Color(0xFF1B2428);
+              final muted = useHubChrome
+                  ? const Color(0xFF57636C)
+                  : Colors.white70;
+              Widget labeledEmpty(String label) => ColoredBox(
+                    color: bg,
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.image_not_supported_outlined,
+                            size: 36,
+                            color: muted,
                           ),
-                        ),
+                          const SizedBox(height: 8),
+                          Text(
+                            label,
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.inter(
+                              color: muted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
+                    ),
+                  );
+              final empty = labeledEmpty('Sem fotografia');
+              final loadError =
+                  labeledEmpty('Não foi possível carregar a fotografia');
+              final photoChild = image.isEmpty
+                  ? empty
+                  : (useHubChrome
+                      ? Image.network(
+                          image,
+                          fit: BoxFit.cover,
+                          width: double.infinity,
+                          height: double.infinity,
+                          gaplessPlayback: true,
+                          loadingBuilder: (context, child, progress) {
+                            if (progress == null) return child;
+                            return batataImagePlaceholder(color: bg);
+                          },
+                          errorBuilder: (_, __, ___) => loadError,
+                        )
+                      : BatataCachedNetworkImage(
+                          imageUrl: image,
+                          fit: BoxFit.contain,
+                          width: double.infinity,
+                          placeholderColor: bg,
+                          errorWidget: loadError,
+                        ));
+              return ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: ColoredBox(
+                  color: bg,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: wideHub ? 480 : 260,
+                      minHeight: wideHub
+                          ? (image.isEmpty ? 180.0 : 300.0)
+                          : (image.isEmpty ? 120.0 : 180.0),
+                    ),
+                    child: photoChild,
+                  ),
+                ),
+              );
+            }
+
+            final modalChildren = <Widget>[
+                    photoPane(),
                     const SizedBox(height: 10),
                     Text(
                       LiveVendorRefDisplay.itemDisplayName(
@@ -2182,7 +2926,9 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                         refCode: ref.isEmpty ? null : ref,
                       ),
                       style: GoogleFonts.inter(
-                        color: Colors.white,
+                        color: useHubChrome
+                            ? const Color(0xFF101518)
+                            : Colors.white,
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
                       ),
@@ -2192,9 +2938,12 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        _miniInfoChip('Preço', price),
-                        if (size.isNotEmpty) _miniInfoChip('Tamanho', size),
-                        if (gender.isNotEmpty) _miniInfoChip('Género', gender),
+                        _miniInfoChip('Preço', price,
+                            light: useHubChrome),
+                        if (size.isNotEmpty)
+                          _miniInfoChip('Tamanho', size, light: useHubChrome),
+                        if (gender.isNotEmpty)
+                          _miniInfoChip('Género', gender, light: useHubChrome),
                       ],
                     ),
                     if (description.isNotEmpty) ...[
@@ -2202,7 +2951,9 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                       Text(
                         'Descrição',
                         style: GoogleFonts.inter(
-                          color: Colors.white.withValues(alpha: 0.55),
+                          color: useHubChrome
+                              ? const Color(0xFF57636C)
+                              : Colors.white.withValues(alpha: 0.55),
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.2,
@@ -2212,7 +2963,9 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                       Text(
                         description,
                         style: GoogleFonts.inter(
-                          color: Colors.white.withValues(alpha: 0.88),
+                          color: useHubChrome
+                              ? const Color(0xFF101518)
+                              : Colors.white.withValues(alpha: 0.88),
                           fontSize: 12,
                           height: 1.35,
                           fontWeight: FontWeight.w500,
@@ -2227,9 +2980,11 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                           vertical: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: _kSoldBadge.withValues(alpha: 0.22),
+                          color: _kSoldBadge.withValues(
+                              alpha: useHubChrome ? 0.12 : 0.22),
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: _kSoldBadge.withValues(alpha: 0.7)),
+                          border: Border.all(
+                              color: _kSoldBadge.withValues(alpha: 0.7)),
                         ),
                         child: Text(
                           isPaidSold
@@ -2238,7 +2993,9 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                                   ? 'Tens pedido(s) no saco. Podes acrescentar mais interesse na fila.'
                                   : 'Stock esgotado no momento — a reserva entra na fila de interesse.',
                           style: GoogleFonts.inter(
-                            color: const Color(0xFFFFCDD2),
+                            color: useHubChrome
+                                ? const Color(0xFFB71C1C)
+                                : const Color(0xFFFFCDD2),
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                           ),
@@ -2251,12 +3008,21 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                       soldQty: soldQty,
                       reservationsQty: reservationsQty,
                       availableNow: availableNow,
+                      raffleHoldQty: raffleHoldQty,
                       loading: loading,
+                      light: useHubChrome,
                     ),
                     const SizedBox(height: 14),
                     if (!isPaidSold)
-                      FilledButton(
-                        onPressed: loading || product == null
+                      FleaberPrimaryButton(
+                        label: _sellerOnVacation
+                            ? 'Indisponível (férias)'
+                            : 'Comprar já',
+                        height: 44,
+                        borderRadius: 12,
+                        onPressed: loading ||
+                                product == null ||
+                                _sellerOnVacation
                             ? null
                             : () async {
                                 Navigator.pop(ctx);
@@ -2265,53 +3031,50 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                                   liveItemId: row.id,
                                 );
                               },
-                        child: const Text('Comprar já'),
                       ),
                     if (!isPaidSold) const SizedBox(height: 8),
                     OutlinedButton(
-                      onPressed: () async {
-                        Navigator.pop(ctx);
-                        _onReservarItem(row.id);
-                      },
+                      onPressed: _sellerOnVacation
+                          ? () {
+                              Navigator.pop(ctx);
+                              _showVacationBlockedSnack();
+                            }
+                          : () async {
+                              Navigator.pop(ctx);
+                              _onReservarItem(row.id);
+                            },
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: isAlreadyInBag
-                            ? const Color(0xFF6ED8DE)
-                            : Colors.white,
+                        foregroundColor: useHubChrome
+                            ? (isAlreadyInBag
+                                ? const Color(0xFF007782)
+                                : const Color(0xFF101518))
+                            : (isAlreadyInBag
+                                ? const Color(0xFF6ED8DE)
+                                : Colors.white),
                         side: BorderSide(
-                          color: isAlreadyInBag
-                              ? const Color(0xFF6ED8DE)
-                              : Colors.white54,
+                          color: useHubChrome
+                              ? const Color(0xFF007782)
+                              : (isAlreadyInBag
+                                  ? const Color(0xFF6ED8DE)
+                                  : Colors.white54),
+                          width: 1.5,
+                        ),
+                        minimumSize: const Size(0, 44),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
                         ),
                       ),
                       child: Text(
-                        isAlreadyInBag
-                            ? 'Ja esta no teu saco ✓'
-                            : 'Reservar no saco',
+                        _sellerOnVacation
+                            ? 'Indisponível (férias)'
+                            : (isAlreadyInBag
+                                ? 'Já está no teu saco ✓'
+                                : 'Reservar no saco'),
+                        style: GoogleFonts.inter(fontWeight: FontWeight.w700),
                       ),
                     ),
-                    if (hasExternal && !isPaidSold) ...[
-                      const SizedBox(height: 8),
-                      TextButton(
-                        onPressed: loading || product == null
-                            ? null
-                            : () async {
-                                Navigator.pop(ctx);
-                                await _openCheckoutForProduct(
-                                  product!,
-                                  liveItemId: row.id,
-                                );
-                                if (!mounted) return;
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'No checkout escolhe "Pagamento Direto ao Vendedor".',
-                                    ),
-                                  ),
-                                );
-                              },
-                        child: const Text('Pedir pagamento fora da app'),
-                      ),
-                    ],
+                    // ZIP222 / D3-F-002: «Pagamento Directo» removido da UI.
+                    // Entrega em mão continua no checkout Stripe (modalidade envio).
                     if (!isUnavailable &&
                         !loading &&
                         availableNow != null &&
@@ -2329,37 +3092,73 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                           border: Border.all(color: const Color(0x66FFB74D)),
                         ),
                         child: Text(
-                          'Ultimas unidades: garante com pagamento para nao perder.',
+                          'Últimas unidades: garante com pagamento para não perder.',
                           style: GoogleFonts.inter(
-                            color: const Color(0xFFFFD180),
+                            color: useHubChrome
+                                ? const Color(0xFF8A5A00)
+                                : const Color(0xFFFFD180),
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
                     ],
-                  ],
-                ),
+            ];
+
+            Widget column = Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: modalChildren,
+            );
+
+            if (wideHub) {
+              // ~45% fotografia | info/ações
+              final img = modalChildren.first;
+              final rest = modalChildren.sublist(1);
+              column = Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 45, child: img),
+                  const SizedBox(width: 18),
+                  Expanded(
+                    flex: 55,
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: rest,
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            return SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
+                child: wideHub
+                    ? column
+                    : SingleChildScrollView(child: column),
               ),
             );
-          },
-        );
-      },
-    );
+    });
     stockRefreshTimer?.cancel();
   }
 
-  Widget _miniInfoChip(String label, String value) {
+  Widget _miniInfoChip(String label, String value, {bool light = false}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08),
+        color: light
+            ? const Color(0xFFF0F4F6)
+            : Colors.white.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         '$label: $value',
         style: GoogleFonts.inter(
-          color: Colors.white,
+          color: light ? const Color(0xFF101518) : Colors.white,
           fontSize: 11,
           fontWeight: FontWeight.w700,
         ),
@@ -2368,11 +3167,13 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
   }
 
   Widget _buildLiveStockSummary({
-    required int totalInitial,
+    required int? totalInitial,
     required int soldQty,
     required int reservationsQty,
     required int? availableNow,
+    int raffleHoldQty = 0,
     bool loading = false,
+    bool light = false,
   }) {
     Widget cell({
       required String label,
@@ -2380,12 +3181,14 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       required Color color,
       bool emphasize = false,
     }) {
+      final labelFg = light ? const Color(0xFF57636C) : Colors.white70;
+      final valueFg = light ? const Color(0xFF101518) : Colors.white;
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: emphasize ? 0.24 : 0.14),
+          color: color.withValues(alpha: light ? 0.10 : (emphasize ? 0.24 : 0.14)),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: color.withValues(alpha: 0.38)),
+          border: Border.all(color: color.withValues(alpha: light ? 0.45 : 0.38)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2393,7 +3196,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
             Text(
               label,
               style: GoogleFonts.inter(
-                color: Colors.white70,
+                color: labelFg,
                 fontSize: 10,
                 fontWeight: FontWeight.w600,
               ),
@@ -2402,7 +3205,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
             Text(
               value,
               style: GoogleFonts.inter(
-                color: Colors.white,
+                color: valueFg,
                 fontSize: emphasize ? 16 : 14,
                 fontWeight: FontWeight.w800,
               ),
@@ -2412,6 +3215,11 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       );
     }
 
+    final totalLabel = loading
+        ? '…'
+        : (totalInitial == null ? '—' : '$totalInitial');
+    final hold = raffleHoldQty < 0 ? 0 : raffleHoldQty;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2420,7 +3228,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
             Expanded(
               child: cell(
                 label: 'Total inicial',
-                value: '$totalInitial',
+                value: totalLabel,
                 color: const Color(0xFF7C8A93),
               ),
             ),
@@ -2428,7 +3236,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
             Expanded(
               child: cell(
                 label: 'Vendidos',
-                value: '$soldQty',
+                value: loading ? '…' : '$soldQty',
                 color: const Color(0xFFB06A6A),
               ),
             ),
@@ -2447,7 +3255,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
             const SizedBox(width: 8),
             Expanded(
               child: cell(
-                label: 'Disponiveis agora',
+                label: 'Disponíveis agora',
                 value: loading ? '…' : '${availableNow ?? 0}',
                 color: const Color(0xFF00A3AD),
                 emphasize: true,
@@ -2455,13 +3263,64 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
             ),
           ],
         ),
+        if (!loading && hold > 0) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Rifa retém $hold un. · Disp. = total − reservas − rifa',
+            style: GoogleFonts.inter(
+              color: light
+                  ? const Color(0xFF57636C)
+                  : Colors.white.withValues(alpha: 0.65),
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
       ],
     );
   }
 
-  Future<void> _openLiveBagSheet() async {
+  Future<void> _continueWithFacebookFromBag() async {
+    if (_facebookContinueBusy) return;
+    setState(() => _facebookContinueBusy = true);
+    try {
+      await HubActions.continueWithFacebook(context);
+    } finally {
+      if (mounted) setState(() => _facebookContinueBusy = false);
+    }
+  }
+
+  Future<void> _openLiveBagSheet({bool facebookManualOnly = false}) async {
     final liveId = widget.liveId?.trim() ?? '';
-    if (liveId.isEmpty || currentUserUid.isEmpty) return;
+    if (liveId.isEmpty) return;
+    if (!await _promptAuthForAction(
+      intentLabel: facebookManualOnly
+          ? 'ver as tuas reservas do Facebook'
+          : 'ver o teu saco',
+      legacySnack: facebookManualOnly
+          ? 'Inicia sessão para ver as reservas do Facebook.'
+          : 'Inicia sessão para ver o teu saco.',
+    )) {
+      return;
+    }
+    // Hub/embed: claim Face→conta antes de abrir (mesmo fluxo do HubLiveBagSheet).
+    if (widget.embedInHub) {
+      final claim = await HubPsClaim.claimForLiveDetailed(liveId);
+      if (!mounted) return;
+      setState(() => _needsFacebookLogin = claim.needsFacebookLogin);
+      if (claim.claimed > 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              claim.claimed == 1
+                  ? 'Reserva recuperada.'
+                  : 'Reservas recuperadas.',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
     final byId = {
       for (final c in _catalogRows ?? const <LiveItemsRow>[]) (c.id ?? ''): c,
     };
@@ -2470,10 +3329,33 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       liveId: liveId,
       buyerId: currentUserUid,
       catalogByItemId: byId,
-      loadRows: () => LiveReservationQueueService().liveBagDisplayRequests(
-        liveId: liveId,
-        buyerId: currentUserUid,
-      ),
+      focusReservationRequestId: LiveEmbedHost.takeFocusReservationRequestId(),
+      // Phase 3: commercial bag is buyer+seller (omnichannel), liveId is navigation context.
+      // C1-307 / F-A3-303-FB-RESERVAS: «Ver reservas» FB filtra facebook_manual.
+      loadRows: () async {
+        final sid = _sellerId?.trim() ?? '';
+        late final List<LiveReservationRequestsRow> rows;
+        if (sid.isEmpty) {
+          rows = await LiveReservationQueueService().liveBagDisplayRequests(
+            liveId: liveId,
+            buyerId: currentUserUid,
+          );
+        } else {
+          rows = await LiveReservationQueueService().sellerBagDisplayRequests(
+            sellerId: sid,
+            buyerId: currentUserUid,
+          );
+        }
+        if (!facebookManualOnly) return rows;
+        return rows
+            .where((r) => (r.source ?? '').trim() == 'facebook_manual')
+            .toList();
+      },
+      loadSellerBagMeta: () {
+        final sid = _sellerId?.trim() ?? '';
+        if (sid.isEmpty) return Future<Map<String, dynamic>?>.value(null);
+        return LiveReservationQueueService().loadSellerBag(sellerId: sid);
+      },
       fetchStock: _fetchLiveItemStock,
       resolveProduct: (item) => _resolveProductForLiveItem(item),
       openSingleCheckout: (product, {liveItemId, reservationRequestId, payQty = 1}) =>
@@ -2499,6 +3381,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       isLive: _playbackIsLive,
       liveSellerId: _sellerId?.trim(),
       onBagChanged: () => unawaited(_loadLiveBagCount(liveId)),
+      fleahubChrome: widget.hubLightShell,
     );
   }
 
@@ -2593,6 +3476,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       unawaited(_loadLiveBagCount(liveId));
       _initRaffle(liveId);
       unawaited(_maybeRegisterRaffleReferralVisit(liveId));
+      unawaited(_refreshSellerVacationFlag());
     }
 
     unawaited(
@@ -2607,7 +3491,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     if (liveId.isNotEmpty) {
       _playbackSourceFuture = _loadPlaybackSource().then((source) {
         final ended = _liveRow != null && _liveIsEnded(_liveRow!);
-        if (ended && (source.isLive || source.url.isEmpty)) {
+        if (source.url.isEmpty || (ended && source.isLive)) {
           _startEndedVodPoll(liveId);
         }
         return source;
@@ -2631,17 +3515,41 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Future<void>.delayed(const Duration(milliseconds: 450), () {
-        if (mounted) _initCatalog();
-      });
       unawaited(_maybeStartTipStripePoll());
+      if (!mounted || liveId.isEmpty) return;
+      try {
+        final uri = GoRouterState.of(context).uri;
+        HubPlayerDiag.logOpen(
+          routePath: uri.path,
+          routeQuery: uri.query,
+          handle: uri.pathSegments.isNotEmpty ? uri.pathSegments.first : null,
+          liveId: liveId,
+          embedInHub: widget.embedInHub,
+          isLiveHint: hintLive,
+          playbackIdHint: directPlayback.isEmpty ? null : directPlayback,
+        );
+      } catch (_) {
+        HubPlayerDiag.logOpen(
+          routePath: null,
+          routeQuery: null,
+          handle: null,
+          liveId: liveId,
+          embedInHub: widget.embedInHub,
+          isLiveHint: hintLive,
+          playbackIdHint: directPlayback.isEmpty ? null : directPlayback,
+        );
+      }
     });
+
+    if (widget.embedInHub) {
+      LiveEmbedHost.registerOpenBag(_openLiveBagSheet);
+    }
   }
 
   void _initRaffle(String liveId) {
     unawaited(_refreshRaffleState(liveId));
     _rafflePollTimer?.cancel();
-    _rafflePollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+    _rafflePollTimer = Timer.periodic(const Duration(seconds: 4), (_) {
       unawaited(_refreshRaffleState(liveId, silent: true));
     });
     _subscribeRaffleRealtime(liveId);
@@ -2693,6 +3601,12 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
   Future<void> _refreshRaffleState(String liveId, {bool silent = false}) async {
     if (liveId.trim().isEmpty) return;
     unawaited(_maybeRegisterRaffleReferralVisit(liveId));
+    final prevBefore = _raffleState;
+    RaffleLog.d('refresh start', {
+      'liveId': liveId,
+      'silent': silent,
+      'prev': prevBefore?.debugSummary ?? 'null',
+    });
     try {
       final raffle = _raffleState?.raffle;
       if (raffle != null && raffle.isActive && raffle.hasTimer) {
@@ -2702,20 +3616,101 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
         unawaited(LiveRaffleService.qualifyReferralVisits(liveId));
       }
       final next = await LiveRaffleService.fetchState(liveId);
+      // Nunca apagar rifa visível por um fetch vazio/transitório (sumia o ícone).
+      if (!next.hasRaffle || next.raffle == null) {
+        if (_raffleState?.hasRaffle == true && _raffleState?.raffle != null) {
+          RaffleLog.d('refresh KEEP prev (empty next)', {
+            'prev': _raffleState!.debugSummary,
+          });
+          return;
+        }
+      }
       int? participants;
       final rid = next.raffle?.id;
       if (rid != null && rid.isNotEmpty) {
-        participants = await LiveRaffleService.fetchParticipantCount(rid);
+        try {
+          participants = await LiveRaffleService.fetchParticipantCount(rid);
+        } catch (e) {
+          RaffleLog.e('refresh participants', e);
+        }
       }
       if (!mounted) return;
-      setState(() {
-        _raffleState = next;
-        _raffleParticipantCount = participants;
-      });
-    } catch (e) {
-      if (!silent) {
-        debugPrint('[LiveRaffle] refresh: $e');
+      final prev = _raffleState;
+      LiveRaffleState merged;
+      if (prev != null &&
+          prev.hasRaffle &&
+          prev.raffle != null &&
+          next.hasRaffle &&
+          next.raffle != null) {
+        final sticky = prev.mergePreferringLocalViewer(next);
+        final remoteRank = _raffleStatusRank(next.raffle!.status);
+        final localRank = _raffleStatusRank(prev.raffle!.status);
+        // Status remoto mais avançado (ex. drawn) ganha sempre.
+        merged = remoteRank >= localRank
+            ? next.copyWith(viewer: sticky.viewer)
+            : sticky;
+      } else {
+        merged = next;
       }
+      // Dupla guarda: nunca gravar empty se ainda tínhamos rifa.
+      if ((!merged.hasRaffle || merged.raffle == null) &&
+          prev != null &&
+          prev.hasRaffle &&
+          prev.raffle != null) {
+        RaffleLog.d('refresh REFUSE wipe', {'prev': prev.debugSummary});
+        return;
+      }
+      final becameWinner = merged.viewer.isWinner &&
+          prev?.viewer.isWinner != true &&
+          merged.raffle?.isDrawn == true;
+      RaffleLog.d('refresh COMMIT', {
+        'merged': merged.debugSummary,
+        'participants': participants ?? -1,
+        'becameWinner': becameWinner,
+        'playbackLive': _playbackIsLive,
+      });
+      setState(() {
+        _raffleState = merged;
+        if (participants != null) {
+          _raffleParticipantCount = participants;
+        }
+      });
+      if (becameWinner && mounted && _raffleWinnerCelebrationShown != true) {
+        _raffleWinnerCelebrationShown = true;
+        RaffleLog.d('winner celebration trigger becameWinner', {
+          'prize': merged.raffle?.title ?? 'Rifa da Live',
+          'playbackLive': _playbackIsLive,
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          unawaited(
+            LiveRaffleWinnerCelebration.show(
+              context,
+              prizeTitle: merged.raffle?.title ?? 'Rifa da Live',
+            ),
+          );
+        });
+      }
+      // Stock AM5 no catálogo do player (Disp. nos cards).
+      final rows = _catalogRows;
+      if (rows != null && rows.isNotEmpty) {
+        unawaited(_refreshCatalogStock(rows));
+      }
+    } catch (e) {
+      RaffleLog.e('refresh', e, {'liveId': liveId});
+    }
+  }
+
+  int _raffleStatusRank(String status) {
+    switch (status) {
+      case 'drawn':
+        return 3;
+      case 'closed':
+        return 2;
+      case 'active':
+        return 1;
+      default:
+        return 0;
     }
   }
 
@@ -2745,62 +3740,126 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
         .subscribe();
   }
 
-  Future<void> _participateInRaffle(String liveId) async {
-    final raffleId = (_raffleState?.raffle?.id ?? '').trim();
-    if (liveId.trim().isEmpty || raffleId.isEmpty) return;
-    if (currentUserUid.isEmpty) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Inicia sessão para participar na Rifa.')),
-      );
-      return;
-    }
-    if (_raffleState?.viewer.joined == true) return;
-
-    setState(() => _raffleJoinLoading = true);
-    try {
-      await LiveRaffleService.join(raffleId);
-      await _refreshRaffleState(liveId);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Estás na Rifa — +1 rifa!')),
-      );
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Não foi possível participar.')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _raffleJoinLoading = false);
-    }
-  }
-
   Future<void> _onRaffleTap() async {
     final liveId = widget.liveId?.trim() ?? '';
+    RaffleLog.d('buyer raffle tap', {
+      'liveId': liveId,
+      'embedHub': widget.embedInHub,
+      'playbackLive': _playbackIsLive,
+      'liveActive': _liveIsActive,
+      'status': _liveRow?.status ?? '-',
+      'hasRaffle': _raffleState?.hasRaffle == true,
+      'raffle': _raffleState?.debugSummary ?? 'null',
+    });
     if (liveId.isEmpty || _raffleState?.hasRaffle != true) return;
+
     if (currentUserUid.isEmpty) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Inicia sessão para participar na Rifa.')),
+      await _promptAuthForAction(
+        intentLabel: 'participar na Rifa',
+        legacySnack: 'Inicia sessão para participar na Rifa.',
       );
-      return;
+      if (!mounted) return;
+      if (currentUserUid.isEmpty && widget.embedInHub) return;
     }
 
+    // Refresh antes de abrir — mostra sorteio/vencedor actualizado.
+    final wasLive = _playbackIsLive;
+    await _refreshRaffleState(liveId, silent: true);
     if (!mounted) return;
+    RaffleLog.d('buyer raffle after refresh', {
+      'playbackLive': _playbackIsLive,
+      'wasLive': wasLive,
+      'raffle': _raffleState?.debugSummary ?? 'null',
+    });
+    // Não deixar um refresh da rifa «empurrar» o player para Gravado.
+    if (wasLive && !_playbackIsLive) {
+      RaffleLog.d('buyer raffle GUARD restore live flag');
+      setState(() => _playbackIsLive = true);
+    }
+
     final state = _raffleState;
-    if (state == null || !state.hasRaffle) return;
-    final joined = state.viewer.joined;
-    final active = state.raffle?.isActive == true;
+    if (state == null || !state.hasRaffle || state.raffle == null) return;
+
+    if (state.raffle!.isDrawn && state.viewer.isWinner) {
+      RaffleLog.d('winner celebration trigger raffleTap', {
+        'prize': state.raffle!.title,
+      });
+      await LiveRaffleWinnerCelebration.show(
+        context,
+        prizeTitle: state.raffle!.title,
+      );
+      if (!mounted) return;
+    }
+
     await LiveRaffleDetailsSheet.show(
       context,
+      liveId: liveId,
       state: state,
       participantCount: _raffleParticipantCount,
-      joinLoading: _raffleJoinLoading,
-      onParticipate: !joined && active
-          ? () => unawaited(_participateInRaffle(liveId))
-          : null,
-      onShareTap: () => unawaited(_onShareLiveTap(fromRaffleSheet: true)),
+      preferredShareLink: widget.sharePreferredLink,
+      onNeedAuth: () => _promptAuthForAction(
+        intentLabel: 'participar na Rifa',
+        legacySnack: 'Inicia sessão para participar na Rifa.',
+      ),
+      onJoined: (tickets) {
+        if (!mounted || _raffleState?.raffle == null) return;
+        setState(() {
+          _raffleState = _raffleState!.copyWith(
+            hasRaffle: true,
+            viewer: _raffleState!.viewer.copyWith(
+              joined: true,
+              ticketBalance: tickets,
+            ),
+          );
+          if ((_raffleParticipantCount ?? 0) < 1) {
+            _raffleParticipantCount = 1;
+          }
+          _raffleJoinLoading = false;
+        });
+        unawaited(_refreshRaffleState(liveId, silent: true));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Estás na Rifa — +1 rifa!')),
+        );
+      },
+      onShareResult: (result) {
+        if (!mounted) return;
+        RaffleLog.d('onShareResult', {
+          'awarded': result.awardedShareBonus,
+          'already': result.shareAlreadyClaimed,
+          'tickets': result.ticketBalance ?? -1,
+          'hasIcon': _raffleState?.hasRaffle == true,
+          'msg': result.message,
+        });
+        final bal = result.ticketBalance;
+        if (_raffleState?.raffle != null) {
+          setState(() {
+            _raffleState = _raffleState!.copyWith(
+              hasRaffle: true,
+              raffle: _raffleState!.raffle,
+              viewer: _raffleState!.viewer.copyWith(
+                joined: true,
+                shareBonusClaimed: result.awardedShareBonus ||
+                        result.shareAlreadyClaimed
+                    ? true
+                    : _raffleState!.viewer.shareBonusClaimed,
+                ticketBalance: bal != null && bal > 0
+                    ? bal
+                    : _raffleState!.viewer.ticketBalance,
+              ),
+            );
+          });
+          RaffleLog.d('onShareResult after setState', {
+            'state': _raffleState!.debugSummary,
+          });
+        } else {
+          RaffleLog.d('onShareResult SKIP setState — raffle null');
+        }
+        // Refresh em soft — nunca deve apagar o ícone.
+        unawaited(_refreshRaffleState(liveId, silent: true));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(result.message)),
+        );
+      },
     );
   }
 
@@ -2832,10 +3891,12 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     final liveId = widget.liveId?.trim() ?? '';
     if (sellerId.isEmpty || uid.isEmpty) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Inicia sessão para seguir.')),
-      );
-      return;
+      if (!await _promptAuthForAction(
+        intentLabel: 'seguir esta seller',
+        legacySnack: 'Inicia sessão para seguir.',
+      )) {
+        return;
+      }
     }
     if (sellerId == uid) return;
 
@@ -2878,53 +3939,54 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     final liveId = widget.liveId?.trim() ?? '';
     if (liveId.isEmpty) return;
 
-    final raffleId = (_raffleState?.raffle?.id ?? '').trim();
-    var link = 'https://fleaber.app/live/$liveId';
-    if (raffleId.isNotEmpty &&
-        _raffleState?.viewer.joined == true &&
-        _raffleState?.raffle?.isActive == true) {
-      final refCode = await LiveRaffleService.ensureReferralLink(raffleId);
-      if (refCode != null && refCode.trim().isNotEmpty) {
-        link = '$link?ref=${Uri.encodeQueryComponent(refCode.trim())}';
-      }
-    }
-    await Clipboard.setData(ClipboardData(text: link));
-    final canClaimRaffle = currentUserUid.isNotEmpty &&
-        raffleId.isNotEmpty &&
-        _raffleState?.viewer.joined == true &&
-        _raffleState?.raffle?.isActive == true &&
-        _raffleState?.viewer.shareBonusClaimed != true;
+    RaffleLog.d('sidebar share tap', {
+      'liveId': liveId,
+      'fromSheet': fromRaffleSheet,
+      'prev': _raffleState?.debugSummary ?? 'null',
+    });
 
-    if (canClaimRaffle) {
-      try {
-        final res = await LiveRaffleService.claimShareIntent(raffleId);
-        await _refreshRaffleState(liveId, silent: true);
-        if (!mounted) return;
-        final msg = res.ok && !res.duplicate
-            ? 'Link copiado — +1 rifa!'
-            : res.duplicate
-                ? 'Link copiado — já tinhas a rifa de partilha.'
-                : 'Link copiado.';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(msg)),
-        );
-        if (fromRaffleSheet && mounted) {
-          Navigator.of(context).pop();
-        }
-        return;
-      } catch (_) {}
-    }
-
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          canClaimRaffle
-              ? 'Link copiado.'
-              : 'Link copiado. Participa na Rifa para ganhares +1 ao partilhar.',
-        ),
-      ),
+    final result = await LiveRaffleShare.shareLive(
+      liveId: liveId,
+      preferredLink: widget.sharePreferredLink,
     );
+    if (!mounted) return;
+
+    final bal = result.ticketBalance;
+    if (_raffleState?.raffle != null) {
+      setState(() {
+        _raffleState = _raffleState!.copyWith(
+          hasRaffle: true,
+          raffle: _raffleState!.raffle,
+          viewer: _raffleState!.viewer.copyWith(
+            joined: true,
+            shareBonusClaimed: result.awardedShareBonus ||
+                    result.shareAlreadyClaimed
+                ? true
+                : _raffleState!.viewer.shareBonusClaimed,
+            ticketBalance: bal != null && bal > 0
+                ? bal
+                : (result.awardedShareBonus
+                    ? (_raffleState!.viewer.ticketBalance > 0
+                        ? _raffleState!.viewer.ticketBalance + 1
+                        : 2)
+                    : _raffleState!.viewer.ticketBalance),
+          ),
+        );
+      });
+      RaffleLog.d('sidebar share after setState', {
+        'state': _raffleState!.debugSummary,
+      });
+    } else {
+      RaffleLog.d('sidebar share — no local raffle to update');
+    }
+
+    unawaited(_refreshRaffleState(liveId, silent: true));
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(result.message)),
+    );
+    // Nunca Navigator.pop aqui — fechava o player e «sumia» a rifa.
   }
 
   Future<void> _maybeStartTipStripePoll() async {
@@ -2972,6 +4034,9 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
 
   @override
   void dispose() {
+    if (widget.embedInHub) {
+      LiveEmbedHost.unregisterOpenBag(_openLiveBagSheet);
+    }
     WidgetsBinding.instance.removeObserver(this);
     _endedVodPoll?.cancel();
     unawaited(_viewerCountSub?.cancel());
@@ -3006,6 +4071,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     _priceDefinedNoticeTimer?.cancel();
     _catalogActivePollTimer?.cancel();
     _catalogStockPollTimer?.cancel();
+    _catalogStockRefreshDebounce?.cancel();
     _rafflePollTimer?.cancel();
     _raffleStreamSub?.cancel();
     final raffleCh = _raffleChannel;
@@ -3089,7 +4155,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
           schema: 'public',
           table: 'orders',
           filter: filter,
-          callback: (_) => unawaited(_refreshCatalogStock(_catalogRows ?? const [])),
+          callback: (_) => _scheduleCatalogStockRefresh(),
         )
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
@@ -3102,7 +4168,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
               unawaited(_initCatalog(skipCache: true));
               return;
             }
-            unawaited(_refreshCatalogStock(rows));
+            _scheduleCatalogStockRefresh();
           },
         )
         .subscribe();
@@ -3122,7 +4188,8 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
         unawaited(_initCatalog(skipCache: true));
         return;
       }
-      unawaited(_refreshCatalogStock(rows));
+      // Cross-pool: debounce full stock (seller-wide events podem ser frequentes).
+      _scheduleCatalogStockRefresh();
     }
 
     _sellerCatalogStockChannel = SupaFlow.client
@@ -3145,22 +4212,98 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
   }
 
   Future<void> _loadLiveBagCount(String liveId) async {
-    if (liveId.trim().isEmpty || currentUserUid.isEmpty) return;
+    if (liveId.trim().isEmpty || currentUserUid.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _liveBagCount = 0;
+          _liveBagRows = const [];
+          _needsFacebookLogin = false;
+        });
+      }
+      return;
+    }
     try {
-      final rows = await LiveReservationQueueService().liveBagDisplayRequests(
-        liveId: liveId,
-        buyerId: currentUserUid,
-        limit: 300,
-      );
-      await _promoteNewAcceptedNoticesFromRows(rows);
-      final count = rows
-          .where((r) =>
-              r.status == 'pending' ||
-              r.status == 'accepted' ||
-              r.status == 'converted')
-          .fold<int>(0, (a, b) => a + (b.requestedQty < 1 ? 1 : b.requestedQty));
+      // Face/PS: liga órfãs fb: à conta antes de contar (senão badge/saco ficam a 0).
+      HubPsClaimResult? claim;
+      if (widget.embedInHub) {
+        claim = await HubPsClaim.claimForLiveDetailed(liveId);
+      }
+      final sellerId = _sellerId?.trim() ?? '';
+      late final List<LiveReservationRequestsRow> rows;
+      late final int count;
+      if (sellerId.isNotEmpty) {
+        // Phase 3: badge = seller omnichannel bag (not live_id-only).
+        final all = await LiveReservationQueueService().sellerBagDisplayRequests(
+          sellerId: sellerId,
+          buyerId: currentUserUid,
+          limit: 300,
+        );
+        await _promoteNewAcceptedNoticesFromRows(all);
+        final active = all
+            .where((r) =>
+                (r.status == 'pending' || r.status == 'accepted') &&
+                !LiveReservationQueueService.isBuyerCancelledReservation(
+                  status: r.status,
+                  notes: r.notes,
+                ))
+            .toList();
+        var units = await LiveReservationQueueService()
+            .countSellerBagActiveUnits(sellerId: sellerId);
+        if (units < 1) {
+          units = active.fold<int>(
+            0,
+            (a, b) => a + (b.requestedQty < 1 ? 1 : b.requestedQty),
+          );
+        }
+        rows = active;
+        count = units;
+      } else {
+        final all = await LiveReservationQueueService().liveBagDisplayRequests(
+          liveId: liveId,
+          buyerId: currentUserUid,
+          limit: 300,
+        );
+        await _promoteNewAcceptedNoticesFromRows(all);
+        final active = all
+            .where((r) =>
+                r.status == 'pending' ||
+                r.status == 'accepted' ||
+                r.status == 'converted')
+            .toList();
+        count = active.fold<int>(
+          0,
+          (a, b) => a + (b.requestedQty < 1 ? 1 : b.requestedQty),
+        );
+        rows = active;
+      }
       if (!mounted) return;
-      setState(() => _liveBagCount = count);
+      setState(() {
+        _liveBagCount = count;
+        _liveBagRows = rows;
+        if (claim != null) {
+          _needsFacebookLogin = claim.needsFacebookLogin;
+        }
+      });
+      if (claim != null && claim.claimed > 0 && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              claim.claimed == 1
+                  ? 'Reserva recuperada.'
+                  : 'Reservas recuperadas.',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+      HubQaDiag.logC1(
+        source: widget.embedInHub
+            ? 'player_badge_hub_embed'
+            : 'player_badge_native',
+        liveId: liveId,
+        rows: rows,
+        bagBadgeCount: count,
+      );
     } catch (_) {}
   }
 
@@ -3240,6 +4383,28 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
         resolveBuyerName: (raw) => _resolveChatBuyerName(raw, m.userId),
       );
       if (parsed.visibility != LiveSystemChatVisibility.backoffice) {
+        if (_chatSystemEffectsPrimed &&
+            parsed.kind == LiveSystemChatEventKind.raffle &&
+            RegExp(r'ganhaste\s+a\s+rifa', caseSensitive: false)
+                .hasMatch(m.body) &&
+            (m.userId?.trim() ?? '') == currentUserUid &&
+            currentUserUid.isNotEmpty &&
+            _raffleWinnerCelebrationShown != true) {
+          _raffleWinnerCelebrationShown = true;
+          RaffleLog.d('winner celebration trigger chatDM', {
+            'msgId': m.id,
+            'body': m.body.length > 80 ? m.body.substring(0, 80) : m.body,
+          });
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            unawaited(
+              LiveRaffleWinnerCelebration.show(
+                context,
+                prizeTitle: _raffleState?.raffle?.title ?? 'Rifa da Live',
+              ),
+            );
+          });
+        }
         if (_chatSystemEffectsPrimed &&
             parsed.highlightDuration != null &&
             parsed.showInPublicChat) {
@@ -3610,6 +4775,15 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     _BuyerAcceptedReservationNotice notice,
   ) {
     final photo = notice.photoUrl?.trim() ?? '';
+    final itemRow = notice.liveItemId?.trim().isNotEmpty == true
+        ? _catalogRowById(notice.liveItemId)
+        : null;
+    final hasPayablePrice = LiveItemPriceGate.hasPayableUnitPrice(
+      liveItemPrice: itemRow?.price,
+    );
+    final bannerTitle = hasPayablePrice
+        ? LiveItemPriceGate.acceptedPlayerBannerPayTitle(notice.title)
+        : LiveItemPriceGate.acceptedPlayerBannerTitle(notice.title);
     return Container(
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
@@ -3658,7 +4832,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Ficaste com ${notice.title} — 5 dias para pagar',
+                    bannerTitle,
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.inter(
@@ -3678,18 +4852,19 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                 ],
               ),
             ),
-            TextButton(
-              onPressed: () =>
-                  unawaited(_payFromBuyerAcceptedNotice(notice)),
-              child: Text(
-                'Pagar',
-                style: GoogleFonts.inter(
-                  color: _kLiveAccent,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 12,
+            if (hasPayablePrice)
+              TextButton(
+                onPressed: () =>
+                    unawaited(_payFromBuyerAcceptedNotice(notice)),
+                child: Text(
+                  'Pagar',
+                  style: GoogleFonts.inter(
+                    color: _kLiveAccent,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                  ),
                 ),
               ),
-            ),
             IconButton(
               onPressed: () => _dismissBuyerAcceptedNotice(notice.requestId),
               icon: const Icon(Icons.close_rounded, color: Colors.white54),
@@ -3755,7 +4930,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                         ClipRRect(
                           borderRadius: FleaberRadius.circularSm,
                           child: SizedBox(
-                            height: 70,
+                            height: 64,
                             width: double.infinity,
                             child: Stack(
                               fit: StackFit.expand,
@@ -3853,10 +5028,16 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                         Align(
                           alignment: Alignment.center,
                           child: Material(
-                            color: _kLiveAccent,
+                            color: _sellerOnVacation
+                                ? const Color(0xFF5A6A70)
+                                : _kLiveAccent,
                             borderRadius: FleaberRadius.circularSm,
                             child: InkWell(
-                              onTap: () => _onReservarItem(itemId),
+                              onTap: _sellerOnVacation
+                                  ? () {
+                                      _showVacationBlockedSnack();
+                                    }
+                                  : () => _onReservarItem(itemId),
                               borderRadius: FleaberRadius.circularSm,
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
@@ -3864,7 +5045,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                                   vertical: 5,
                                 ),
                                 child: Text(
-                                  'Reservar',
+                                  _sellerOnVacation ? 'Férias' : 'Reservar',
                                   style: GoogleFonts.inter(
                                     fontSize: 9.5,
                                     fontWeight: FontWeight.w800,
@@ -3946,40 +5127,38 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     );
   }
 
-  static Widget _placeholderImage() {
+  static Widget _placeholderImage({bool light = false, bool labeled = false}) {
+    final bg = light ? const Color(0xFFE8EEF1) : Colors.white.withValues(alpha: 0.08);
+    final fg = light ? const Color(0xFF57636C) : Colors.white.withValues(alpha: 0.45);
     return ColoredBox(
-      color: Colors.white.withValues(alpha: 0.08),
+      color: bg,
       child: Center(
-        child: Icon(
-          Icons.image_outlined,
-          size: 28,
-          color: Colors.white.withValues(alpha: 0.35),
-        ),
+        child: labeled
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.image_not_supported_outlined, size: 22, color: fg),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Sem fotografia',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.inter(
+                      color: fg,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              )
+            : Icon(Icons.image_outlined, size: 28, color: fg),
       ),
     );
   }
 
-  static Widget _refPlaceholder(String refLabel) {
-    return ColoredBox(
-      color: const Color(0xFF1A2A2C),
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Text(
-            refLabel,
-            maxLines: 3,
-            textAlign: TextAlign.center,
-            overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.interTight(
-              color: _kLiveAccent,
-              fontWeight: FontWeight.w800,
-              fontSize: 13,
-              height: 1.1,
-            ),
-          ),
-        ),
-      ),
-    );
+  static Widget _refPlaceholder(String _) {
+    // Sem foto: ícone neutro — NÃO mostrar «#RRR1» a ocupar o sítio do título
+    // (a ref já aparece na linha de texto por baixo).
+    return _placeholderImage();
   }
 
   @override
@@ -3990,33 +5169,51 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     final topPad = MediaQuery.paddingOf(context).top;
     final bottomPad = MediaQuery.paddingOf(context).bottom;
 
-    return GestureDetector(
-      onTap: () {
-        FocusScope.of(context).unfocus();
-        FocusManager.instance.primaryFocus?.unfocus();
+    // P0: Back Android no GRAVADO deve fechar o player (Diretos), não a task.
+    return PopScope(
+      canPop: _allowSystemPop,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _closePlayer();
       },
+      child: GestureDetector(
+      onTap: _isVodReplay
+          ? null
+          : () {
+              FocusScope.of(context).unfocus();
+              FocusManager.instance.primaryFocus?.unfocus();
+            },
+      behavior: HitTestBehavior.deferToChild,
       child: Scaffold(
         key: scaffoldKey,
-        backgroundColor: Colors.black,
+        backgroundColor:
+            widget.hubExternalChat ? const Color(0xFF101518) : Colors.black,
         body: LayoutBuilder(
           builder: (context, constraints) {
             final maxW = constraints.maxWidth;
+            final externalProducts = widget.hubExternalProducts;
 
             // Cards sempre no fundo; chat/input fixos por cima da faixa dos cards.
+            // B2 desktop: catálogo na coluna esquerda — sem ocupar fundo do vídeo.
             final baseBottom = bottomPad + 8;
-            final collapsedCatalogBarH = _catalogMinimized ? 38.0 : 0.0;
+            final collapsedCatalogBarH =
+                (!externalProducts && _catalogMinimized) ? 38.0 : 0.0;
             final catalogStripBottom = baseBottom + collapsedCatalogBarH;
-            final chatInputBottom = baseBottom + _kCarouselStripH;
+            final catalogStripH =
+                externalProducts ? 0.0 : _kCarouselStripH;
+            final chatInputBottom = baseBottom + catalogStripH;
             final chatPanelBottom = chatInputBottom +
                 (_showChatInput ? _kInputBandH + _kChatGapAboveInput : 0);
-            final vodControlsTopInset = topPad + 78;
+            final vodControlsTopInset = _hideDuplicatePlayerHeader
+                ? topPad + 12
+                : topPad + 78;
 
             // Com cards minimizados: spotlight e barra lateral descem para a faixa do carrossel.
-            final sidebarBottom = _catalogMinimized
+            final sidebarBottom = (!externalProducts && _catalogMinimized)
                 ? catalogStripBottom + 2
                 : chatInputBottom + 8;
             final spotlightBottom = catalogStripBottom;
-            return Stack(
+            final stack = Stack(
               fit: StackFit.expand,
               clipBehavior: Clip.none,
               children: [
@@ -4043,25 +5240,67 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                         final path = source?.url ?? '';
                         if (source != null && source.isLive != _playbackIsLive) {
                           WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (mounted) {
-                              setState(() {
-                                final wasLive = _playbackIsLive;
-                                _playbackIsLive = source.isLive;
-                                if (!source.isLive) {
-                                  _privateChatMode = false;
-                                  _resetChatPlaybackSync();
-                                  unawaited(_liveRoom?.refreshMessages());
-                                  _syncVodCatalogHighlight(force: true);
-                                } else if (!wasLive && source.isLive) {
-                                  _resetChatPlaybackSync();
-                                  _ensureLiveClock();
-                                }
+                            if (!mounted) return;
+                            final rowStillLive = _liveRow != null &&
+                                !_liveIsEnded(_liveRow!);
+                            // Race: Future completa antes da row → tratar
+                            // hint isLive / embed Lab como «ainda ao vivo».
+                            final assumeStillLive = rowStillLive ||
+                                (_liveRow == null &&
+                                    widget.isLive != false &&
+                                    _playbackIsLive);
+                            // Bloquear salto UI directo→gravado enquanto a live
+                            // continua activa na BD (Mux/resolve mentiroso).
+                            if (!source.isLive && assumeStillLive) {
+                              RaffleLog.d('playback isLive flip BLOCKED', {
+                                'wasLive': _playbackIsLive,
+                                'sourceLive': source.isLive,
+                                'liveStatus': _liveRow?.status ?? '-',
+                                'isActive': _liveRow?.isActive,
+                                'rowNull': _liveRow == null,
+                                'embedHub': widget.embedInHub,
                               });
-                              _ensureLiveClock();
+                              HubPlayerDiag.logUi(
+                                liveId: widget.liveId,
+                                state: 'playback_flip_blocked',
+                                reason: rowStillLive
+                                    ? 'source_vod_row_still_live'
+                                    : 'source_vod_row_pending_hint_live',
+                              );
+                              return;
                             }
+                            setState(() {
+                              final wasLive = _playbackIsLive;
+                              _playbackIsLive = source.isLive;
+                              RaffleLog.d('playback isLive flip', {
+                                'wasLive': wasLive,
+                                'nowLive': source.isLive,
+                                'urlEmpty': source.url.isEmpty,
+                                'liveStatus': _liveRow?.status ?? '-',
+                                'embedHub': widget.embedInHub,
+                              });
+                              if (!source.isLive) {
+                                _privateChatMode = false;
+                                _resetChatPlaybackSync();
+                                unawaited(_liveRoom?.refreshMessages());
+                                _syncVodCatalogHighlight(force: true);
+                              } else if (!wasLive && source.isLive) {
+                                _resetChatPlaybackSync();
+                                _ensureLiveClock();
+                              }
+                              _logHeaderBadgeOnce();
+                            });
+                            _ensureLiveClock();
                           });
                         }
                         if (path.isEmpty) {
+                          HubPlayerDiag.logUi(
+                            liveId: widget.liveId,
+                            state: source?.isLive == false
+                                ? 'waiting_vod'
+                                : 'waiting_live_signal',
+                            reason: 'future_builder_empty_url',
+                          );
                           return Center(
                             child: Text(
                               source?.isLive == false
@@ -4085,12 +5324,19 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                                     _liveRow?.publishBackend,
                                   ) ||
                               kLivekitMuxLandscapeEncode,
-                          isLive: source?.isLive ?? false,
+                          isLive: (_liveRow != null && !_liveIsEnded(_liveRow!))
+                              ? true
+                              : (source?.isLive ?? _playbackIsLive),
                           thumbnailUrl: source?.thumbnailUrl,
-                          vodControlsAtTop: !(source?.isLive ?? false),
+                          vodControlsAtTop: !(_liveRow != null &&
+                                  !_liveIsEnded(_liveRow!)) &&
+                              !(source?.isLive ?? false),
                           vodControlsTopInset: vodControlsTopInset,
                           vodControlsBottomInset: 0,
                           onPlaybackTick: _onPlaybackTick,
+                          onProvideSeek: _isVodReplay
+                              ? (seek) => _vodSeekTo = seek
+                              : null,
                           onLivePlaybackFailed: widget.liveId != null &&
                                   widget.liveId!.trim().isNotEmpty
                               ? () => _resolveVodPlaybackUrl(
@@ -4104,6 +5350,8 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                 ),
 
                 // Top bar — seller em destaque estilo host.
+                // Desktop Hub: oculto (chrome externo) — mobile/standalone intacto.
+                if (!_hideDuplicatePlayerHeader)
                 Positioned(
                   left: 0,
                   right: 0,
@@ -4200,7 +5448,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                if (_liveIsActive && _playbackIsLive) ...[
+                                if (_headerBadgeInfo().label == 'AO VIVO') ...[
                                   Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 10,
@@ -4232,7 +5480,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                                         ),
                                         const SizedBox(width: 5),
                                         Text(
-                                          'LIVE',
+                                          'AO VIVO',
                                           style: GoogleFonts.inter(
                                             color: Colors.white,
                                             fontWeight: FontWeight.w900,
@@ -4245,6 +5493,52 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                                   ),
                                   const SizedBox(width: 6),
                                   _buildLiveInlineTimeChip(),
+                                  const SizedBox(width: 8),
+                                ] else if (_headerBadgeInfo().label == 'GRAVADO') ...[
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF007782),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      'GRAVADO',
+                                      style: GoogleFonts.inter(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 10,
+                                        letterSpacing: 0.3,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                ] else if (_headerBadgeInfo().label ==
+                                    'GRAVAÇÃO A PREPARAR') ...[
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(alpha: 0.35),
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: Colors.white.withValues(alpha: 0.28),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'GRAVAÇÃO A PREPARAR',
+                                      style: GoogleFonts.inter(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 9,
+                                        letterSpacing: 0.2,
+                                      ),
+                                    ),
+                                  ),
                                   const SizedBox(width: 8),
                                 ],
                                 Container(
@@ -4278,11 +5572,13 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                                     ],
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                _glassIconButton(
-                                  icon: Icons.close_rounded,
-                                  onTap: _closePlayer,
-                                ),
+                                if (!widget.embedInHub || widget.showEmbedClose) ...[
+                                  const SizedBox(width: 8),
+                                  _glassIconButton(
+                                    icon: Icons.close_rounded,
+                                    onTap: _closePlayer,
+                                  ),
+                                ],
                               ],
                             ),
                           ],
@@ -4293,16 +5589,89 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                 ),
 
                 // Barra lateral — encostada ao carrossel (sem sobrepor cards).
+                // H03 desktop: hubHideOverlaySideActions → só rifa se activa.
+                // H-05: scrubber GRAVADO por cima dos overlays (seek utilizável).
+                if (_isVodReplay && _playbackDuration > Duration.zero)
+                  Positioned(
+                    left: 10,
+                    right: 10,
+                    top: vodControlsTopInset,
+                    child: Material(
+                      color: Colors.transparent,
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          children: [
+                            Text(
+                              '${_playbackPosition.inMinutes.remainder(60).toString().padLeft(2, '0')}:${(_playbackPosition.inSeconds.remainder(60)).toString().padLeft(2, '0')}',
+                              style: GoogleFonts.inter(
+                                color: Colors.white70,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Expanded(
+                              child: SliderTheme(
+                                data: SliderTheme.of(context).copyWith(
+                                  trackHeight: 3,
+                                  thumbShape: const RoundSliderThumbShape(
+                                    enabledThumbRadius: 7,
+                                  ),
+                                  overlayShape: SliderComponentShape.noOverlay,
+                                  activeTrackColor: const Color(0xFF00A3AD),
+                                  inactiveTrackColor:
+                                      Colors.white.withValues(alpha: 0.28),
+                                  thumbColor: Colors.white,
+                                ),
+                                child: Slider(
+                                  value: (_playbackPosition.inMilliseconds /
+                                          math.max(
+                                            1,
+                                            _playbackDuration.inMilliseconds,
+                                          ))
+                                      .clamp(0.0, 1.0),
+                                  onChanged: (v) {
+                                    final ms = (v *
+                                            _playbackDuration.inMilliseconds)
+                                        .round();
+                                    final target =
+                                        Duration(milliseconds: ms);
+                                    setState(() => _playbackPosition = target);
+                                    _vodSeekTo?.call(target);
+                                  },
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '${_playbackDuration.inMinutes.remainder(60).toString().padLeft(2, '0')}:${(_playbackDuration.inSeconds.remainder(60)).toString().padLeft(2, '0')}',
+                              style: GoogleFonts.inter(
+                                color: Colors.white54,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+
+                if (!widget.hubHideOverlaySideActions ||
+                    _raffleState?.hasRaffle == true)
                 Positioned(
                   right: 10,
                   bottom: sidebarBottom,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      if (!widget.hubHideOverlaySideActions) ...[
                         _glassCircleIcon(
                           icon: Icons.share_outlined,
                           onTap: () => unawaited(_onShareLiveTap()),
-                        style: _LiveActionStyle.secondary,
+                          style: _LiveActionStyle.secondary,
                         ),
                         if (_raffleState?.hasRaffle == true) ...[
                           const SizedBox(height: 12),
@@ -4316,47 +5685,88 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                         _glassCircleIcon(
                           icon: Icons.euro_rounded,
                           onTap: _openTipSheet,
-                        style: _LiveActionStyle.monetization,
-                      ),
-                      const SizedBox(height: 12),
-                      Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Semantics(
-                            label: 'Saco da live',
-                            button: true,
-                            child: _glassCircleIcon(
-                              icon: Icons.shopping_bag_outlined,
-                              onTap: _openLiveBagSheet,
-                              style: _LiveActionStyle.primary,
-                            ),
-                          ),
-                          if (_liveBagCount > 0)
-                            Positioned(
-                              right: -3,
-                              top: -3,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: _kLiveAccent,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  _liveBagCount > 99 ? '99+' : '$_liveBagCount',
-                                  style: GoogleFonts.inter(
-                                    color: Colors.white,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w800,
+                          style: _LiveActionStyle.monetization,
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            if (widget.embedInHub &&
+                                widget.hubShowBagReservationHint) ...[
+                              ConstrainedBox(
+                                constraints:
+                                    const BoxConstraints(maxWidth: 118),
+                                child: Container(
+                                  margin: const EdgeInsets.only(right: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color:
+                                        Colors.black.withValues(alpha: 0.78),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: _kLiveAccent.withValues(
+                                          alpha: 0.65),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    'Vê as tuas reservas no saco',
+                                    textAlign: TextAlign.right,
+                                    style: GoogleFonts.inter(
+                                      color: Colors.white,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w800,
+                                      height: 1.2,
+                                    ),
                                   ),
                                 ),
                               ),
+                            ],
+                            Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Semantics(
+                                  label: 'Saco da live',
+                                  button: true,
+                                  child: _glassCircleIcon(
+                                    icon: Icons.shopping_bag_outlined,
+                                    onTap: _openLiveBagSheet,
+                                    style: _LiveActionStyle.primary,
+                                  ),
+                                ),
+                                if (_liveBagCount > 0)
+                                  Positioned(
+                                    right: -3,
+                                    top: -3,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 5,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: _kLiveAccent,
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        _liveBagCount > 99
+                                            ? '99+'
+                                            : '$_liveBagCount',
+                                        style: GoogleFonts.inter(
+                                          color: Colors.white,
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
-                        ],
+                          ],
                         ),
-                        // Espaçamento explícito para não sobrepor com o botão do chat.
                         const SizedBox(height: 12),
                         if (_sellerId != null &&
                             _sellerId!.isNotEmpty &&
@@ -4364,16 +5774,15 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                           _glassCircleIcon(
                             icon: Icons.favorite_border_rounded,
                             onTap: () {},
-                          style: _LiveActionStyle.defaultAction,
+                            style: _LiveActionStyle.defaultAction,
                           ),
                         ],
                         if (_showChatInput) ...[
-                          // Sempre que o favorito existir, garante espaçamento consistente.
                           const SizedBox(height: 12),
                           _glassCircleIcon(
                             selected: _privateChatMode,
                             icon: Icons.chat_bubble_outline_rounded,
-                          style: _LiveActionStyle.primary,
+                            style: _LiveActionStyle.primary,
                             onTap: () {
                               setState(() {
                                 _privateChatMode = !_privateChatMode;
@@ -4386,14 +5795,21 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                           _glassCircleIcon(
                             icon: Icons.forum_outlined,
                             onTap: () {},
-                          style: _LiveActionStyle.primary,
+                            style: _LiveActionStyle.primary,
                           ),
                         ],
-                      ],
-                    ),
+                      ] else if (_raffleState?.hasRaffle == true)
+                        LiveRaffleSidebarButton(
+                          state: _raffleState!,
+                          loading: _raffleJoinLoading,
+                          onTap: () => unawaited(_onRaffleTap()),
+                        ),
+                    ],
+                  ),
                 ),
 
-                if (_catalogMinimized &&
+                if (_showCatalogOverlay &&
+                    _catalogMinimized &&
                     _spotlightItemId != null &&
                     _catalogRowById(_spotlightItemId) != null)
                   Positioned(
@@ -4409,7 +5825,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                     ),
                   ),
 
-                if (_catalogMinimized)
+                if (_showCatalogOverlay && _catalogMinimized)
                 Positioned(
                   left: 12,
                   right: 12,
@@ -4446,24 +5862,39 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                     ),
                   ),
 
-                if (!_catalogMinimized)
+                if (_showCatalogOverlay && !_catalogMinimized)
                         Positioned(
                     left: 12,
                     right: 12,
                     bottom: catalogStripBottom,
                           height: _kCarouselStripH,
                     child: ClipRect(
-                          child: _catalogLoading || _catalogRows == null
-                              ? const Center(
-                                  child: SizedBox(
-                                    width: 26,
-                                    height: 26,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      valueColor: AlwaysStoppedAnimation<Color>(
-                                        Colors.white70,
+                          child: _catalogStripLoading
+                              ? Center(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const SizedBox(
+                                        width: 26,
+                                        height: 26,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          valueColor:
+                                              AlwaysStoppedAnimation<Color>(
+                                            Colors.white70,
+                                          ),
+                                        ),
                                       ),
-                                    ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        'A carregar artigos...',
+                                        style: GoogleFonts.inter(
+                                          color: Colors.white70,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 )
                               : _catalogRows!.isEmpty
@@ -4582,7 +6013,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                     _buyerAcceptedNotices.isNotEmpty)
                         Positioned(
                     left: 12,
-                    right: 12,
+                    right: 72,
                     bottom: chatPanelBottom + _kChatH + 10,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4599,7 +6030,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                     ),
                   ),
 
-                if (_showChatPanel && _showChatInput)
+                if (_showChatOverlay && _showChatInput)
                   Positioned(
                     left: 12,
                     right: _kChatRightGutter,
@@ -4649,7 +6080,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                           ),
                         ),
 
-                if (_showChatPanel)
+                if (_showChatOverlay)
                         Positioned(
                     left: 12,
                     right: _kChatRightGutter,
@@ -4661,9 +6092,999 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                   ),
               ],
             );
+
+            final desktopShell =
+                widget.hubExternalChat || widget.hubExternalProducts;
+            if (!desktopShell) return stack;
+
+            // H03 desktop — grelha flex contínua:
+            // produtos | vídeo 9:16 | rail | chat | [marketplace trailing].
+            const gap = 6.0;
+            final actionsW =
+                widget.hubHideOverlaySideActions ? 48.0 : 0.0;
+            final productsMin = HubTheme.liveDesktopProductsMinWidth;
+            final chatMin = HubTheme.liveDesktopChatMinWidth;
+            final mpMin = HubTheme.liveDesktopMarketplaceMinWidth;
+            final hasTrailing = widget.hubTrailing != null;
+            final shellBg = widget.hubLightShell
+                ? const Color(0xFFF0F4F6)
+                : const Color(0xFF101518);
+            return ColoredBox(
+              color: shellBg,
+              child: LayoutBuilder(
+                builder: (context, shellBox) {
+                  final maxH = shellBox.maxHeight;
+                  final maxShellW = shellBox.maxWidth;
+                  final padX = 2.0;
+                  final fixedSides = actionsW +
+                      (widget.hubExternalProducts ? gap : 0) +
+                      (widget.hubExternalChat ? gap : 0) +
+                      (widget.hubHideOverlaySideActions ? gap : 0) +
+                      (hasTrailing ? gap : 0) +
+                      padX * 2 +
+                      (widget.hubExternalProducts ? productsMin : 0) +
+                      (widget.hubExternalChat ? chatMin : 0) +
+                      (hasTrailing ? mpMin : 0);
+                  var videoH = maxH - 6;
+                  var videoW = videoH * 9 / 16;
+                  final availForVideo = maxShellW - fixedSides;
+                  if (videoW > availForVideo && availForVideo > 140) {
+                    videoW = availForVideo;
+                    videoH = videoW * 16 / 9;
+                  }
+                  // Formatos intermédios: cap no vídeo para o surplus ir a
+                  // produtos/chat (evita faixa vazia / MP a absorver tudo).
+                  final videoCapFrac = maxShellW < 1200
+                      ? 0.26
+                      : (maxShellW < 1500 ? 0.30 : 0.34);
+                  final videoCap = maxShellW * videoCapFrac;
+                  if (videoW > videoCap && videoCap > 160) {
+                    videoW = videoCap;
+                    videoH = videoW * 16 / 9;
+                    if (videoH > maxH - 6) {
+                      videoH = maxH - 6;
+                      videoW = videoH * 9 / 16;
+                    }
+                  }
+                  final colH =
+                      math.min(maxH - 4, math.max(videoH, 360)).toDouble();
+                  return Padding(
+                    padding: EdgeInsets.fromLTRB(padX, 2, padX, 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (widget.hubExternalProducts) ...[
+                          Expanded(
+                            flex:
+                                (HubTheme.liveDesktopProductsFlex * 100).round(),
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(minWidth: productsMin),
+                              child: _buildHubExternalProductsColumn(),
+                            ),
+                          ),
+                          const SizedBox(width: gap),
+                        ],
+                        SizedBox(
+                          width: videoW,
+                          child: Align(
+                            alignment: Alignment.topCenter,
+                            child: SizedBox(
+                              width: videoW,
+                              height: videoH,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(14),
+                                child: stack,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (widget.hubHideOverlaySideActions) ...[
+                          const SizedBox(width: gap),
+                          SizedBox(
+                            width: actionsW,
+                            height: colH,
+                            child: _buildHubExternalActionRail(),
+                          ),
+                        ],
+                        if (widget.hubExternalChat) ...[
+                          const SizedBox(width: gap),
+                          Expanded(
+                            flex: (HubTheme.liveDesktopChatFlex * 100).round(),
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(minWidth: chatMin),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    child: _buildHubExternalChatColumn(),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  _buildHubExternalBagPanel(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (hasTrailing) ...[
+                          const SizedBox(width: gap),
+                          Expanded(
+                            flex: (HubTheme.liveDesktopMarketplaceFlex * 100)
+                                .round(),
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(minWidth: mpMin),
+                              child: widget.hubTrailing!,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                },
+              ),
+            );
           },
         ),
       ),
+      ),
+    );
+  }
+
+  Color get _hubColBg =>
+      widget.hubLightShell ? Colors.white : const Color(0xFF1A2228);
+  Color get _hubColBorder => widget.hubLightShell
+      ? const Color(0xFFD5DDE3)
+      : Colors.white.withValues(alpha: 0.09);
+  Color get _hubColTitle =>
+      widget.hubLightShell ? const Color(0xFF101518) : Colors.white;
+  Color get _hubColMuted => widget.hubLightShell
+      ? const Color(0xFF57636C)
+      : Colors.white.withValues(alpha: 0.45);
+
+  /// Ações do player fora do frame de vídeo (H03 desktop).
+  /// Partilha, propina (só live), saco, chat privado (só live), rifa se activa.
+  Widget _buildHubExternalActionRail() {
+    final light = widget.hubLightShell;
+    final isLive = widget.isLive == true || _showChatInput;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: _hubColBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _hubColBorder),
+        boxShadow: light
+            ? const [
+                BoxShadow(
+                  color: Color(0x14000000),
+                  blurRadius: 8,
+                  offset: Offset(0, 2),
+                ),
+              ]
+            : null,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Column(
+          children: [
+            _hubActionRailIcon(
+              icon: Icons.share_outlined,
+              tooltip: 'Partilhar',
+              onTap: () => unawaited(_onShareLiveTap()),
+            ),
+            const SizedBox(height: 10),
+            _hubActionRailIcon(
+              icon: Icons.euro_rounded,
+              tooltip: 'Apoiar / Gorjeta',
+              accent: true,
+              onTap: _openTipSheet,
+            ),
+            const SizedBox(height: 10),
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                _hubActionRailIcon(
+                  icon: Icons.shopping_bag_outlined,
+                  tooltip: 'Saco',
+                  accent: true,
+                  onTap: () => unawaited(_openLiveBagSheet()),
+                ),
+                if (_liveBagCount > 0)
+                  Positioned(
+                    right: 2,
+                    top: -2,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 4, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: _kLiveAccent,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        _liveBagCount > 99 ? '99+' : '$_liveBagCount',
+                        style: GoogleFonts.inter(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            if (_sellerId != null &&
+                _sellerId!.isNotEmpty &&
+                _sellerId != currentUserUid) ...[
+              const SizedBox(height: 10),
+              _hubActionRailIcon(
+                icon: Icons.favorite_border_rounded,
+                tooltip: 'Favorito',
+                onTap: () {
+                  // Mesmo stub do overlay original — sem lógica paralela.
+                },
+              ),
+            ],
+            if (isLive && _showChatInput) ...[
+              const SizedBox(height: 10),
+              _hubActionRailIcon(
+                icon: Icons.chat_bubble_outline_rounded,
+                tooltip: _privateChatMode
+                    ? 'Chat privado activo'
+                    : 'Chat privado',
+                selected: _privateChatMode,
+                onTap: () {
+                  setState(() => _privateChatMode = !_privateChatMode);
+                  if (_privateChatMode) _ensurePrivateRoom();
+                },
+              ),
+            ],
+            if (_raffleState?.hasRaffle == true) ...[
+              const SizedBox(height: 10),
+              LiveRaffleSidebarButton(
+                state: _raffleState!,
+                loading: _raffleJoinLoading,
+                onTap: () => unawaited(_onRaffleTap()),
+              ),
+            ],
+            const Spacer(),
+            if (_showCatalogOverlay) ...[
+              _hubActionRailIcon(
+                icon: _catalogMinimized
+                    ? Icons.keyboard_arrow_up_rounded
+                    : Icons.keyboard_arrow_down_rounded,
+                tooltip: _catalogMinimized
+                    ? 'Mostrar artigos'
+                    : 'Minimizar artigos',
+                onTap: _toggleCatalogMinimized,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _hubActionRailIcon({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+    bool accent = false,
+    bool selected = false,
+  }) {
+    final light = widget.hubLightShell;
+    final bg = selected
+        ? const Color(0xFF007782).withValues(alpha: 0.18)
+        : (light ? const Color(0xFFF0F4F6) : Colors.white.withValues(alpha: 0.08));
+    final fg = accent || selected
+        ? const Color(0xFF007782)
+        : (light ? const Color(0xFF101518) : Colors.white);
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: bg,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 40,
+            height: 40,
+            child: Icon(icon, size: 20, color: fg),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Coluna produtos Hub B2 — reutiliza catálogo / stock / `_onReservarItem`.
+  Widget _buildHubExternalProductsColumn() {
+    final featured = _featuredCatalogRow;
+    final rows = _catalogRows;
+    final others = (rows == null || featured == null)
+        ? const <LiveItemsRow>[]
+        : rows
+            .where((r) => (r.id?.trim() ?? '') != (featured.id?.trim() ?? ''))
+            .toList();
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: _hubColBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _hubColBorder),
+        boxShadow: widget.hubLightShell
+            ? const [
+                BoxShadow(
+                  color: Color(0x14000000),
+                  blurRadius: 8,
+                  offset: Offset(0, 2),
+                ),
+              ]
+            : null,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+            child: Text(
+              'Produtos desta live',
+              style: GoogleFonts.inter(
+                color: _hubColTitle,
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          Container(height: 1, color: _hubColBorder),
+          if (_catalogStripLoading)
+            Expanded(
+              child: Center(
+                child: SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      widget.hubLightShell
+                          ? const Color(0xFF007782)
+                          : Colors.white70,
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else if (rows == null || rows.isEmpty)
+            Expanded(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    'Sem artigos nesta live',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.inter(
+                      color: _hubColMuted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+              child: _buildHubFeaturedProductCard(featured!),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+              child: Text(
+                'Nesta live',
+                style: GoogleFonts.inter(
+                  color: _hubColMuted,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            Expanded(
+              child: others.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                      child: Text(
+                        'Só este artigo nesta live',
+                        style: GoogleFonts.inter(
+                          color: _hubColMuted,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                      itemCount: others.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (context, i) =>
+                          _buildHubCompactProductTile(others[i]),
+                    ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHubFeaturedProductCard(LiveItemsRow row) {
+    final unavailable = _isCatalogRowUnavailable(row);
+    final badge = unavailable
+        ? _catalogUnavailableBadge(row)
+        : (_isCatalogRowActive(row) ? 'A mostrar' : null);
+    final titleLine = _catalogTitleLine(row);
+    final price = _formatPriceEur(row);
+    final photo = _photoUrlForCatalogRow(row);
+    final hasPhoto = photo.isNotEmpty;
+    final itemId = row.id;
+    final stockSnap = itemId != null && itemId.isNotEmpty
+        ? _catalogStockByItemId[itemId]
+        : null;
+    final reservationsQty = _reservationsCountFromStock(stockSnap);
+    final light = widget.hubLightShell;
+
+    return Material(
+      color: light ? const Color(0xFFF0F4F6) : const Color(0xFF232B32),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: () => _openItemActionsModal(row),
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: AspectRatio(
+                  // Sem foto: bloco baixo com rótulo — evita cinzento alto vazio.
+                  aspectRatio: hasPhoto ? 1.15 : 2.4,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      hasPhoto
+                          ? BatataCachedNetworkImage(
+                              imageUrl: photo,
+                              fit: BoxFit.cover,
+                              placeholderColor: light
+                                  ? const Color(0xFFE8EEF1)
+                                  : const Color(0xFF222222),
+                              errorWidget: _placeholderImage(
+                                light: light,
+                                labeled: true,
+                              ),
+                            )
+                          : _placeholderImage(light: light, labeled: true),
+                      if (unavailable)
+                        ColoredBox(
+                          color: Colors.black.withValues(alpha: 0.42),
+                        ),
+                      if (SellerProfessionalCache.showBadge(_sellerId))
+                        const Positioned(
+                          left: 6,
+                          top: 6,
+                          child: ProfessionalSellerBadge(compact: true),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              if (badge != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  badge,
+                  style: GoogleFonts.inter(
+                    color: unavailable ? _kSoldBadge : _kLiveAccent,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 4),
+              Text(
+                titleLine,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.inter(
+                  color: light ? _hubColTitle : Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  height: 1.2,
+                ),
+              ),
+              if (price != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  price,
+                  style: GoogleFonts.interTight(
+                    color: const Color(0xFF007782),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ],
+              if (reservationsQty > 0) ...[
+                const SizedBox(height: 2),
+                Text(
+                  'Reservas: $reservationsQty',
+                  style: GoogleFonts.inter(
+                    color: light
+                        ? _hubColMuted
+                        : Colors.white.withValues(alpha: 0.55),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              FleaberPrimaryButton(
+                label: _sellerOnVacation ? 'Férias' : 'Reservar',
+                height: 40,
+                borderRadius: 12,
+                fontSize: 13,
+                onPressed: _sellerOnVacation
+                    ? () {
+                        _showVacationBlockedSnack();
+                      }
+                    : () => _onReservarItem(itemId),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHubCompactProductTile(LiveItemsRow row) {
+    final unavailable = _isCatalogRowUnavailable(row);
+    final active = _isCatalogRowActive(row) && !unavailable;
+    final titleLine = _catalogTitleLine(row);
+    final price = _formatPriceEur(row);
+    final photo = _photoUrlForCatalogRow(row);
+    final light = widget.hubLightShell;
+
+    return Material(
+      color: light
+          ? const Color(0xFFF0F4F6)
+          : Colors.black.withValues(alpha: 0.22),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: () => _openItemActionsModal(row),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: active
+                  ? _kLiveAccent
+                  : unavailable
+                      ? _kSoldBadge.withValues(alpha: 0.7)
+                      : (light
+                          ? _hubColBorder
+                          : Colors.white.withValues(alpha: 0.08)),
+              width: active || unavailable ? 1.2 : 0.8,
+            ),
+          ),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      photo.isNotEmpty
+                          ? BatataCachedNetworkImage(
+                              imageUrl: photo,
+                              fit: BoxFit.cover,
+                              placeholderColor: light
+                                  ? const Color(0xFFE8EEF1)
+                                  : const Color(0xFF222222),
+                              errorWidget: _placeholderImage(light: light),
+                            )
+                          : _placeholderImage(light: light, labeled: true),
+                      if (unavailable)
+                        ColoredBox(
+                          color: Colors.black.withValues(alpha: 0.42),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      titleLine,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.inter(
+                        color: light
+                            ? _hubColTitle
+                            : Colors.white.withValues(alpha: 0.92),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        height: 1.2,
+                      ),
+                    ),
+                    if (price != null) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        price,
+                        style: GoogleFonts.inter(
+                          color: const Color(0xFF007782),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Coluna chat Hub B1 — reutiliza `_buildChatOverlay` + input/send existentes.
+  Widget _buildHubExternalChatColumn() {
+    final liveLabel = _showChatInput ? 'Ao vivo' : 'Gravado';
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: _hubColBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _hubColBorder),
+        boxShadow: widget.hubLightShell
+            ? const [
+                BoxShadow(
+                  color: Color(0x14000000),
+                  blurRadius: 8,
+                  offset: Offset(0, 2),
+                ),
+              ]
+            : null,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+            child: Row(
+              children: [
+                Text(
+                  'Chat',
+                  style: GoogleFonts.inter(
+                    color: _hubColTitle,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  liveLabel,
+                  style: GoogleFonts.inter(
+                    color: _hubColMuted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(height: 1, color: _hubColBorder),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
+              child: _chatPanelShell(child: _buildChatOverlay()),
+            ),
+          ),
+          Container(height: 1, color: _hubColBorder),
+          if (_showChatInput)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      height: 40,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: widget.hubLightShell
+                            ? const Color(0xFFF0F4F6)
+                            : Colors.black.withValues(alpha: 0.28),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: widget.hubLightShell
+                              ? _hubColBorder
+                              : Colors.white.withValues(alpha: 0.12),
+                        ),
+                      ),
+                      child: TextField(
+                        controller: _model.chatTextController,
+                        focusNode: _model.chatFocusNode,
+                        textAlignVertical: TextAlignVertical.center,
+                        textInputAction: TextInputAction.send,
+                        onSubmitted: (_) => _sendChatMessage(),
+                        style: GoogleFonts.inter(
+                          color: widget.hubLightShell
+                              ? _hubColTitle
+                              : Colors.white,
+                          fontSize: 12,
+                          height: 1.2,
+                        ),
+                        cursorColor: _kLiveAccent,
+                        decoration: InputDecoration(
+                          isDense: true,
+                          filled: false,
+                          border: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          hintText: _privateChatMode
+                              ? 'Mensagem privada…'
+                              : 'Diz alguma coisa…',
+                          hintStyle: GoogleFonts.inter(
+                            color: widget.hubLightShell
+                                ? _hubColMuted
+                                : Colors.white.withValues(alpha: 0.55),
+                            fontSize: 12,
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Material(
+                    color: const Color(0xFF007782),
+                    borderRadius: BorderRadius.circular(10),
+                    child: InkWell(
+                      onTap: () => unawaited(_sendChatMessage()),
+                      borderRadius: BorderRadius.circular(10),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        child: Text(
+                          'Enviar',
+                          style: GoogleFonts.inter(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+              child: Text(
+                'Chat só de leitura neste gravado.',
+                style: GoogleFonts.inter(
+                  color: widget.hubLightShell
+                      ? _hubColMuted
+                      : Colors.white.withValues(alpha: 0.5),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Painel sob o chat — Reservas Facebook + Saco (uma moldura, duas secções).
+  Widget _buildHubExternalBagPanel() {
+    final loggedIn = currentUserUid.isNotEmpty;
+    final summary = HubReservationSummary.fromRows(_liveBagRows);
+    final fbKind = !loggedIn
+        ? HubFacebookReservationsEntryKind.guest
+        : (_needsFacebookLogin
+            ? HubFacebookReservationsEntryKind.needsFacebookLogin
+            : HubFacebookReservationsEntryKind.openBag);
+    final light = widget.hubLightShell;
+    final titleFg = light ? const Color(0xFF101518) : Colors.white;
+    final bodyFg = light
+        ? const Color(0xFF57636C)
+        : Colors.white.withValues(alpha: 0.7);
+    // C1-307 / F-A3-3011-SACO-COUNT: _liveBagRows é saco seller-wide;
+    // «neste live» conta só linhas desta live_id.
+    final liveIdNow = widget.liveId?.trim() ?? '';
+    final thisLiveRows = liveIdNow.isEmpty
+        ? _liveBagRows
+        : _liveBagRows
+            .where((r) => (r.liveId ?? '').trim() == liveIdNow)
+            .toList();
+    final thisLiveSummary = HubReservationSummary.fromRows(thisLiveRows);
+    final liveUnits = thisLiveSummary.hasAny ? thisLiveSummary.total : 0;
+    final bagUnits = _liveBagCount;
+    final bagState = !loggedIn
+        ? 'Inicia sessão para ver o saco.'
+        : (liveUnits > 0
+            ? (bagUnits > liveUnits
+                ? '$liveUnits neste live · $bagUnits no saco'
+                : (thisLiveSummary.hubCardSubline.isNotEmpty
+                    ? thisLiveSummary.hubCardSubline
+                    : '$liveUnits artigo(s) nesta live.'))
+            : (bagUnits > 0
+                ? '0 neste live · $bagUnits no saco'
+                : 'Ainda sem artigos nesta live.'));
+
+    Widget section({
+      required String title,
+      required String body,
+      required String cta,
+      required VoidCallback? onTap,
+      bool loading = false,
+    }) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            title,
+            style: GoogleFonts.inter(
+              color: titleFg,
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              height: 1.2,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            body,
+            style: GoogleFonts.inter(
+              color: bodyFg,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              height: 1.3,
+            ),
+          ),
+          const SizedBox(height: 8),
+          FleaberPrimaryButton(
+            label: cta,
+            height: 36,
+            borderRadius: 12,
+            fontSize: 13,
+            loading: loading,
+            onPressed: loading ? null : onTap,
+          ),
+        ],
+      );
+    }
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: _hubColBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _hubColBorder),
+        boxShadow: light
+            ? const [
+                BoxShadow(
+                  color: Color(0x14000000),
+                  blurRadius: 8,
+                  offset: Offset(0, 2),
+                ),
+              ]
+            : null,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            section(
+              title: 'Compraste num direto do Facebook?',
+              body: fbKind == HubFacebookReservationsEntryKind.needsFacebookLogin
+                  ? 'Continua com Facebook para recuperar as tuas reservas.'
+                  : 'Consulta os artigos que reservaste e termina a tua compra.',
+              cta: fbKind == HubFacebookReservationsEntryKind.needsFacebookLogin
+                  ? 'Continuar com Facebook'
+                  : 'Ver reservas',
+              loading: _facebookContinueBusy,
+              onTap: () {
+                if (fbKind ==
+                    HubFacebookReservationsEntryKind.needsFacebookLogin) {
+                  unawaited(_continueWithFacebookFromBag());
+                } else {
+                  unawaited(_openLiveBagSheet(facebookManualOnly: true));
+                }
+              },
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Divider(height: 1, color: _hubColBorder),
+            ),
+            section(
+              title: 'O teu saco',
+              body: bagState,
+              cta: thisLiveSummary.hasUrgentAction || summary.hasUrgentAction
+                  ? (thisLiveSummary.hasUrgentAction
+                      ? thisLiveSummary.hubCardCta
+                      : summary.hubCardCta)
+                  : 'Abrir saco',
+              onTap: () => unawaited(_openLiveBagSheet()),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHubBagPreviewRow(LiveReservationRequestsRow r) {
+    final itemId = r.liveItemId?.trim() ?? '';
+    final catalog = _catalogRowById(itemId);
+    final title = catalog == null ? 'Artigo' : _catalogTitleLine(catalog);
+    final qty = r.requestedQty < 1 ? 1 : r.requestedQty;
+    // Copy real Phase 3 buyer states — mesma semântica do LiveBagSheet.
+    final bagLabel = LiveReservationQueueService.buyerBagStatusLabel(
+      r.status ?? '',
+      notes: r.notes,
+      requestKind: r.requestKind,
+      expiresAt: r.expiresAt,
+    );
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Text(
+            qty > 1 ? '$title · ×$qty' : title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.inter(
+              color: widget.hubLightShell
+                  ? _hubColTitle
+                  : Colors.white.withValues(alpha: 0.9),
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: bagLabel.isNotEmpty
+                ? Text(
+                    bagLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: GoogleFonts.inter(
+                      color: widget.hubLightShell
+                          ? _hubColMuted
+                          : Colors.white.withValues(alpha: 0.65),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  )
+                : HubReservationStatusUi.statusChip(
+                    r.status ?? '',
+                    notes: r.notes,
+                    queuePosition: r.queuePosition,
+                  ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -4750,8 +7171,11 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       child: Text(
         text,
         style: GoogleFonts.inter(
-          color: Colors.white.withValues(alpha: 0.55),
-          fontSize: 10,
+          color: widget.hubLightShell
+              ? const Color(0xFF57636C)
+              : Colors.white.withValues(alpha: 0.55),
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -4788,6 +7212,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                           : _userPhotoCacheById[currentUserUid])
                       : _sellerPhotoUrl,
                   isSeller: !isMine,
+                  onLightBackground: widget.hubLightShell,
                 );
               },
             );
@@ -4854,6 +7279,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                 resolveBuyerName: (raw) =>
                     _resolveChatBuyerName(raw, m.userId),
                 animateHighlight: _shouldAnimateSystemHighlight(m.id),
+                onLightBackground: widget.hubLightShell,
               );
             }
             final userId = m.userId?.trim() ?? '';
@@ -4883,6 +7309,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                 isSeller: isSeller,
               ),
               isSeller: isSeller,
+              fromFacebook: m.isFromFacebook,
             );
           },
         );
@@ -4950,6 +7377,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     String? userId,
     String? photoUrl,
     bool isSeller = false,
+    bool fromFacebook = false,
   }) {
     return LivePublicChatHumanRow(
       label: user,
@@ -4957,6 +7385,8 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       userId: userId,
       photoUrl: photoUrl,
       isSeller: isSeller,
+      fromFacebook: fromFacebook,
+      onLightBackground: widget.hubLightShell,
     );
   }
 
@@ -4977,6 +7407,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
               : _userPhotoCacheById[currentUserUid])
           : (isSeller ? _sellerPhotoUrl : null),
       isSeller: isSeller,
+      onLightBackground: widget.hubLightShell,
     );
   }
 

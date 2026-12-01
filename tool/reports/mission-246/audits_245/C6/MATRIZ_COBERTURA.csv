@@ -1,0 +1,33 @@
+id,area,titulo,classificacao,severidade,novidade,causa,impacto,evidencia,reproducao_segura,recomendacao
+C245-F-001,Commerce,DPD+hand modality free-ship,PASS,,FECHO_243,94400 mismatch raise,N/A,prod_hunt_245a.json,quote DPD+hand,Manter
+C245-F-002,Commerce,DPD+dpd_service=hand,PASS,,FECHO_243,94400 mismatch,N/A,prod_hunt_245a.json,quote dpd_service=hand,Manter
+C245-F-003,Commerce,Quote flat 350 ctt/correios,FAIL,P2,NOVA,fallthrough batata_commerce_shipping_cents,Bypass weight bands; método não allowlisted DPD,prod_hunt_245a.json,quote ctt,Fail-closed invalid_shipping_method salvo allowlist
+C245-F-004,Commerce,begin aceita ctt 350,FAIL,P2,NOVA,begin consome quote flat,Attempt com shipping_method=ctt,prod_hunt_245a.json,begin ctt+abandon,Allowlist shipping_method no begin
+C245-F-005,Commerce,set_order_delivery_hand carrier,PASS,,FECHO_244,snapshot_frozen/gates,N/A,prod_hunt_245a.json,RPC hand,Manter
+C245-F-006,Auth,GoTrue recover enum,FAIL,P2,HISTORICA_220,SMTP/GoTrue 500 vs 200,Enumera emails via /auth/v1/recover,prod_hunt_245a.json,recover exists vs missing,SMTP fix ou bloquear GoTrue directo
+C245-F-007,Auth,fleaber:// redirect recover,PARTIAL,P2,NOVA,isAllowedRecoverRedirect aceita qualquer fleaber://,Deep-link hijack potencial,auth-recover/index.ts + 245a,POST evil fleaber://,Allowlist paths fleaber://app/...
+C245-F-008,Stripe,Buyer Connect,PASS,,FECHO_234,seller_only,N/A,prod_hunt_245a.json,POST connect,Manter
+C245-F-009,Chat,last_message spoof JWT,PASS,,FECHO_244,trigger 94404,N/A,prod_hunt_245a.json,PATCH last_message,Manter
+C245-F-010,PS,pairing anon create,PASS,,FECHO_244,REVOKE anon,N/A,prod_hunt_245a/c,RPC anon,Manter
+C245-F-011,IDOR,Seller PATCH delivery_phone,FAIL,P2,RESIDUAL_243,RLS seller UPDATE + guard só pós snapshot/pago,Integridade PII entrega,prod_hunt_245b_idor.json,PATCH+revert,Congelar delivery_* para seller
+C245-F-012,Orders,Reopen cancelado_reembolsado,FAIL,P1,NOVA,denylist status incompleta pós-94410,Estado unpaid após refund pago,prod_hunt_245b_idor.json,PATCH status+restore,Incluir cancelado_reembolsado em no_reopen
+C245-F-012b,Orders,Restore após F-012,PASS,,OPS,—,Fixture restaurada,prod_hunt_245d_fix_home.json,—,—
+C245-F-013b,Orders,home RPC on paid null-snapshot,FAIL,P1,NOVA,RPC home sem gate pago; GUC bypass,Modalidade shop_to_home pós-pay sem re-quote,prod_hunt_245d_fix_home.json,RPC home paid QA,Alinhar gates com hand; bloquear pago
+C245-F-013c2,Orders,pickup RPC on paid,PARTIAL,,NOVA,403 order_shipping_frozen_after_payment,Pickup blocked mas home não,prod_hunt_245e_cleanup.json,RPC pickup full args,Investigar assimetria home vs pickup
+C245-F-014,PII,profiles foreign,PASS,,,RLS own-row,N/A,prod_hunt_245b_idor.json,GET foreign,Manter
+C245-F-015,Wallet,refund/release inelegível,PASS,,,gates status,N/A,prod_hunt_245b_idor.json,RPC wallet,Manter
+C245-F-016,Admin,admin_list_profiles buyer,PASS,,,not_admin,N/A,prod_hunt_245b_idor.json,RPC admin,Manter
+C245-F-017,Guest,bearer revoke,FAIL,P2,RESIDUAL_DESIGN,revoke world-exec com token,DoS guest checkout se token vaza,prod_hunt_245b_idor.json,create→revoke,Rate-limit + binding
+C245-F-018,Stripe,reconcile anon invoke,PARTIAL,,FECHO_234,signature mismatch inicial,N/A,prod_hunt_245b_idor.json,—,Ver F-022
+C245-F-019,Commerce,pickup quote PUDO,PASS,,FECHO_244,94403 is_pickup,N/A,prod_hunt_245b_idor.json,quote pickup+ref,Manter
+C245-F-020,Commerce,ctt vs DPD bands,FAIL,P2,NOVA,flat 350 vs weight quote,Alias carrier fora do path DPD,prod_hunt_245c_deep.json,quote ctt vs DPD,Allowlist
+C245-F-021,PS,pairing anon EXECUTE grant,PASS,,FECHO_244,anon_exec=false,N/A,prod_hunt_245c_deep.json,pg_proc+invoke,Manter
+C245-F-022,Stripe,reconcile anon grant,PASS,,FECHO_234,anon_exec=false → 42501,N/A,prod_hunt_245c_deep.json,RPC anon,Manter
+C245-F-023,Orders,home unpaid begin,PARTIAL,,,begin path,N/A,prod_hunt_245c_deep.json,—,Retestar
+C245-F-025,Stripe,refund foreign,PASS,,,ACL Edge,N/A,prod_hunt_245c_deep.json,refund-order,Manter
+C245-F-026,Stripe,webhook no sig,PASS,,,missing_signature,N/A,prod_hunt_245c_deep.json,POST webhook,Manter
+C245-F-027,Chat,foreign messages SELECT,PASS,,,RLS,N/A,prod_hunt_245c_deep.json,GET msg,Manter
+C245-F-028,PrivEsc,user_type=admin,PASS,,,coluna/RLS,N/A,prod_hunt_245c_deep.json,PATCH profile,Manter
+C245-NT-01,Concorrencia,expire vs pay TOCTOU,NOT_TESTED,P1,CODE,expire sem Stripe mirror,Stock liberado com PI aberto,código 94410,Observabilidade only,Lock Stripe-first
+C245-NT-02,Bundle,seal overwrite underpay,NOT_TESTED,P1,CODE,bundle begin força seal,Underpay portes/artigos,código bundle begin,Comparar grand_total vs requote,Fail-closed sealed≥recompute
+C245-NT-03,Hub,returnTo open redirect,NOT_TESTED,P2,CODE,router.go sem allowlist,Open redirect pós-OAuth,código hub_actions,Browser probe,Allowlist same-origin

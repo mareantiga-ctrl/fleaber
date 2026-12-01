@@ -58,4 +58,55 @@ class LiveReservationRequestsRow extends SupabaseDataRow {
 
   DateTime? get updatedAt => getField<DateTime>('updated_at');
   set updatedAt(DateTime? value) => setField<DateTime>('updated_at', value);
+
+  DateTime? get effectiveAt => getField<DateTime>('effective_at');
+  DateTime? get detectedAt => getField<DateTime>('detected_at');
+  String? get externalDisplayName =>
+      getField<String>('external_display_name');
+  String? get externalBuyerRef => getField<String>('external_buyer_ref');
+  String? get ocrRawLine => getField<String>('ocr_raw_line');
+  String? get ingestChannel => getField<String>('ingest_channel');
+  String? get ingestStatus => getField<String>('ingest_status');
+  double? get ingestConfidence {
+    final v = getField<Object>('ingest_confidence');
+    if (v == null) return null;
+    if (v is num) return v.toDouble();
+    return double.tryParse(v.toString());
+  }
+
+  double? get ocrConfidence => _numField('ocr_confidence');
+  double? get parserConfidence => _numField('parser_confidence');
+  double? get itemMatchConfidence => _numField('item_match_confidence');
+  double? get identityConfidence => _numField('identity_confidence');
+  String? get resolvedRefSlug => getField<String>('resolved_ref_slug');
+  String? get resolvedMatchType => getField<String>('resolved_match_type');
+  String? get parserIntent => getField<String>('parser_intent');
+  String? get deviceId => getField<String>('device_id');
+
+  double? _numField(String name) {
+    final v = getField<Object>(name);
+    if (v == null) return null;
+    if (v is num) return v.toDouble();
+    return double.tryParse(v.toString());
+  }
+
+  bool get isPsNeedsReview => (ingestStatus ?? '').trim() == 'needs_review';
+  bool get isPsOcrIngest => (ingestChannel ?? '').trim() == 'ocr';
+
+  /// Phase 1/2 commerce kind: approval_pending | bag_hold_none | guaranteed.
+  String? get requestKind => getField<String>('request_kind');
+  set requestKind(String? value) => setField<String>('request_kind', value);
+
+  String get requestKindOrDefault =>
+      (requestKind ?? '').trim().isEmpty ? 'approval_pending' : requestKind!.trim();
+
+  int? get ttlSecondsSnapshot => getField<int>('ttl_seconds_snapshot');
+  String? get policyModeSnapshot => getField<String>('policy_mode_snapshot');
+  String? get trustDecisionSnapshot =>
+      getField<String>('trust_decision_snapshot');
+  String? get sourceChannel => getField<String>('source_channel');
+  String? get guestSessionId => getField<String>('guest_session_id');
+
+  /// One-time seller extension of a guaranteed hold (Phase 2+).
+  bool get extendedOnce => getField<bool>('extended_once') ?? false;
 }

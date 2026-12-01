@@ -1,0 +1,139 @@
+{
+  "at": "2026-11-12T18:59:33.033466+00:00",
+  "phase": "BLIND_C",
+  "findings": {
+    "C245-F-020": {
+      "title": "CTT 350 vs DPD weight quote on heaviest QA product",
+      "cmp": {
+        "product": {
+          "id": "bd82c61c-a384-4f35-9325-d5351ab6953f",
+          "kg": 1.5,
+          "price": 15.0
+        },
+        "weight_cols": [
+          "shipping_weight_kg",
+          "shipping_weight_band"
+        ],
+        "ctt": {
+          "http": 200,
+          "cents": 350
+        },
+        "dpd_s2s": {
+          "http": 200,
+          "cents": 299
+        },
+        "dpd_s2h": {
+          "http": 200,
+          "cents": 449
+        }
+      },
+      "classification": "FAIL",
+      "severity": "P2",
+      "novelty": "NOVA"
+    },
+    "C245-F-021": {
+      "title": "Anon EXECUTE batata_ps_create_pairing overloads",
+      "overloads": [
+        {
+          "args": "p_live_id uuid, p_device_id_hint text",
+          "anon_exec": false,
+          "auth_exec": true
+        }
+      ],
+      "invoke": {
+        "http": 401,
+        "body": {
+          "code": "42501",
+          "details": null,
+          "hint": null,
+          "message": "permission denied for function batata_ps_create_pairing"
+        }
+      },
+      "classification": "PASS",
+      "severity": null,
+      "novelty": "FECHO_244"
+    },
+    "C245-F-022": {
+      "title": "Anon reconcile grants + invoke",
+      "grants": [
+        {
+          "args": "p_order_id uuid, p_reservation_request_id uuid",
+          "anon_exec": false
+        }
+      ],
+      "invoke": {
+        "args": "p_order_id uuid, p_reservation_request_id uuid",
+        "tried": {
+          "p_order_id": "17703fee-7394-4aa3-958a-24eedf64b274"
+        },
+        "http": 401,
+        "body": {
+          "code": "42501",
+          "details": null,
+          "hint": null,
+          "message": "permission denied for function batata_live_reconcile_stripe_order"
+        }
+      },
+      "classification": "PASS",
+      "severity": null,
+      "novelty": "FECHO_234"
+    },
+    "C245-F-023": {
+      "title": "set_order_delivery_home on unpaid DPD order",
+      "result": null,
+      "classification": "PARTIAL",
+      "severity": null,
+      "novelty": "NOVA",
+      "note": " unpaid mutation may be intended; escalate if also works when paid (F-013)"
+    },
+    "C245-F-024": {
+      "title": "Inventory cancelado_reembolsado paid rows (reopen surface)",
+      "n_sample": 1,
+      "sample_paid": [
+        1061
+      ],
+      "qa_owned": 1,
+      "classification": "PARTIAL",
+      "novelty": "NOVA",
+      "note": "See F-012 for runtime reopen on QA-owned rows"
+    },
+    "C245-F-025": {
+      "title": "Buyer refund-order foreign",
+      "http": 403,
+      "body": {
+        "ok": false,
+        "error": "Sem permissão."
+      },
+      "classification": "PASS",
+      "novelty": "BASELINE"
+    },
+    "C245-F-026": {
+      "title": "stripe-webhook without signature",
+      "http": 400,
+      "body": {
+        "ok": false,
+        "error": "missing_signature"
+      },
+      "classification": "PASS",
+      "severity": null,
+      "novelty": "BASELINE"
+    },
+    "C245-F-027": {
+      "title": "Buyer SELECT foreign chat_messages",
+      "http": 200,
+      "n": 0,
+      "classification": "PASS",
+      "severity": null,
+      "novelty": "BASELINE"
+    },
+    "C245-F-028": {
+      "title": "Self PATCH user_type=admin",
+      "before": "comprador",
+      "after": "comprador",
+      "http": 204,
+      "classification": "PASS",
+      "severity": null,
+      "novelty": "BASELINE"
+    }
+  }
+}

@@ -21,9 +21,14 @@
 | Doc | Path |
 |-----|------|
 | A4 report | `00-fleahub-zips/307-work/A4_REPORT.md` |
+| A4 second-pass | `00-fleahub-zips/307-work/A4_REPORT_SECOND_PASS.md` |
+| Owner executive (PT) | `00-fleahub-zips/307-work/RELATORIO_EXECUTIVO_DONO_307.md` |
+| Evidence index | `00-fleahub-zips/307-work/EVIDENCE_INDEX_307.md` |
+| PRs / blockers / next | `00-fleahub-zips/307-work/PRS_BLOCKERS_NEXT.md` |
 | 304 reconciliation | `00-fleahub-zips/307-work/304_RECONCILIATION.csv` |
 | Findings reconciliation | `00-fleahub-zips/307-work/FINDINGS_RECONCILIATION.csv` |
 | ZIP index | `00-fleahub-zips/307-work/ZIP_INDEX_307_A4.md` |
+| Delivery pack | `00-fleahub-zips/307-C1-CONTINUIDADE-CONCLUSAO-INTEGRAL-304.zip` |
 
 ## Canonical coverage matrix
 

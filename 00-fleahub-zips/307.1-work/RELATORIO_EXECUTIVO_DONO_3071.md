@@ -10,17 +10,18 @@ A lista grande de testes da app **não é 927** — depois da auditoria 301 pass
 ## O que já foi aplicado na base (produção)
 
 - Correção das notificações de cancelar + permissões de provas de disputa (A1) — **aplicado**.  
-- Colunas das fases DPD (A2) — **presentes**.  
+- Colunas das fases DPD (A2) — **presentes** e reconfirmadas.  
+- 19 encomendas «mão» em pago — **fechadas uma a uma** para enviado (A2; sem força em massa).  
+- Ciclo DPD ordenado (aceite → trânsito → pickup → entregue) — **PASS** na base (×2).  
 
 ## O que ainda falta / está partido
 
-1. Publicar o Hub de novo (o site ainda mostra carimbo 304) e a página inicial `fleaber.pt/` continua **404**.  
-2. Provar o redeploy das funções de pagamento / DPD (logs vazios).  
-3. Instalar APK **3071** no telemóvel e retestar.  
-4. Stock em directo ainda responde «não encontrado» em artigos com quantidade (defeito antigo 301) — **não está resolvido**.  
-5. Compra convidado completa — falta teste humano com cartão de teste.  
-6. ~15 encomendas «mão» ainda em pago — tratar **uma a uma**.  
-7. Carteira com fantasmas 3×12,50 € — filtro no ecrã ≠ limpeza na base (sem forçar saldos).
+1. Publicar o Hub de novo (o site ainda mostra carimbo 304) e a página inicial `fleaber.pt/` continua **404** — à espera do A3.  
+2. Instalar APK **3071** no telemóvel (TCL) e retestar — à espera do A3.  
+3. Stock em directo ainda responde «não encontrado» em artigos com quantidade (defeito antigo 301) — **não está resolvido**.  
+4. Compra convidado completa — falta teste humano com cartão de teste.  
+5. Botão Avaliar no telemóvel após entregue DPD — base pronta; falta reteste no device.  
+6. Carteira com fantasmas 3×12,50 € — filtro no ecrã ≠ limpeza na base (sem forçar saldos).
 
 ## Contagens
 

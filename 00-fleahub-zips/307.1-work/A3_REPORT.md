@@ -1,4 +1,4 @@
-# Mission 307.1 — A3 Report (Hub / APK / Facebook UX)
+﻿# Mission 307.1 — A3 Report (Hub / APK / Facebook UX)
 
 **Agent:** A3 replacement · `bc-c7400b28-9a37-556d-af17-7d51890c1046` · FSA-10  
 **Prior A3:** `bc-2bbff473` (worker lost) — resumed from WT hunks + `307-work/A3_REPORT.md`  
@@ -75,6 +75,17 @@ Scripts:
 
 Evidence: `a3-evidence/APK_3071_TCL_INSTALL.txt`, `apk_build_3071_r5.log`
 
+### Redmi (buyer) — owner ask
+
+| Check | Result |
+|-------|--------|
+| Serial | **`d6pnqgz5jvnnbm9x`** (Redmi Note 8 Pro / begonia) |
+| Claim | `DEVICE_CLAIM_A3_REDMI.txt` (TCL claim **released**) |
+| Install | same APK as TCL · `adb install -r` Success |
+| On-device | **versionCode=3071** · lastUpdate **2026-12-01 20:21:05** Europe/Lisbon |
+| Evidence | `a3-evidence/APK_3071_REDMI_INSTALL.txt` |
+
+
 Compile recovery: restored thin APIs from fuller trees (`fleaber-c5-web` / `fleaber-hub-e69` / `fleaber-c1-auth-recovery` / `fleaber-a1-return`) + `HomeMuxLiveCard.ratingLabel` nullable + android `applicationId`/`namespace` **`pt.fleaber.app`** (was wrongly `com.mycompany.fleaber`).
 
 ---
@@ -141,3 +152,4 @@ Compile recovery: restored thin APIs from fuller trees (`fleaber-c5-web` / `flea
 ## 10. ZIP refresh request
 
 **Ready for ZIP refresh** — APK 3071 on TCL + A3_REPORT stamps + Hub source/A1-return publish evidence. Coordinator / packer: refresh `00-fleahub-zips` delivery ZIP from `307.1-work/` (+ evidence; APK optional/large).
+

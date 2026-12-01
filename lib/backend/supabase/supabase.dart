@@ -16,6 +16,7 @@ class SupaFlow {
   static SupabaseClient get client => instance._supabase;
 
   static String get supabaseUrl => _kSupabaseUrl;
+  static String get anonKey => _kSupabaseAnonKey;
 
   static Future initialize() => Supabase.initialize(
         url: _kSupabaseUrl,

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '/backend/supabase/supabase.dart';
+import '/utils/raffle_log.dart';
 
 /// Estado da Rifa da Live (RPC `batata_get_live_raffle_state`).
 class LiveRaffleState {
@@ -19,6 +20,52 @@ class LiveRaffleState {
   final List<LiveRaffleLeaderboardEntry> leaderboard;
 
   factory LiveRaffleState.empty() => const LiveRaffleState(hasRaffle: false);
+
+  String get debugSummary {
+    final r = raffle;
+    return 'has=$hasRaffle id=${r?.id ?? '-'} status=${r?.status ?? '-'} '
+        'joined=${viewer.joined} tickets=${viewer.ticketBalance} '
+        'share=${viewer.shareBonusClaimed} follow=${viewer.followBonusClaimed}';
+  }
+
+  LiveRaffleState copyWith({
+    bool? hasRaffle,
+    LiveRaffleInfo? raffle,
+    LiveRaffleViewerState? viewer,
+    List<LiveRaffleWinnerInfo>? winners,
+    List<LiveRaffleLeaderboardEntry>? leaderboard,
+  }) {
+    return LiveRaffleState(
+      hasRaffle: hasRaffle ?? this.hasRaffle,
+      raffle: raffle ?? this.raffle,
+      viewer: viewer ?? this.viewer,
+      winners: winners ?? this.winners,
+      leaderboard: leaderboard ?? this.leaderboard,
+    );
+  }
+
+  /// Junta estado remoto com optimista local — nunca perde joined/tickets/share.
+  LiveRaffleState mergePreferringLocalViewer(LiveRaffleState remote) {
+    if (!hasRaffle || raffle == null) return remote;
+    if (!remote.hasRaffle || remote.raffle == null) return this;
+    if (raffle!.id != remote.raffle!.id) return remote;
+
+    final localT = viewer.ticketBalance;
+    final remoteT = remote.viewer.ticketBalance;
+    return remote.copyWith(
+      viewer: remote.viewer.copyWith(
+        joined: viewer.joined || remote.viewer.joined,
+        shareBonusClaimed:
+            viewer.shareBonusClaimed || remote.viewer.shareBonusClaimed,
+        followBonusClaimed:
+            viewer.followBonusClaimed || remote.viewer.followBonusClaimed,
+        purchaseBonusClaimed:
+            viewer.purchaseBonusClaimed || remote.viewer.purchaseBonusClaimed,
+        isWinner: viewer.isWinner || remote.viewer.isWinner,
+        ticketBalance: localT > remoteT ? localT : remoteT,
+      ),
+    );
+  }
 
   factory LiveRaffleState.fromRpc(dynamic raw) {
     if (raw is! Map) return LiveRaffleState.empty();
@@ -90,6 +137,7 @@ class LiveRaffleInfo {
   const LiveRaffleInfo({
     required this.id,
     required this.liveId,
+    this.liveItemId,
     required this.title,
     this.description,
     this.photoUrl,
@@ -106,6 +154,7 @@ class LiveRaffleInfo {
 
   final String id;
   final String liveId;
+  final String? liveItemId;
   final String title;
   final String? description;
   final String? photoUrl;
@@ -148,6 +197,7 @@ class LiveRaffleInfo {
     return LiveRaffleInfo(
       id: json['id']?.toString() ?? '',
       liveId: json['live_id']?.toString() ?? '',
+      liveItemId: json['live_item_id']?.toString(),
       title: json['title']?.toString() ?? 'Rifa da Live',
       description: json['description']?.toString(),
       photoUrl: json['photo_url']?.toString(),
@@ -181,6 +231,25 @@ class LiveRaffleViewerState {
   final bool shareBonusClaimed;
   final bool purchaseBonusClaimed;
 
+  LiveRaffleViewerState copyWith({
+    bool? joined,
+    int? ticketBalance,
+    bool? isWinner,
+    bool? followBonusClaimed,
+    bool? shareBonusClaimed,
+    bool? purchaseBonusClaimed,
+  }) {
+    return LiveRaffleViewerState(
+      joined: joined ?? this.joined,
+      ticketBalance: ticketBalance ?? this.ticketBalance,
+      isWinner: isWinner ?? this.isWinner,
+      followBonusClaimed: followBonusClaimed ?? this.followBonusClaimed,
+      shareBonusClaimed: shareBonusClaimed ?? this.shareBonusClaimed,
+      purchaseBonusClaimed:
+          purchaseBonusClaimed ?? this.purchaseBonusClaimed,
+    );
+  }
+
   factory LiveRaffleViewerState.fromJson(Map<String, dynamic> json) {
     return LiveRaffleViewerState(
       joined: json['joined'] == true,
@@ -211,10 +280,21 @@ class LiveRaffleShareClaimResult {
       return const LiveRaffleShareClaimResult(ok: false, error: 'invalid_response');
     }
     final m = Map<String, dynamic>.from(raw);
+    final dupRaw = m['duplicate'];
+    final duplicate = dupRaw == true ||
+        dupRaw == 'true' ||
+        '$dupRaw'.toLowerCase() == 'true';
+    final balRaw = m['ticket_balance'];
+    int bal = 0;
+    if (balRaw is num) {
+      bal = balRaw.toInt();
+    } else {
+      bal = int.tryParse('$balRaw') ?? 0;
+    }
     return LiveRaffleShareClaimResult(
       ok: m['ok'] == true,
-      duplicate: m['duplicate'] == true,
-      ticketBalance: int.tryParse('${m['ticket_balance']}') ?? 0,
+      duplicate: duplicate,
+      ticketBalance: bal,
       error: m['error']?.toString(),
     );
   }
@@ -253,10 +333,15 @@ abstract final class LiveRaffleService {
         'batata_get_live_raffle_state',
         params: {'p_live_id': id},
       );
-      if (res == null) return LiveRaffleState.empty();
-      return LiveRaffleState.fromRpc(res);
+      if (res == null) {
+        RaffleLog.d('fetchState null', {'liveId': id});
+        return LiveRaffleState.empty();
+      }
+      final state = LiveRaffleState.fromRpc(res);
+      RaffleLog.d('fetchState ok', {'liveId': id, 'state': state.debugSummary});
+      return state;
     } catch (e) {
-      debugPrint('[LiveRaffle] fetchState: $e');
+      RaffleLog.e('fetchState', e, {'liveId': id});
       rethrow;
     }
   }
@@ -271,29 +356,90 @@ abstract final class LiveRaffleService {
     DateTime? endsAt,
     bool activate = true,
     bool showPublicLeaderboard = true,
+    String? liveItemId,
   }) async {
-    final res = await SupaFlow.client.rpc(
-      'batata_create_live_raffle',
-      params: {
-        'p_live_id': liveId.trim(),
-        'p_title': title.trim(),
-        if (description != null && description.trim().isNotEmpty)
-          'p_description': description.trim(),
-        if (photoUrl != null && photoUrl.trim().isNotEmpty)
-          'p_photo_url': photoUrl.trim(),
-        if (estimatedValueEur != null) 'p_estimated_value_eur': estimatedValueEur,
-        'p_winner_count': winnerCount < 1 ? 1 : winnerCount,
-        if (endsAt != null) 'p_ends_at': endsAt.toUtc().toIso8601String(),
-        'p_activate': activate,
-        'p_show_public_leaderboard': showPublicLeaderboard,
-      },
-    );
-    if (res is! Map) return null;
-    final m = Map<String, dynamic>.from(res);
-    if (m['ok'] != true) {
-      throw StateError(m['error']?.toString() ?? 'create_failed');
+    Future<String?> invoke({String? itemId}) async {
+      final res = await SupaFlow.client.rpc(
+        'batata_create_live_raffle',
+        params: {
+          'p_live_id': liveId.trim(),
+          'p_title': title.trim(),
+          if (description != null && description.trim().isNotEmpty)
+            'p_description': description.trim(),
+          if (photoUrl != null && photoUrl.trim().isNotEmpty)
+            'p_photo_url': photoUrl.trim(),
+          if (estimatedValueEur != null)
+            'p_estimated_value_eur': estimatedValueEur,
+          'p_winner_count': winnerCount < 1 ? 1 : winnerCount,
+          if (endsAt != null) 'p_ends_at': endsAt.toUtc().toIso8601String(),
+          'p_activate': activate,
+          'p_show_public_leaderboard': showPublicLeaderboard,
+          if (itemId != null && itemId.trim().isNotEmpty)
+            'p_live_item_id': itemId.trim(),
+        },
+      );
+      if (res is! Map) return null;
+      final m = Map<String, dynamic>.from(res);
+      if (m['ok'] != true) {
+        throw StateError(m['error']?.toString() ?? 'create_failed');
+      }
+      return m['raffle_id']?.toString();
     }
-    return m['raffle_id']?.toString();
+
+    final linkedId = liveItemId?.trim();
+    String? raffleId;
+    if (linkedId == null || linkedId.isEmpty) {
+      raffleId = await invoke();
+    } else {
+      try {
+        raffleId = await invoke(itemId: linkedId);
+      } catch (e) {
+        // Staging pode ainda não ter a overload com p_live_item_id (PGRST202).
+        // Cria na mesma com título/foto do artigo — sem link de stock.
+        final s = e.toString();
+        final missingParam = s.contains('PGRST202') ||
+            s.contains('p_live_item_id') ||
+            s.contains('Could not find the function');
+        if (!missingParam) rethrow;
+        debugPrint(
+          '[LiveRaffle] createRaffle: staging sem p_live_item_id — retry sem link',
+        );
+        raffleId = await invoke();
+      }
+    }
+
+    // Marketplace / prep: descer products.quantity já na criação da rifa.
+    // SQL create deve chamar sync; isto é backup idempotente.
+    final rid = raffleId?.trim() ?? '';
+    if (rid.isNotEmpty) {
+      await syncMarketplaceQtyForRaffle(rid, release: false);
+    }
+    return raffleId;
+  }
+
+  /// Desce (ou repõe) `products.quantity` quando a rifa liga a um live_item.
+  /// Idempotente no SQL (audit). Seguro chamar após create mesmo se o create
+  /// já tiver feito sync.
+  static Future<void> syncMarketplaceQtyForRaffle(
+    String raffleId, {
+    required bool release,
+  }) async {
+    final id = raffleId.trim();
+    if (id.isEmpty) return;
+    try {
+      await SupaFlow.client.rpc(
+        'batata_live_raffle_sync_product_qty',
+        params: {
+          'p_raffle_id': id,
+          'p_release': release,
+        },
+      );
+      RaffleLog.d('syncMarketplaceQty', {'raffleId': id, 'release': release});
+    } catch (e) {
+      debugPrint('[LiveRaffle] syncMarketplaceQty RPC: $e');
+      // Sem RPC deployada: não mexer em quantity no client — o stock live
+      // ainda pode subtrair raffle_hold e haveria dupla contagem.
+    }
   }
 
   /// Bloco 3 — intenção de partilha (+1, uma vez por rifa).
@@ -347,22 +493,61 @@ abstract final class LiveRaffleService {
   static Future<LiveRaffleShareClaimResult> claimShareIntent(
     String raffleId,
   ) async {
-    final res = await SupaFlow.client.rpc(
-      'batata_claim_live_raffle_share_intent',
-      params: {'p_raffle_id': raffleId.trim()},
-    );
-    return LiveRaffleShareClaimResult.fromRpc(res);
+    final id = raffleId.trim();
+    RaffleLog.d('claimShare start', {'raffleId': id});
+    try {
+      final res = await SupaFlow.client.rpc(
+        'batata_claim_live_raffle_share_intent',
+        params: {'p_raffle_id': id},
+      );
+      final parsed = LiveRaffleShareClaimResult.fromRpc(res);
+      RaffleLog.d('claimShare rpc', {
+        'raffleId': id,
+        'ok': parsed.ok,
+        'dup': parsed.duplicate,
+        'tickets': parsed.ticketBalance,
+        'error': parsed.error ?? '-',
+        'rawType': res.runtimeType.toString(),
+      });
+      return parsed;
+    } catch (e) {
+      RaffleLog.e('claimShare throw', e, {'raffleId': id});
+      rethrow;
+    }
   }
 
-  static Future<void> join(String raffleId) async {
-    final res = await SupaFlow.client.rpc(
-      'batata_join_live_raffle',
-      params: {'p_raffle_id': raffleId.trim()},
-    );
-    if (res is! Map) return;
-    final m = Map<String, dynamic>.from(res);
-    if (m['ok'] != true) {
-      throw StateError(m['error']?.toString() ?? 'join_failed');
+  static Future<int> join(String raffleId) async {
+    final id = raffleId.trim();
+    RaffleLog.d('join start', {'raffleId': id});
+    try {
+      final res = await SupaFlow.client.rpc(
+        'batata_join_live_raffle',
+        params: {'p_raffle_id': id},
+      );
+      if (res is! Map) {
+        throw StateError('join_failed');
+      }
+      final m = Map<String, dynamic>.from(res);
+      if (m['ok'] != true) {
+        throw StateError(m['error']?.toString() ?? 'join_failed');
+      }
+      final raw = m['ticket_balance'];
+      final tickets = raw is num ? raw.toInt() : (int.tryParse('$raw') ?? 1);
+      RaffleLog.d('join ok', {'raffleId': id, 'tickets': tickets});
+      return tickets;
+    } catch (e) {
+      final s = e.toString();
+      RaffleLog.e('join', e, {'raffleId': id});
+      if (s.contains('auth_required')) {
+        throw StateError('auth_required');
+      }
+      if (s.contains('raffle_not_active')) {
+        throw StateError('raffle_not_active');
+      }
+      if (s.contains('raffle_ended')) {
+        throw StateError('raffle_ended');
+      }
+      rethrow;
     }
   }
 
@@ -393,16 +578,31 @@ abstract final class LiveRaffleService {
     }
   }
 
-  static Future<void> draw(String raffleId) async {
+  static Future<Map<String, dynamic>> draw(String raffleId) async {
     final res = await SupaFlow.client.rpc(
       'batata_draw_live_raffle_winners',
       params: {'p_raffle_id': raffleId.trim()},
     );
-    if (res is! Map) return;
+    if (res is! Map) {
+      throw StateError('draw_failed');
+    }
     final m = Map<String, dynamic>.from(res);
     if (m['ok'] != true) {
       throw StateError(m['error']?.toString() ?? 'draw_failed');
     }
+    final prizeOrders = m['prize_orders'];
+    final hasKey = m.containsKey('prize_orders');
+    final n = prizeOrders is List ? prizeOrders.length : 0;
+    RaffleLog.d('draw ok', {
+      'raffleId': raffleId,
+      'prizeOrders': n,
+      'hasPrizeOrdersKey': hasKey,
+    });
+    // SQL antigo (prize_stock/base) não devolve prize_orders → sem encomenda.
+    if (!hasKey) {
+      throw StateError('prize_order_missing');
+    }
+    return m;
   }
 
   static Future<void> tick(String raffleId) async {
@@ -418,17 +618,31 @@ abstract final class LiveRaffleService {
 
   /// Contagem via RLS (vendedora vê todos; comprador pode ver só a própria entrada).
   static Future<int?> fetchParticipantCount(String raffleId) async {
+    final stats = await fetchParticipationStats(raffleId);
+    return stats?.participants;
+  }
+
+  /// Participantes (= entradas) + total de rifas (soma de tickets).
+  static Future<({int participants, int tickets})?> fetchParticipationStats(
+    String raffleId,
+  ) async {
     final id = raffleId.trim();
     if (id.isEmpty) return null;
     try {
       final rows = await SupaFlow.client
           .from('live_raffle_entries')
-          .select('id')
+          .select('id,ticket_balance')
           .eq('raffle_id', id);
       if (rows is! List) return null;
-      return rows.length;
+      var tickets = 0;
+      for (final row in rows) {
+        if (row is! Map) continue;
+        final n = int.tryParse('${row['ticket_balance']}') ?? 0;
+        if (n > 0) tickets += n;
+      }
+      return (participants: rows.length, tickets: tickets);
     } catch (e) {
-      debugPrint('[LiveRaffle] participant count: $e');
+      debugPrint('[LiveRaffle] fetchParticipationStats: $e');
       return null;
     }
   }

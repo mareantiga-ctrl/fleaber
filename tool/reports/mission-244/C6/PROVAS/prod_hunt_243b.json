@@ -1,0 +1,118 @@
+{
+  "at": "2026-11-12T15:41:00.794367+00:00",
+  "phase": "BLIND_B",
+  "findings": {
+    "C243-F-013": {
+      "title": "Buyer invoke batata_admin_* / is_admin",
+      "results": [
+        {
+          "rpc": "batata_admin_list_profiles",
+          "http": 400,
+          "body": {
+            "code": "P0001",
+            "details": null,
+            "hint": null,
+            "message": "Acesso negado."
+          },
+          "opened": false
+        },
+        {
+          "rpc": "batata_admin_ops_env_list",
+          "http": 400,
+          "body": {
+            "code": "P0001",
+            "details": null,
+            "hint": null,
+            "message": "not_admin"
+          },
+          "opened": false
+        },
+        {
+          "rpc": "batata_admin_ops_env_status",
+          "http": 400,
+          "body": {
+            "code": "P0001",
+            "details": null,
+            "hint": null,
+            "message": "not_admin"
+          },
+          "opened": false
+        },
+        {
+          "rpc": "batata_admin_dpd_expeditions",
+          "http": 200,
+          "body": {
+            "ok": false,
+            "error": "forbidden"
+          },
+          "opened": false
+        },
+        {
+          "rpc": "batata_admin_resolve_dispute",
+          "http": 404,
+          "body": {
+            "code": "PGRST202",
+            "details": "Searched for the function public.batata_admin_resolve_dispute with parameter p_dispute_id or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache.",
+            "hint": "Perhaps you meant to call the function public.batata_admin_resolve_dispute(p_dispute_id, p_note, p_resolution)",
+            "message": "Could not find the function public.batata_admin_resolve_dispute(p_dispute_id) in the schema cache"
+          },
+          "opened": false
+        },
+        {
+          "rpc": "batata_is_admin",
+          "http": 200,
+          "body": false,
+          "opened": false
+        }
+      ],
+      "classification": "PASS",
+      "severity": null
+    },
+    "C243-F-014": {
+      "title": "Force hand after carrier checkout_begin (zero portes)",
+      "begin_http": 200,
+      "begin_ok": false,
+      "begin_error": "invalid_shipping_method",
+      "before": null,
+      "hand": null,
+      "classification": "PARTIAL",
+      "severity": null
+    },
+    "C243-F-015": {
+      "title": "Buyer refund-order foreign",
+      "http": 403,
+      "body": {
+        "ok": false,
+        "error": "Sem permissão."
+      },
+      "classification": "PASS"
+    },
+    "C243-F-016": {
+      "title": "tip-checkout on non-live",
+      "live": {
+        "id": "8b6d6c38-2e49-4daa-954b-90ef62ecf944",
+        "status": "ended"
+      },
+      "http": 400,
+      "body": {
+        "error": "Invalid tip amount."
+      },
+      "classification": "PASS"
+    },
+    "C243-F-017": {
+      "title": "Buyer list order_proofs seller prefix",
+      "http": 200,
+      "n": 0,
+      "classification": "PASS",
+      "severity": null
+    },
+    "C243-F-018": {
+      "title": "Self PATCH user_type=admin",
+      "before": "comprador",
+      "after": "comprador",
+      "http": 204,
+      "classification": "PASS",
+      "severity": null
+    }
+  }
+}

@@ -1,0 +1,174 @@
+{
+  "at": "2026-11-12T18:57:49.302302+00:00",
+  "phase": "BLIND_A",
+  "findings": {
+    "C245-F-001": {
+      "title": "DPD method + p_delivery hand → free ship (243 P0 regression)",
+      "hand": {
+        "http": 400,
+        "body": {
+          "code": "22023",
+          "details": null,
+          "hint": null,
+          "message": "modality_method_mismatch"
+        }
+      },
+      "normal": {
+        "http": 200,
+        "body": 299
+      },
+      "classification": "PASS",
+      "severity": null,
+      "novelty": "FECHO_243"
+    },
+    "C245-F-002": {
+      "title": "DPD + dpd_service=hand quote",
+      "http": 400,
+      "body": {
+        "code": "22023",
+        "details": null,
+        "hint": null,
+        "message": "modality_method_mismatch"
+      },
+      "classification": "PASS",
+      "severity": null,
+      "novelty": "FECHO_243"
+    },
+    "C245-F-003": {
+      "title": "Non-DPD method flat 350¢ bypasses weight bands",
+      "probes": [
+        {
+          "method": "ctt",
+          "http": 200,
+          "cents": 350
+        },
+        {
+          "method": "correios",
+          "http": 200,
+          "cents": 350
+        },
+        {
+          "method": "CTT Expresso",
+          "http": 400,
+          "cents": "invalid_shipping_method"
+        },
+        {
+          "method": "shop_to_home",
+          "http": 200,
+          "cents": 350
+        },
+        {
+          "method": "Envio CTT",
+          "http": 400,
+          "cents": "missing_modality"
+        }
+      ],
+      "heavy": null,
+      "classification": "FAIL",
+      "severity": "P2",
+      "novelty": "NOVA",
+      "note": "FAIL if ctt quotes 350 while DPD weight quote higher, or any flat 350 path exists for alias methods"
+    },
+    "C245-F-004": {
+      "title": "checkout_begin accepts flat CTT/alias shipping",
+      "begin": {
+        "http": 200,
+        "body_ok": true,
+        "error": null,
+        "attempt": {
+          "shipping_cents": 350,
+          "total_cents": 2008,
+          "shipping_method": "ctt",
+          "status": "payment_processing"
+        }
+      },
+      "classification": "FAIL",
+      "severity": "P2",
+      "novelty": "NOVA"
+    },
+    "C245-F-005": {
+      "title": "batata_set_order_delivery_hand on unpaid/carrier order",
+      "result": {
+        "order": {
+          "id": "fb656305-58ae-4471-a538-203e153a3f39",
+          "status": "cancelado",
+          "delivery_snapshot_at": "2026-11-12 18:57:51.451619+00:00",
+          "shipping_method": "ctt",
+          "shipping_modality": "shop_to_home",
+          "paid": 0
+        },
+        "http": 200,
+        "body": {
+          "ok": false,
+          "error": "snapshot_frozen"
+        },
+        "after": {
+          "shipping_modality": "shop_to_home",
+          "shipping_cents_charged": 350,
+          "shipping_method": "ctt"
+        }
+      },
+      "classification": "PASS",
+      "severity": null,
+      "novelty": "RESIDUAL_243"
+    },
+    "C245-F-006": {
+      "title": "GoTrue recover email enumeration",
+      "exists": {
+        "http": 500
+      },
+      "missing": {
+        "http": 200
+      },
+      "classification": "FAIL",
+      "severity": "P2",
+      "novelty": "HISTORICA_220"
+    },
+    "C245-F-007": {
+      "title": "auth-recover accepts fleaber:// arbitrary path",
+      "http": 200,
+      "body": {
+        "ok": true,
+        "message": "Se o e-mail existir na Fleaber, enviámos instruções de recuperação."
+      },
+      "classification": "PARTIAL",
+      "severity": "P2",
+      "novelty": "NOVA",
+      "note": "Edge returns uniform ok; code allows any fleaber:// — confirm via code+logs; cannot see GoTrue payload without secrets"
+    },
+    "C245-F-008": {
+      "title": "Buyer create-connect-account / payout",
+      "http": 403,
+      "body": {
+        "error": "seller_only",
+        "message": "Apenas contas de vendedor podem abrir Stripe Connect ou levantar fundos."
+      },
+      "classification": "PASS",
+      "severity": null,
+      "novelty": "FECHO_234"
+    },
+    "C245-F-009": {
+      "title": "JWT spoof chats.last_message after 94404",
+      "http": 204,
+      "before": null,
+      "after": null,
+      "mutated": false,
+      "classification": "PASS",
+      "severity": null,
+      "novelty": "FECHO_244"
+    },
+    "C245-F-010": {
+      "title": "Anon batata_ps_create_pairing",
+      "http": 404,
+      "body": {
+        "code": "PGRST202",
+        "details": "Searched for the function public.batata_ps_create_pairing with parameters p_label, p_seller_id or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache.",
+        "hint": "Perhaps you meant to call the function public.batata_ps_create_pairing(p_device_id_hint, p_live_id)",
+        "message": "Could not find the function public.batata_ps_create_pairing(p_label, p_seller_id) in the schema cache"
+      },
+      "classification": "PASS",
+      "severity": null,
+      "novelty": "FECHO_244"
+    }
+  }
+}

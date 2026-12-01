@@ -1,0 +1,168 @@
+{
+  "connected": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "partial_refund_markers": [
+    "CREATE OR REPLACE FUNCTION public.batata_process_partial_refund_dispute(p_order_id uuid, p_refund_percent numeric DEFAULT NULL::numeric)",
+    "RETURNS boolean",
+    "v_percent numeric;",
+    "v_refund numeric;",
+    "v_seller_amount numeric;",
+    "v_buyer_done boolean := false;",
+    "v_seller_done boolean := false;",
+    "v_dispute public.order_disputes%rowtype;",
+    "perform set_config('batata.wallet_internal', '1', true);",
+    "if p_order_id is null then return false; end if;",
+    "raise exception 'not_allowed' using errcode = '42501';",
+    "if not found or v_order.buyer_id is null or v_order.seller_id is null then",
+    "return false;",
+    "if v_uid is null or v_uid is distinct from v_order.buyer_id then",
+    "raise exception 'not_allowed' using errcode = '42501';",
+    "if v_order.wallet_refund_processed_at is not null then",
+    "return false;",
+    "if coalesce(nullif(trim(v_order.stripe_refund_id), ''), '') <> '' then",
+    "raise exception 'stripe_refund_already_exists';",
+    "raise exception 'order_not_paid_for_refund';",
+    "or coalesce(nullif(trim(v_order.stripe_payment_intent_id), ''), '') <> '';",
+    "v_total := public.batata_order_wallet_base_eur(v_order);",
+    "raise exception 'no_platform_funds_for_wallet_refund';",
+    "if v_order.wallet_release_processed_at is not null then",
+    "perform public.batata_clawback_seller_wallet_for_order(v_order.id);",
+    "v_remaining := public.batata_order_wallet_remaining_eur(v_order);",
+    "raise exception 'no_wallet_remaining_for_refund';",
+    "select * into v_dispute",
+    "from public.order_disputes d",
+    "and d.seller_refund_percent is not null",
+    "and d.seller_refund_percent > 0",
+    "and d.seller_offer_set_by is not null",
+    "and d.seller_offer_set_by = v_order.seller_id",
+    "and lower(coalesce(d.seller_offer_type, '')) in (",
+    "'partial_refund', 'return_and_partial_refund'",
+    "raise exception 'dispute_refund_offer_required';",
+    "v_percent := least(greatest(v_dispute.seller_refund_percent, 0), 100);",
+    "if p_refund_percent is not null then",
+    "if v_percent >= 100 and v_platform and v_captured",
+    "and coalesce(nullif(trim(v_order.stripe_refund_id), ''), '') = '' then",
+    "raise exception 'dispute_full_refund_requires_stripe' using errcode = '42501';",
+    "-- ZIP226: incluir `pago` — pagamento Stripe capturado nunca credita carteira",
+    "-- sem prova financeira (stripe_refund_id). Lista vazia / ambígua ≠ crédito.",
+    "and coalesce(nullif(trim(v_order.stripe_refund_id), ''), '') = ''",
+    "raise exception 'dispute_partial_refund_requires_stripe' using errcode = '42501';",
+    "v_refund := round(least(v_total, v_remaining) * v_percent / 100.0, 2);",
+    "v_seller_amount := greatest(",
+    "least(v_remaining - v_refund, greatest(v_total - v_refund - v_commission, 0)),",
+    "if v_refund > 0 then",
+    "v_buyer_done := public.batata_credit_wallet_once(",
+    "v_order.buyer_id, v_order.id, v_refund, 'reembolso',",
+    "v_buyer_done := true;",
+    "if v_seller_amount > 0 then",
+    "v_seller_done := public.batata_credit_wallet_once(",
+    "v_order.seller_id, v_order.id, v_seller_amount, 'venda',",
+    "v_seller_done := true;",
+    "if v_buyer_done then",
+    "update public.orders",
+    "set wallet_refund_processed_at = now(),",
+    "wallet_release_processed_at = coalesce(wallet_release_processed_at, now())",
+    "return v_buyer_done and v_seller_done;"
+  ],
+  "partial_refund_len": 5474,
+  "ops_env_consumers": [
+    {
+      "proname": "batata_admin_ops_env_bind_order",
+      "act": true,
+      "stripe": true,
+      "dpd": true
+    },
+    {
+      "proname": "batata_admin_ops_env_close",
+      "act": true,
+      "stripe": false,
+      "dpd": false
+    },
+    {
+      "proname": "batata_admin_ops_env_list",
+      "act": true,
+      "stripe": false,
+      "dpd": false
+    },
+    {
+      "proname": "batata_admin_ops_env_open",
+      "act": true,
+      "stripe": false,
+      "dpd": false
+    },
+    {
+      "proname": "batata_admin_ops_env_status",
+      "act": true,
+      "stripe": false,
+      "dpd": false
+    }
+  ],
+  "ops_bind_heads": [
+    {
+      "proname": "batata_admin_ops_env_bind_order",
+      "head": "CREATE OR REPLACE FUNCTION public.batata_admin_ops_env_bind_order(p_order_id uuid, p_session_id uuid DEFAULT NULL::uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_uid uuid := auth.uid();\n  v_sess public.ops_env_sessions%rowtype;\n  v_ord public.orders%rowtype;\nbegin\n  if v_uid is null or not public.batata_is_platform_admin(v_uid) then\n    raise exception 'not_admin';\n  end if;\n\n  select * into v_ord from public.orders where id = p_order_id for update;\n  if not found then\n    raise exception 'order_not_found';\n  end if;\n  if public.batata_order_ops_env_locked(v_ord) then\n    raise exception 'order_already_in_payment_or_shipping_cycle';\n  end if;\n\n  if p_session_id is null then\n    select * into v_sess from public.ops_env_sessions\n    where is_active order by created_at desc limit 1;\n  else\n    select * into v_sess from public.ops_env_sessions where id = p_session_id;\n  end if;\n  if not found then\n    raise exception 'session_not_found';\n  end if;\n\n  perform set_config('batata.allow_internal_order_cols', '1', true);\n  update public.orders\n  set ops_stripe_mode = v_sess.stripe_mode,\n      ops_dpd_mode = v_sess.dpd_mode,\n      ops_env_session_id = v_sess.id\n  where id = p_order_id;\n\n  insert into public.ops_env_audit (\n    actor_id, action, stripe_mode, dpd_mode, order_id, session_id, detail\n  ) values (\n    v_uid, 'order_bind', v_sess.stripe_mode, v_sess.dpd_mode, p_order_id, v_sess.id,\n    jsonb_build_object('prev_stripe', v_ord.ops_stripe_mode, 'prev_dpd', v_ord.ops_dpd_mode)\n  );\n\n  return jsonb_build_object(\n    'ok', true,\n    'order_id', p_order_id,\n    'stripe_mode', v_sess.stripe_mode,\n    'dpd_mode', v_sess.dpd_mode,\n    'execution_ready', (v_sess.stripe_mode = 'test' and v_sess.dpd_mode = 'qa')\n  );\ne"
+    },
+    {
+      "proname": "batata_orders_ops_env_immutable_trg",
+      "head": "CREATE OR REPLACE FUNCTION public.batata_orders_ops_env_immutable_trg()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\nbegin\n  if TG_OP <> 'UPDATE' then\n    return NEW;\n  end if;\n\n  if coalesce(OLD.ops_stripe_mode, 'test') is distinct from coalesce(NEW.ops_stripe_mode, 'test')\n     or coalesce(OLD.ops_dpd_mode, 'qa') is distinct from coalesce(NEW.ops_dpd_mode, 'qa')\n     or OLD.ops_env_session_id is distinct from NEW.ops_env_session_id then\n    if public.batata_order_ops_env_locked(OLD) then\n      raise exception 'ops_env_immutable_after_finance_or_shipping'\n        using errcode = 'P0001';\n    end if;\n  end if;\n\n  return NEW;\nend;\n$function$\n"
+    }
+  ],
+  "payment_processing": [
+    {
+      "id": "77271025-7d9f-4367-ba16-96f0401c075b",
+      "status": "payment_processing",
+      "created": "2026-11-12 18:51:17.903958+00",
+      "expires": "2026-11-12 19:21:17.903958+00",
+      "has_buyer": true,
+      "total_cents": 8771
+    }
+  ],
+  "staging_only_fn_count": 6,
+  "staging_only_fns": [
+    "batata_chat_messages_assert_json_card",
+    "batata_chat_messages_guard_image_url",
+    "batata_dispute_proof_url_ok",
+    "batata_order_dispute_replies_guard_insert",
+    "batata_order_disputes_guard_label_url",
+    "batata_orders_guard_proof_url"
+  ],
+  "recent_order_ops_modes": [
+    {
+      "stripe": "test",
+      "dpd": "qa",
+      "n": 158
+    }
+  ],
+  "bind_order_head": "CREATE OR REPLACE FUNCTION public.batata_admin_ops_env_bind_order(p_order_id uuid, p_session_id uuid DEFAULT NULL::uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_uid uuid := auth.uid();\n  v_sess public.ops_env_sessions%rowtype;\n  v_ord public.orders%rowtype;\nbegin\n  if v_uid is null or not public.batata_is_platform_admin(v_uid) then\n    raise exception 'not_admin';\n  end if;\n\n  select * into v_ord from public.orders where id = p_order_id for update;\n  if not found then\n    raise exception 'order_not_found';\n  end if;\n  if public.batata_order_ops_env_locked(v_ord) then\n    raise exception 'order_already_in_payment_or_shipping_cycle';\n  end if;\n\n  if p_session_id is null then\n    select * into v_sess from public.ops_env_sessions\n    where is_active order by created_at desc limit 1;\n  else\n    select * into v_sess from public.ops_env_sessions where id = p_session_id;\n  end if;\n  if not found then\n    raise exception 'session_not_found';\n  end if;\n\n  perform set_config('batata.allow_internal_order_cols', '1', true);\n  update public.orders\n  set ops_stripe_mode = v_sess.stripe_mode,\n      ops_dpd_mode = v_sess.dpd_mode,\n      ops_env_session_id = v_sess.id\n  where id = p_order_id;\n\n  insert into public.ops_env_audit (\n    actor_id, action, stripe_mode, dpd_mode, order_id, session_id, detail\n  ) values (\n    v_uid, 'order_bind', v_sess.stripe_mode, v_sess.dpd_mode, p_order_id, v_sess.id,\n    jsonb_build_object('prev_stripe', v_ord.ops_stripe_mode, 'prev_dpd', v_ord.ops_dpd_mode)\n  );\n\n  return jsonb_build_object(\n    'ok', true,\n    'order_id', p_order_id,\n    'stripe_mode', v_sess.stripe_mode,\n    'dpd_mode', v_sess.dpd_mode,\n    'execution_ready', (v_sess.stripe_mode = 'test' and v_sess.dpd_mode = 'qa')\n  );\nend;\n$function$\n",
+  "order_ops_triggers": [],
+  "hub_profiles_public_cols": [
+    "external_payments_enabled",
+    "follower_count",
+    "full_name",
+    "handle",
+    "hub_bio",
+    "id",
+    "is_live",
+    "last_live",
+    "location",
+    "next_live",
+    "phone_verified",
+    "photo_url",
+    "total_lives",
+    "vacation_mode"
+  ],
+  "expire_queue_cols": [
+    "attempt_id",
+    "reason",
+    "enqueued_at",
+    "processed_at",
+    "stripe_status",
+    "result",
+    "attempt_count",
+    "last_error",
+    "next_retry_at",
+    "locked_at",
+    "lock_token"
+  ],
+  "expire_queue_count": 37,
+  "expire_queue_due": 37
+}

@@ -1,0 +1,43 @@
+{
+  "connected": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "held_qty_args": [
+    "p_product_id uuid, p_exclude_order_id uuid, p_exclude_order_ids uuid[]"
+  ],
+  "held_qty_markers": [
+    "select coalesce(sum(greatest(coalesce(o.quantity, 1), 1)), 0)::int",
+    "from public.orders o",
+    "and coalesce(o.status, '') not in (",
+    "public.batata_order_status_holds_product_qty(o.status)",
+    "or lower(trim(coalesce(o.status, ''))) = 'premio_rifa'",
+    "lower(trim(coalesce(o.status, ''))) in (",
+    "lower(trim(coalesce(o.status, ''))) in ('reserva_pendente', 'pendente')",
+    "select coalesce(sum(greatest(coalesce(r.requested_qty, 1), 1)), 0)::int",
+    "from public.live_reservation_requests r",
+    "where r.status = 'accepted'",
+    "select 1 from public.orders o",
+    "public.batata_order_status_is_sold_fulfilled(o.status)",
+    "select 1 from public.commerce_checkout_holds h",
+    "from public.live_raffle_winners w",
+    "and lower(trim(coalesce(rf.status, ''))) = 'drawn'",
+    "select 1 from public.orders o",
+    "and lower(trim(coalesce(o.status, ''))) in (",
+    "select coalesce(sum(h.quantity), 0)::int",
+    "from public.commerce_checkout_holds h",
+    "and h.status = 'active'"
+  ],
+  "held_qty_rpc": 1,
+  "manual_counts": {
+    "by_status_active": 5,
+    "by_truly_active": 0,
+    "by_zombie": 5
+  },
+  "fns_touch_released_at": [
+    "batata_commerce_checkout_release",
+    "batata_expire_commerce_attempt_after_stripe",
+    "batata_expire_stale_commerce_checkouts"
+  ],
+  "begin_hold_markers": [],
+  "held_qty_def_len": [
+    3244
+  ]
+}

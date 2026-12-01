@@ -1,0 +1,160 @@
+{
+  "domain": "D",
+  "host": "db.bpmpkzwnrbmuqnhgdscf.supabase.co:5432",
+  "fn_batata_settle_live_tip_from_stripe": {
+    "exists": true,
+    "grants": [
+      "postgres",
+      "service_role"
+    ],
+    "priv_auth": false,
+    "priv_anon": false,
+    "len": 2852,
+    "service_gate": true,
+    "verified_op": true
+  },
+  "fn_batata_wallet_payout_finish": {
+    "exists": true,
+    "grants": [
+      "postgres",
+      "service_role"
+    ],
+    "priv_auth": false,
+    "priv_anon": false,
+    "len": 4176,
+    "service_gate": true,
+    "verified_op": true
+  },
+  "fn_batata_stripe_record_verified_op": {
+    "exists": true,
+    "grants": [
+      "postgres",
+      "service_role"
+    ],
+    "priv_auth": false,
+    "priv_anon": false,
+    "len": 3576,
+    "service_gate": true,
+    "verified_op": true
+  },
+  "fn_batata_process_partial_refund_dispute": {
+    "exists": true,
+    "grants": [
+      "authenticated",
+      "postgres",
+      "service_role"
+    ],
+    "priv_auth": true,
+    "priv_anon": false,
+    "len": 5474,
+    "service_gate": true,
+    "verified_op": false
+  },
+  "fn_batata_clawback_seller_release_for_dispute": {
+    "exists": true,
+    "grants": [
+      "postgres",
+      "service_role"
+    ],
+    "priv_auth": false,
+    "priv_anon": false,
+    "len": 2718,
+    "service_gate": true,
+    "verified_op": false
+  },
+  "fn_batata_clawback_seller_wallet_for_order": {
+    "exists": true,
+    "grants": [
+      "postgres",
+      "service_role"
+    ],
+    "priv_auth": false,
+    "priv_anon": false,
+    "len": 1591,
+    "service_gate": false,
+    "verified_op": false
+  },
+  "fn_batata_refund_buyer_wallet_for_order": {
+    "exists": true,
+    "grants": [
+      "postgres",
+      "service_role"
+    ],
+    "priv_auth": false,
+    "priv_anon": false,
+    "len": 6752,
+    "service_gate": false,
+    "verified_op": false
+  },
+  "fn_batata_release_seller_wallet_for_order": {
+    "exists": true,
+    "grants": [
+      "authenticated",
+      "postgres",
+      "service_role"
+    ],
+    "priv_auth": true,
+    "priv_anon": false,
+    "len": 4964,
+    "service_gate": false,
+    "verified_op": false
+  },
+  "fn_batata_create_live_tip_pending": {
+    "exists": true,
+    "grants": [
+      "postgres",
+      "service_role"
+    ],
+    "priv_auth": false,
+    "priv_anon": false,
+    "len": 1981,
+    "service_gate": false,
+    "verified_op": false
+  },
+  "fn_batata_send_live_tip_from_wallet": {
+    "exists": true,
+    "grants": [
+      "authenticated",
+      "postgres",
+      "service_role"
+    ],
+    "priv_auth": true,
+    "priv_anon": false,
+    "len": 2575,
+    "service_gate": false,
+    "verified_op": false
+  },
+  "fn_batata_wallet_apply_tip_once": {
+    "exists": true,
+    "grants": [
+      "postgres",
+      "service_role"
+    ],
+    "priv_auth": false,
+    "priv_anon": false,
+    "len": 2578,
+    "service_gate": true,
+    "verified_op": false
+  },
+  "tip_settle_jwt": {
+    "error": "forbidden_tip_settle"
+  },
+  "partial_refund_logic": {
+    "uses_seller_offer": true,
+    "client_percent_drives": false,
+    "requires_stripe_post_ship": true
+  },
+  "payout_ledger": {},
+  "verified_ops": {
+    "refund": 8
+  },
+  "live_test_markers": {
+    "settle_livemode": false,
+    "settle_sk_live": false,
+    "settle_mode": false
+  },
+  "obligations": {
+    "third_party_null": true,
+    "snip": "CREATE OR REPLACE FUNCTION public.batata_account_has_active_obligations(p_user_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_active_orders int := 0;\n  v_open_disputes int := 0;\n  v_active_lives int := 0;\n  v_wallet_balance numeric := 0;\n  v_reasons text[] := '{}';\n  v_uid uuid := auth.uid();\n  v_role text := coalesce(auth.role(), '');\n  v_self boolean := false;\nbegin\n  if p_user_id is null then\n    return jsonb_build_obj"
+  }
+}

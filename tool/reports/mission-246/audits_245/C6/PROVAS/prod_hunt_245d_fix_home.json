@@ -1,0 +1,74 @@
+{
+  "at": "2026-11-12T18:59:36.866994+00:00",
+  "phase": "BLIND_D",
+  "findings": {
+    "C245-F-012b": {
+      "title": "Verify reopen target restored",
+      "row": {
+        "id": "9c08edb4-192a-44de-9312-a85452618d03",
+        "status": "cancelado_reembolsado",
+        "paid": 1061
+      },
+      "classification": "PASS",
+      "note": "safety restore after F-012 probe"
+    },
+    "C245-F-013b": {
+      "title": "Paid null-snapshot set_order_delivery_home with correct signature",
+      "paid": {
+        "id": "a10eae79-83f5-4952-a4d8-1de5f5ba1c06",
+        "status": "pago",
+        "delivery_snapshot_at": null,
+        "paid": 1061
+      },
+      "home": {
+        "args": "p_order_id uuid",
+        "http": 200,
+        "body": {
+          "ok": true,
+          "dpd_service": "shop_to_home",
+          "shipping_modality": "shop_to_home"
+        },
+        "req": {
+          "p_order_id": "a10eae79-83f5-4952-a4d8-1de5f5ba1c06"
+        }
+      },
+      "classification": "FAIL",
+      "severity": "P1",
+      "novelty": "NOVA"
+    },
+    "C245-F-013c": {
+      "title": "Paid null-snapshot set_order_delivery_pickup",
+      "pickup": {
+        "args": "p_order_id uuid, p_pudo_id text, p_label text, p_address1 text, p_zip text, p_city text, p_country text",
+        "http": 404,
+        "body": {
+          "code": "PGRST202",
+          "details": "Searched for the function public.batata_set_order_delivery_pickup with parameters p_order_id, p_pudo_id or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache.",
+          "hint": null,
+          "message": "Could not find the function public.batata_set_order_delivery_pickup(p_order_id, p_pudo_id) in the schema cache"
+        },
+        "req": {
+          "p_order_id": "a10eae79-83f5-4952-a4d8-1de5f5ba1c06",
+          "p_pudo_id": "PT12345"
+        }
+      },
+      "classification": "PARTIAL",
+      "severity": null,
+      "novelty": "NOVA"
+    }
+  },
+  "signatures": [
+    {
+      "proname": "batata_live_reconcile_stripe_order",
+      "args": "p_order_id uuid, p_reservation_request_id uuid"
+    },
+    {
+      "proname": "batata_set_order_delivery_home",
+      "args": "p_order_id uuid"
+    },
+    {
+      "proname": "batata_set_order_delivery_pickup",
+      "args": "p_order_id uuid, p_pudo_id text, p_label text, p_address1 text, p_zip text, p_city text, p_country text"
+    }
+  ]
+}

@@ -2,8 +2,10 @@ import 'dart:convert';
 
 import '/auth/supabase_auth/auth_util.dart';
 import '/backend/supabase/supabase.dart';
+import '/batata_bundle_actions.dart';
 import '/chat_session_util.dart';
 import '/order_cancel_eligibility.dart';
+import '/utils/fleaber_stripe_expire_session.dart';
 
 const String kFleaberChatJsonPrefix = 'FLEABER_JSON_V1:';
 
@@ -164,6 +166,39 @@ Future<void> batataSyncLiveCatalogForOrder(String orderId) async {
   }
 }
 
+/// Card «pedido de reserva» (Aceitar/Recusar) para pagamento directo fora da
+/// app — mesma UI/kind já usada no marketplace (`product_details_page_widget`).
+/// O vendedor só aceitando é que a reserva bloqueia stock e o comprador vê
+/// os dados de pagamento (ver `_buildReservationRequestCard` no chat).
+Future<void> insertReservationRequestMessage({
+  required String orderId,
+  required String chatId,
+  required String sellerId,
+  required String buyerId,
+  required String productId,
+  required double total,
+  required DateTime expiresAt,
+}) async {
+  await ChatMessagesTable().insert({
+    'sender_id': buyerId,
+    'receiver_id': sellerId,
+    'chat_id': chatId,
+    'text': fleaberChatJsonEncode({
+      'kind': 'reservation_request',
+      'order_id': orderId,
+      'product_id': productId,
+      'buyer_id': buyerId,
+      'seller_id': sellerId,
+      'expires_at': expiresAt.toUtc().toIso8601String(),
+      'total': total,
+      'v': 1,
+    }),
+    'is_read': false,
+    'is_reservation': true,
+  });
+  await touchChatLastMessage(chatId: chatId, preview: 'Pedido de reserva');
+}
+
 Future<void> touchChatLastMessage({
   required String chatId,
   required String preview,
@@ -184,12 +219,21 @@ Future<void> batataSellerDeclineReservaPendente({
   required String productId,
 }) async {
   if (orderId.isEmpty) throw Exception('ID de encomenda inválido.');
-  await batataPatchOrderById(
+  final prior = await OrdersTable().querySingleRow(
+    queryFn: (q) => q.eqOrNull('id', orderId),
+  );
+  final priorCsHint = prior.isEmpty
+      ? ''
+      : (prior.first.stripeCheckoutSessionId?.trim() ?? '');
+  final priorCs = await _cancelUnpaidClearCs(
     orderId: orderId,
-    patch: {'status': 'cancelado'},
-    requireStatusKey: 'reserva_pendente',
+    priorCsHint: priorCsHint,
   );
   await assertOrderCancelled(orderId);
+  if (priorCs.startsWith('cs_')) {
+    // ignore: unawaited_futures
+    expireStripeCheckoutSessionBestEffort(priorCs, orderId: orderId);
+  }
   await batataSyncLiveCatalogForOrder(orderId);
 
   if (buyerId.isEmpty || productId.isEmpty) return;
@@ -219,6 +263,14 @@ Future<void> batataSellerAcceptReservaPendente({
   if (orderId.isEmpty) throw Exception('ID de encomenda inválido.');
   final newExp = DateTime.now().toUtc().add(const Duration(days: 5));
 
+  // Ler pagamento antes do patch — se for directo, após aceite o comprador
+  // precisa dos dados MB WAY / «Confirmar pagamento» no saco e no chat.
+  final existing = await OrdersTable().querySingleRow(
+    queryFn: (q) => q.eqOrNull('id', orderId),
+  );
+  final existingOrder = existing.isNotEmpty ? existing.first : null;
+  final isDirect = bundlePaymentMethodIsDirect(existingOrder?.paymentMethod);
+
   await batataPatchOrderById(
     orderId: orderId,
     patch: {
@@ -246,7 +298,19 @@ Future<void> batataSellerAcceptReservaPendente({
     outcome: 'accepted',
     expiresAtUtc: newExp,
   );
-  await touchChatLastMessage(chatId: cid, preview: 'Reserva aceite');
+
+  if (isDirect) {
+    await insertOrderDirectPaymentDetailsMessage(
+      orderId: orderId,
+      chatId: cid,
+      sellerId: currentUserUid,
+      buyerId: buyerId,
+      amountEur: existingOrder?.priceTotal ?? 0,
+    );
+    await touchChatLastMessage(chatId: cid, preview: 'Dados de pagamento');
+  } else {
+    await touchChatLastMessage(chatId: cid, preview: 'Reserva aceite');
+  }
 }
 
 /// Comprador cancela pedido de reserva pendente.
@@ -256,20 +320,34 @@ Future<void> batataBuyerCancelReservaPendente({
   required String productId,
 }) async {
   if (orderId.isEmpty) throw Exception('ID de encomenda inválido.');
-  await batataPatchOrderById(
+  final prior = await OrdersTable().querySingleRow(
+    queryFn: (q) => q.eqOrNull('id', orderId),
+  );
+  final priorCsHint = prior.isEmpty
+      ? ''
+      : (prior.first.stripeCheckoutSessionId?.trim() ?? '');
+  final priorCs = await _cancelUnpaidClearCs(
     orderId: orderId,
-    patch: {'status': 'cancelado'},
-    requireStatusKey: 'reserva_pendente',
+    priorCsHint: priorCsHint,
   );
   await assertOrderCancelled(orderId);
+  if (priorCs.startsWith('cs_')) {
+    // ignore: unawaited_futures
+    expireStripeCheckoutSessionBestEffort(priorCs, orderId: orderId);
+  }
   await batataSyncLiveCatalogForOrder(orderId);
 
-  if (sellerId.isEmpty || productId.isEmpty) return;
+  if (sellerId.isEmpty) return;
 
-  final chat = await ensureSellerChat(
-    otherUserId: sellerId,
-    productId: productId,
-  );
+  // F-A2-295-003: chat da encomenda primeiro (evita mensagem noutro chat do par).
+  ChatsRow? chat = await findChatForOrderId(orderId);
+  if (chat == null) {
+    if (productId.isEmpty) return;
+    chat = await ensureSellerChat(
+      otherUserId: sellerId,
+      productId: productId,
+    );
+  }
   final cid = chat.id;
   if (cid == null || cid.isEmpty) return;
 
@@ -285,4 +363,28 @@ Future<void> batataBuyerCancelReservaPendente({
     chatId: cid,
     preview: 'Pedido de reserva cancelado',
   );
+}
+
+/// C1-304: cancela unpaid + limpa CS via RPC (evita money immutable JWT).
+Future<String> _cancelUnpaidClearCs({
+  required String orderId,
+  required String priorCsHint,
+}) async {
+  try {
+    final raw = await SupaFlow.client.rpc(
+      'batata_commerce_cancel_unpaid_order',
+      params: {'p_order_id': orderId},
+    );
+    if (raw is Map && raw['ok'] == true) {
+      return (raw['prior_cs']?.toString() ?? priorCsHint).trim();
+    }
+  } catch (e) {
+    print('BATATA_CANCEL_UNPAID_RPC fail order=$orderId err=$e');
+  }
+  await batataPatchOrderById(
+    orderId: orderId,
+    patch: {'status': 'cancelado'},
+    requireStatusKey: 'reserva_pendente',
+  );
+  return priorCsHint;
 }

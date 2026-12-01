@@ -1,0 +1,83 @@
+{
+  "product": {
+    "id": "99d3fd94-a717-4470-9ea2-a43512a33bfd",
+    "seller_id": "ee7dbdb2-d2e1-4538-800f-7546d72f064a",
+    "shipping_weight_kg": "1.500"
+  },
+  "buyer_quote_carrier": {
+    "http": 200,
+    "body": 299,
+    "has_42501": false,
+    "body_snip": "299"
+  },
+  "buyer_quote_pickup": {
+    "http": 400,
+    "body": {
+      "code": "22023",
+      "details": null,
+      "hint": null,
+      "message": "pickup_point_required"
+    },
+    "has_42501": false,
+    "body_snip": "{\"code\": \"22023\", \"details\": null, \"hint\": null, \"message\": \"pickup_point_required\"}"
+  },
+  "begin_signatures": [
+    "p_lines jsonb, p_shipping_method text, p_payment_rail text, p_delivery jsonb, p_live_id uuid, p_client_idempotency_key text, p_confirm_remainder boolean, p_guest_token text"
+  ],
+  "buyer_begin": {
+    "http": 200,
+    "body": {
+      "ok": true,
+      "mode": "authenticated",
+      "status": "payment_processing",
+      "order_ids": [
+        "0deb48f8-4c3b-4ffb-af0a-55560c21b267"
+      ],
+      "expires_at": "2026-11-12T13:25:18.948345+00:00",
+      "items_cents": 350,
+      "total_cents": 746,
+      "payment_rail": "stripe",
+      "shipping_cents": 299,
+      "checkout_attempt_id": "8eff4597-f916-4b49-bcea-f3f8d64d780b",
+      "protection_fee_cents": 97
+    },
+    "has_42501": false,
+    "body_snip": "{\"ok\": true, \"mode\": \"authenticated\", \"status\": \"payment_processing\", \"order_ids\": [\"0deb48f8-4c3b-4ffb-af0a-55560c21b267\"], \"expires_at\": \"2026-11-12T13:25:18.948345+00:00\", \"items_cents\": 350, \"total_cents\": 746, \"payment_rail\": \"stripe\", \"shipping_cents\": 299, \"checkout_attempt_id\": \"8eff4597-f916-4b49-bcea-f3f8d64d780b\", \"protection_fee_cents\": 97}"
+  },
+  "seller_paths": {
+    "batata_seller_confirm_shipping_weight": {
+      "http": 404,
+      "body": {
+        "code": "PGRST202",
+        "details": "Searched for the function public.batata_seller_confirm_shipping_weight with parameters p_order_id, p_weight_kg or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache.",
+        "hint": null,
+        "message": "Could not find the function public.batata_seller_confirm_shipping_weight(p_order_id, p_weight_kg) in the schema cache"
+      },
+      "has_42501": false,
+      "body_snip": "{\"code\": \"PGRST202\", \"details\": \"Searched for the function public.batata_seller_confirm_shipping_weight with parameters p_order_id, p_weight_kg or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache.\", \"hint\": null, \"message\": \"Could not find the function public.batata_seller_confirm_shipping_weight(p_order_id, p_weight_kg) in the schema cache\"}",
+      "exists": true,
+      "args": "p_order_id uuid, p_actual_kg numeric, p_actual_band text, p_action text"
+    },
+    "batata_seller_mark_shipped": {
+      "exists": false
+    },
+    "get_my_payout_details": {
+      "exists": false
+    }
+  },
+  "anon_service_only_deny": {
+    "batata_expire_product_offers": {
+      "http": 401,
+      "body_snip": "{\"code\": \"42501\", \"details\": null, \"hint\": null, \"message\": \"permission denied for function batata_expire_product_offers\"}"
+    },
+    "staging_nuke_user_data": {
+      "http": 404,
+      "body_snip": "{\"code\": \"PGRST202\", \"details\": \"Searched for the function public.staging_nuke_user_data without parameters or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
+    },
+    "batata_finalize_stripe_order_refund": {
+      "http": 404,
+      "body_snip": "{\"code\": \"PGRST202\", \"details\": \"Searched for the function public.batata_finalize_stripe_order_refund without parameters or with a single unnamed json/jsonb parameter, but no matches were found in the"
+    }
+  },
+  "cleanup_err": "column \"cancel_reason\" does not exist\nLINE 3: ...   set status='cancelled', cancel_reason=coalesce(cancel_rea...\n                                                             ^\n"
+}

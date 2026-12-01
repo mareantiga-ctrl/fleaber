@@ -1,0 +1,445 @@
+{
+  "connected": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "probes": {
+    "profiles_policies": {
+      "cols": [
+        "policyname",
+        "cmd",
+        "roles",
+        "using_expr",
+        "check_expr"
+      ],
+      "rows": [
+        [
+          "Enable insert for authenticated users only",
+          "INSERT",
+          "{authenticated}",
+          "",
+          "true"
+        ],
+        [
+          "Permitir criacao de perfil",
+          "INSERT",
+          "{authenticated}",
+          "",
+          "true"
+        ],
+        [
+          "profiles_insert_own",
+          "INSERT",
+          "{authenticated}",
+          "",
+          "(id = auth.uid())"
+        ],
+        [
+          "profiles_admin_select",
+          "SELECT",
+          "{public}",
+          "batata_is_admin()",
+          ""
+        ],
+        [
+          "profiles_select_auth",
+          "SELECT",
+          "{authenticated}",
+          "(id = auth.uid())",
+          ""
+        ],
+        [
+          "profiles_update_own",
+          "UPDATE",
+          "{authenticated}",
+          "(id = auth.uid())",
+          "(id = auth.uid())"
+        ]
+      ]
+    },
+    "profiles_user_type_update_priv": {
+      "cols": [
+        "auth_upd_user_type",
+        "auth_sel_iban",
+        "auth_upd_iban",
+        "anon_sel_iban",
+        "anon_sel_phone",
+        "anon_table_sel",
+        "auth_table_upd"
+      ],
+      "rows": [
+        [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ]
+      ]
+    },
+    "profiles_triggers_user_type": {
+      "cols": [
+        "tgname",
+        "def"
+      ],
+      "rows": [
+        [
+          "profiles_handle_guard_trg",
+          "CREATE TRIGGER profiles_handle_guard_trg BEFORE UPDATE OF handle, hub_published ON public.profiles FOR EACH ROW EXECUTE FUNCTION batata_profiles_handle_guard()"
+        ],
+        [
+          "trg_batata_profiles_guard_user_type",
+          "CREATE TRIGGER trg_batata_profiles_guard_user_type BEFORE INSERT OR UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION batata_profiles_guard_user_type()"
+        ],
+        [
+          "trg_batata_profiles_guard_validation",
+          "CREATE TRIGGER trg_batata_profiles_guard_validation BEFORE INSERT OR UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION batata_profiles_guard_validation()"
+        ],
+        [
+          "trg_batata_profiles_guard_verification",
+          "CREATE TRIGGER trg_batata_profiles_guard_verification BEFORE INSERT OR UPDATE OF phone_verified_at ON public.profiles FOR EACH ROW EXECUTE FUNCTION batata_profiles_guard_verification()"
+        ]
+      ]
+    },
+    "admin_user_count": {
+      "cols": [
+        "ut",
+        "count"
+      ],
+      "rows": [
+        [
+          "admin",
+          1
+        ]
+      ]
+    },
+    "partial_refund_head": {
+      "cols": [
+        "head"
+      ],
+      "rows": [
+        [
+          "CREATE OR REPLACE FUNCTION public.batata_process_partial_refund_dispute(p_order_id uuid, p_refund_percent numeric DEFAULT NULL::numeric)\n RETURNS boolean\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\r\ndeclare\r\n  v_order public.orders%rowtype;\r\n  v_total numeric;\r\n  v_remaining numeric;\r\n  v_percent numeric;\r\n  v_refund numeric;\r\n  v_commission numeric;\r\n  v_seller_amount numeric;\r\n  v_buyer_done boolean := false;\r\n  v_seller_done boolean := false;\r\n  v_uid uuid := auth.uid();\r\n  v_role text := coalesce(auth.role(), '');\r\n  v_dispute public.order_disputes%rowtype;\r\n  v_status text;\r\n  v_platform boolean := false;\r\n  v_captured boolean := false;\r\nbegin\r\n  perform set_config('batata.wallet_internal', '1', true);\r\n  perform pg_advisory_xact_lock(\r\n    ('x' || substr(md5(p_order_id::text), 1, 16))::bit(64)::bigint\r\n  );\r\n\r\n  if p_order_id is null then return false; end if;\r\n\r\n  if v_role is distinct from 'authenticated'\r\n     and v_role is distinct from 'service_role'\r\n  then\r\n    raise exception 'not_allowed' using errcode = '42501';\r\n  end if;\r\n\r\n  select * into v_order from public.orders where id = p_order_id for update;\r\n  if not found or v_order.buyer_id is null or v_order.seller_id is null then\r\n    return false;\r\n  end if;\r\n\r\n  if v_role = 'authenticated' then\r\n    if v_uid is null or v_uid is distinct from v_order.buyer_id then\r\n      raise exception 'not_allowed' using errcode = '42501';\r\n    end if;\r\n  end if;\r\n\r\n  if v_order.wallet_refund_processed_at is not null then\r\n    return false;\r\n  end if;\r\n\r\n  if coalesce(nullif(trim(v_order.stripe_refund_id), ''), '') <> '' then\r\n    raise exception 'stripe_refund_already_exists';\r\n  end if;\r\n\r\n  v_status := lower(trim(coalesce(v_order.status, '')));\r\n  if v_status not in (\r\n    'pago', 'enviado', 'entregue', 'concluido',\r\n    'pedido_devolucao', 'em_devolucao', 'devolucao_entregue',\r\n    'disputa_devolucao_vendedor'\r\n  ) then\r\n    raise exception 'order_not_paid_for_refund';\r\n  end if;\r\n\r\n  v_platform := public.batata_is_platform_payment(v_order.payment_method);\r\n  v_captured :=\r\n    coalesce(v_order.amount_paid_cents, 0) > 0\r\n    or coalesce(nullif(trim(v_order.stripe_payment_in"
+        ]
+      ]
+    },
+    "commerce_quote_head": {
+      "cols": [
+        "head",
+        "args"
+      ],
+      "rows": [
+        [
+          "CREATE OR REPLACE FUNCTION public.batata_commerce_quote_shipping_cents(p_shipping_method text, p_lines jsonb DEFAULT NULL::jsonb, p_delivery jsonb DEFAULT NULL::jsonb)\n RETURNS integer\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  m text := lower(trim(coalesce(p_shipping_method, '')));\n  v_is_pickup boolean := false;\n  v_modality text;\n  v_modality_claim text;\n  v_kg numeric;\n  v_band text;\n  v_quote jsonb;\n  v_cents int;\n  v_ref text;\n  v_agg jsonb;\n  v_role text := coalesce(auth.role(), '');\n  v_trust_delivery_weight boolean := false;\n  v_provider text;\n  v_has_modality_claim boolean := false;\nbegin\n  if m = '' then\n    raise exception 'invalid_shipping_method' using errcode = '22023';\n  end if;\n\n  v_is_pickup := public.batata_shipping_method_is_pickup(p_shipping_method);\n\n  -- Free/hand shipping ONLY when shipping_method is hand (C243-F-019/020).\n  -- Never trust p_delivery.shipping_modality / dpd_service alone for €0.\n  if public.batata_shipping_method_is_hand(p_shipping_method) then\n    return 0;\n  end if;\n\n  -- Delivery claims hand but method is not hand → mismatch (buyer inject).\n  v_modality_claim := lower(trim(coalesce(\n    nullif(p_delivery->>'shipping_modality', ''),\n    nullif(p_delivery->>'dpd_service', ''),\n    ''\n  )));\n  v_has_modality_claim := v_modality_claim <> '';\n  if v_modality_claim in ('hand', 'mao', 'mão') then\n    raise exception 'modality_method_mismatch' using errcode = '22023';\n  end if;\n\n  -- Non-carrier / non-envio / non-pickup: legacy flat path.\n  -- Pickup must NOT fall through to shipping_cents (F-243-01).\n  if not v_is_pickup\n     and m not like '%dpd%'\n     and m not like '%transportadora%'\n     and m not like '%carrier%'\n     and m not like '%envio%'\n  then\n    return public.batata_commerce_shipping_cents(p_shipping_method);\n  end if;\n\n  v_ref := nullif(trim(coalesce(\n    p_delivery->>'delivery_point_ref', p_delivery->>'point_ref', ''\n  )), '');\n  v_provider := lower(trim(coalesce",
+          "p_shipping_method text, p_lines jsonb, p_delivery jsonb"
+        ]
+      ]
+    },
+    "raffle_bonus_buyer_check": {
+      "cols": [
+        "mentions_buyer",
+        "buyer_eq_uid",
+        "head"
+      ],
+      "rows": [
+        [
+          true,
+          false,
+          "CREATE OR REPLACE FUNCTION public.batata_award_live_raffle_purchase_bonus(p_order_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\r\ndeclare\r\n  v_uid uuid := auth.uid();\r\n  v_order public.orders%rowtype;\r\n  v_raffle public.live_raffles%rowtype;\r\n  v_award jsonb;\r\nbegin\r\n  if v_uid is null or p_order_id is null then\r\n    return jsonb_build_object('ok', false, 'error', 'auth_required');\r\n  end if;\r\n\r\n  select * into v_order from public.orders where id = p_order_id;\r\n  if v_order.id is null then\r\n    return jsonb_build_object('ok', false, 'error', 'order_not_found');\r\n  end if;\r\n\r\n  if v_order.buyer_id is distinct from v_uid then\r\n    return jsonb_build_object('ok', false, 'error', 'not_buyer');\r\n  end if;\r\n\r\n  if lower(trim(coalesce(v_order.status, ''))) not in (\r\n    'pago', 'paid', 'enviado', 'concluido', 'concluído', 'entregue'\r\n  ) then\r\n    return jsonb_build_object('ok', false, 'error', 'order_not_paid');\r\n  end if;\r\n\r\n  if v_order.live_id is null then\r\n    return jsonb_build_object('ok', false, 'error', 'not_live_order');\r\n  end if;\r\n\r\n  select * into v_raffle\r\n  from public.live_raffles r\r\n  where r.live_id = v_order.live_id\r\n    and r.status = 'active'\r\n  order by r.created_at desc, r.id desc\r\n  limit 1;\r\n\r\n  if v_raffle.id is null then\r\n    return jsonb_build_object('ok', false, 'error', 'no_active_raffle');\r\n  end if;\r\n\r\n  if not exists (\r\n    select 1 from public.live_raffle_entries e\r\n    where e.raffle_id = v_raffle.id and e.user_id = v_uid\r\n  ) then\r\n    return jsonb_build_object('ok', false, 'error', 'join_required');\r\n  end if;\r\n\r\n  v_award := public.batata_award_live_raffle_tickets(\r\n    v_raffle.id,\r\n    v_uid,\r\n    'purchase',\r\n    2,\r\n    'purchase_order:' || p_order_id::text\r\n  );\r\n\r\n  if coalesce(v_award->>'ok', 'false') <> 'true' then\r\n    return v_award;\r\n  end if;\r\n\r\n  if coalesce(v_award->>'duplicate', 'false') <> 'true' then\r\n    perform public.batata_live_raffle_social_broadcast(\r\n      v_order.live_id,\r\n      coalesce(\r\n        (select nullif(trim(p.full_name), '') from public.profiles p where p.id = v_uid),\r\n        'Comprador'\r\n      ) || ' ganhou +2 rifas com a compra'\r\n    );\r\n  end if;\r\n\r\n  return jsonb_build_object(\r\n    'ok', true,\r\n    'ticket_balance', v_award->'ticket_balance',\r\n    'duplicate', coalesce(v_award->>'duplicate', 'false') = 'true'\r\n  );\r\nend;\r\n$function$\n"
+        ]
+      ]
+    },
+    "chat_media_policy_qual": {
+      "cols": [
+        "policyname",
+        "cmd",
+        "roles",
+        "using_expr",
+        "check_expr"
+      ],
+      "rows": [
+        [
+          "chat_media_auth_delete_own",
+          "DELETE",
+          "{authenticated}",
+          "((bucket_id = 'chat_media'::text) AND (auth.uid() IS NOT NULL) AND ((name ~~ (('product_photos/'::text || (auth.uid())::text) || '/%'::text)) OR (name ~~ (('profile_photos/'::text || (auth.uid())::text) || '/%'::text)) OR (name ~~ (('live_item_photos/'::text || (auth.uid())::text) || '/%'::text)) OR (name ~~ (('live_raffle_prize/'::text || (auth.uid())::text) || '/%'::text))))",
+          ""
+        ],
+        [
+          "chat_media_auth_insert",
+          "INSERT",
+          "{authenticated}",
+          "",
+          "((bucket_id = 'chat_media'::text) AND (auth.uid() IS NOT NULL) AND (name !~~ 'order_proofs/%'::text) AND (name !~~ 'order_disputes/%'::text) AND (name !~~ 'chat_uploads/%'::text) AND ((name ~~ (('product_photos/'::text || (auth.uid())::text) || '/%'::text)) OR (name ~~ (('profile_photos/'::text || (auth.uid())::text) || '/%'::text)) OR (name ~~ (('live_item_photos/'::text || (auth.uid())::text) ||"
+        ],
+        [
+          "chat_media_auth_update_own",
+          "UPDATE",
+          "{authenticated}",
+          "((bucket_id = 'chat_media'::text) AND (auth.uid() IS NOT NULL) AND ((name ~~ (('product_photos/'::text || (auth.uid())::text) || '/%'::text)) OR (name ~~ (('profile_photos/'::text || (auth.uid())::text) || '/%'::text)) OR (name ~~ (('live_item_photos/'::text || (auth.uid())::text) || '/%'::text)) OR (name ~~ (('live_raffle_prize/'::text || (auth.uid())::text) || '/%'::text))))",
+          "((bucket_id = 'chat_media'::text) AND (auth.uid() IS NOT NULL) AND ((name ~~ (('product_photos/'::text || (auth.uid())::text) || '/%'::text)) OR (name ~~ (('profile_photos/'::text || (auth.uid())::text) || '/%'::text)) OR (name ~~ (('live_item_photos/'::text || (auth.uid())::text) || '/%'::text)) OR (name ~~ (('live_raffle_prize/'::text || (auth.uid())::text) || '/%'::text))))"
+        ],
+        [
+          "chat_media_owner_catalog_select",
+          "SELECT",
+          "{authenticated}",
+          "((bucket_id = 'chat_media'::text) AND (auth.uid() IS NOT NULL) AND ((name ~~ (('product_photos/'::text || (auth.uid())::text) || '/%'::text)) OR (name ~~ (('profile_photos/'::text || (auth.uid())::text) || '/%'::text)) OR (name ~~ (('live_item_photos/'::text || (auth.uid())::text) || '/%'::text)) OR (name ~~ (('live_raffle_prize/'::text || (auth.uid())::text) || '/%'::text))))",
+          ""
+        ],
+        [
+          "chat_media_public_catalog_select",
+          "SELECT",
+          "{anon,authenticated}",
+          "((bucket_id = 'chat_media'::text) AND ((name ~~ 'product_photos/%'::text) OR (name ~~ 'profile_photos/%'::text) OR (name ~~ 'live_item_photos/%'::text) OR (name ~~ 'live_raffle_prize/%'::text)))",
+          ""
+        ]
+      ]
+    },
+    "profiles_rls_flags": {
+      "cols": [
+        "relrowsecurity",
+        "relforcerowsecurity"
+      ],
+      "rows": [
+        [
+          true,
+          false
+        ]
+      ]
+    },
+    "orders_auth_update_cols": {
+      "cols": [
+        "column_name",
+        "can_upd"
+      ],
+      "rows": [
+        [
+          "amount_paid_cents",
+          true
+        ],
+        [
+          "buyer_id",
+          true
+        ],
+        [
+          "dpd_service",
+          true
+        ],
+        [
+          "payment_method",
+          true
+        ],
+        [
+          "price_total",
+          true
+        ],
+        [
+          "seller_id",
+          true
+        ],
+        [
+          "shipping_cents_charged",
+          true
+        ],
+        [
+          "shipping_modality",
+          true
+        ],
+        [
+          "status",
+          true
+        ],
+        [
+          "stripe_payment_intent_id",
+          true
+        ],
+        [
+          "stripe_refund_id",
+          true
+        ]
+      ]
+    },
+    "orders_policies": {
+      "cols": [
+        "policyname",
+        "cmd",
+        "roles",
+        "using_expr",
+        "check_expr"
+      ],
+      "rows": [
+        [
+          "orders_admin_all",
+          "ALL",
+          "{public}",
+          "batata_is_admin()",
+          "batata_is_admin()"
+        ],
+        [
+          "Ver as próprias encomendas",
+          "SELECT",
+          "{authenticated}",
+          "((auth.uid() = buyer_id) OR (auth.uid() = seller_id))",
+          ""
+        ],
+        [
+          "orders_select_parties",
+          "SELECT",
+          "{authenticated}",
+          "((buyer_id = auth.uid()) OR (seller_id = auth.uid()))",
+          ""
+        ],
+        [
+          "Comprador pode atualizar a sua encomenda",
+          "UPDATE",
+          "{authenticated}",
+          "(auth.uid() = buyer_id)",
+          ""
+        ],
+        [
+          "orders_update_buyer_own",
+          "UPDATE",
+          "{authenticated}",
+          "(buyer_id = auth.uid())",
+          "(buyer_id = auth.uid())"
+        ],
+        [
+          "orders_update_seller_own",
+          "UPDATE",
+          "{authenticated}",
+          "(seller_id = auth.uid())",
+          "(seller_id = auth.uid())"
+        ]
+      ]
+    },
+    "ops_env_all_recent": {
+      "cols": [
+        "id",
+        "stripe_mode",
+        "dpd_mode",
+        "confirm_real",
+        "is_active",
+        "created_at",
+        "closed_at",
+        "left"
+      ],
+      "rows": [
+        [
+          "9afdbd29-7664-4471-a940-5d90d766ab91",
+          "test",
+          "qa",
+          false,
+          true,
+          "2026-11-06T16:07:42.848108+00:00",
+          null,
+          "ZIP172 prova TEST+QA"
+        ],
+        [
+          "67b3e080-d679-4121-ad55-d84333715e94",
+          "test",
+          "qa",
+          false,
+          false,
+          "2026-11-06T16:07:01.908750+00:00",
+          "2026-11-06T16:07:42.802195+00:00",
+          "ZIP172 prova TEST+QA"
+        ],
+        [
+          "e20f98ff-4e2a-4c18-ba8f-4acd1c09f2f9",
+          "test",
+          "qa",
+          false,
+          false,
+          "2026-11-06T15:43:55.408172+00:00",
+          "2026-11-06T16:07:01.861673+00:00",
+          "ZIP171 prova TEST+QA"
+        ]
+      ]
+    },
+    "wallet_tx_priv": {
+      "cols": [
+        "auth_ins",
+        "auth_upd",
+        "auth_wallet_upd",
+        "auth_bal_upd"
+      ],
+      "rows": [
+        [
+          true,
+          true,
+          true,
+          true
+        ]
+      ]
+    },
+    "guest_tables": {
+      "cols": [
+        "relname",
+        "anon_s",
+        "anon_i",
+        "rls"
+      ],
+      "rows": [
+        [
+          "commerce_guest_sessions",
+          false,
+          false,
+          true
+        ],
+        [
+          "commerce_ps_event_ledger",
+          false,
+          false,
+          true
+        ],
+        [
+          "commerce_ps_qty_events",
+          false,
+          false,
+          true
+        ],
+        [
+          "ops_env_audit",
+          false,
+          false,
+          true
+        ],
+        [
+          "ops_env_sessions",
+          false,
+          false,
+          true
+        ],
+        [
+          "ops_health_snapshots",
+          false,
+          false,
+          true
+        ],
+        [
+          "ps_ingest_audit",
+          true,
+          true,
+          true
+        ],
+        [
+          "ps_pairing_sessions",
+          true,
+          true,
+          true
+        ],
+        [
+          "ps_panel_events",
+          true,
+          true,
+          true
+        ],
+        [
+          "ps_reader_heartbeats",
+          true,
+          true,
+          true
+        ]
+      ]
+    }
+  }
+}

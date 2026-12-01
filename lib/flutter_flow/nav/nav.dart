@@ -1,8 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-
 
 import '/auth/supabase_auth/auth_util.dart';
 import '/backend/supabase/supabase.dart';
@@ -14,6 +15,7 @@ import '/flutter_flow/flutter_flow_util.dart';
 import '/index.dart';
 import '/utils/fleaber_logger.dart';
 import '/utils/fleaber_stripe_checkout_context.dart';
+import '/utils/fleaber_stripe_expire_session.dart';
 import '/utils/fleaber_stripe_tip_context.dart';
 import '/utils/live_reservation_queue_service.dart';
 
@@ -140,6 +142,19 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
               ),
               sellerId: params.getParam(
                 'sellerId',
+                ParamType.String,
+              ),
+            );
+          },
+        ),
+        // C1-300/304 — abandono Stripe → libertar hold unpaid.
+        FFRoute(
+          name: 'StripeCancel',
+          path: '/stripe-cancel',
+          builder: (context, params) {
+            return _StripeCancelResolver(
+              sessionId: params.getParam(
+                'session_id',
                 ParamType.String,
               ),
             );
@@ -511,6 +526,86 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
       ].map((r) => r.toRoute(appStateNotifier)).toList(),
       observers: [routeObserver],
     );
+
+class _StripeCancelResolver extends StatefulWidget {
+  const _StripeCancelResolver({required this.sessionId});
+
+  final String? sessionId;
+
+  @override
+  State<_StripeCancelResolver> createState() => _StripeCancelResolverState();
+}
+
+class _StripeCancelResolverState extends State<_StripeCancelResolver> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final nav = GoRouter.of(context);
+      // C1-304: abandono Stripe → limpar hold unpaid (não ficar «Pagamento pendente»).
+      try {
+        final saved = await FleaberStripeCheckoutContext.peek();
+        final sid = (widget.sessionId ??
+                saved?['checkout_session_id']?.toString() ??
+                '')
+            .trim();
+        final oid = (saved?['order_id']?.toString() ?? '').trim();
+        if (sid.startsWith('cs_')) {
+          await expireStripeCheckoutSessionBestEffort(
+            sid,
+            orderId: oid.isEmpty ? null : oid,
+          );
+        }
+        final orderIds = <String>{};
+        if (oid.isNotEmpty) orderIds.add(oid);
+        final bagRaw = saved?['bag_orders_json']?.toString() ?? '';
+        if (bagRaw.isNotEmpty) {
+          try {
+            final decoded = jsonDecode(bagRaw);
+            if (decoded is List) {
+              for (final e in decoded) {
+                if (e is Map && e['order_id'] != null) {
+                  final id = e['order_id'].toString().trim();
+                  if (id.isNotEmpty) orderIds.add(id);
+                }
+              }
+            }
+          } catch (_) {}
+        }
+        for (final id in orderIds) {
+          try {
+            await SupaFlow.client.rpc(
+              'batata_commerce_cancel_unpaid_order',
+              params: {'p_order_id': id},
+            );
+          } catch (_) {}
+        }
+        await FleaberStripeCheckoutContext.clear();
+      } catch (_) {}
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Pagamento cancelado. A reserva temporária foi libertada.',
+          ),
+        ),
+      );
+      if (kIsWeb) {
+        nav.go('/fleahub');
+      } else {
+        nav.goNamed(HomePageWidget.routeName);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: Center(child: CircularProgressIndicator()),
+    );
+  }
+}
 
 class _StripeReturnResolver extends StatefulWidget {
   const _StripeReturnResolver({

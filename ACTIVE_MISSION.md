@@ -1,35 +1,28 @@
 # ACTIVE_MISSION — 307
 
 **Title:** C1 Continuity + Complete 304 repairs  
-**Status:** NO-GO · in progress  
+**Status:** NO-GO · A1–A4 reports in · pack assembly · **aguarda C3**  
 **Commander:** C1 (Fleaber Project)  
-**Updated:** 2026-12-01 Europe/Lisbon · A4
+**Updated:** 2026-12-01 Europe/Lisbon · A4 second-pass
 
 ## Objectives
 
-1. Recover C1 operational/documentary continuity (indexes, continuity files, selective ZIP research).  
-2. Fully complete repairs requested in 304 **not yet proven complete** — reconcile every 304 obligation and every 303/inherited finding in scope.
+1. Recover C1 operational/documentary continuity.  
+2. Fully reconcile 304 obligations + 303/inherited findings; push remaining repairs via A1–A3; independent A4 cross-cut.
 
-## Agent scopes
+## Agent status
 
-| Agent | Scope |
-|-------|-------|
-| A1 | Payments & financial security |
-| A2 | Reservations, orders, logistics |
-| A3 | App, Hub, UX |
-| A4 | Independent cross-cutting review (this) |
+| Agent | Report | PR |
+|-------|--------|----|
+| A1 | `A1_REPORT.md` | #2 |
+| A2 | `A2_REPORT.md` | #4 |
+| A3 | `A3_REPORT.md` | #3 |
+| A4 | `A4_REPORT.md` + `A4_REPORT_SECOND_PASS.md` | #1 |
 
-## A4 status
+## Pack
 
-- Independent draft: **READY** (`A4_REPORT.md`)  
-- Reconciliation tables: **READY** (`304_RECONCILIATION.csv`, `FINDINGS_RECONCILIATION.csv`)  
-- AUDIT_HANDOFF seed for C3: **READY**  
-- Second-pass vs A1–A3 conclusions: **deferred** until sibling reports exist  
-- Manual resume note: owner **#60 tips/rifas** in live
+`00-fleahub-zips/307-C1-CONTINUIDADE-CONCLUSAO-INTEGRAL-304.zip` (+ SHA256)
 
 ## Non-goals
 
-- Fake PASS  
-- Shrinking matrix/lista denominators  
-- Commanding C3 (other Cursor)  
-- Activating DPD comercial / Stripe live
+Fake PASS · shrinking denominators · commanding C3 · DPD comercial / Stripe live

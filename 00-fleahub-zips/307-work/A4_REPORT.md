@@ -111,10 +111,9 @@ A4 **forbids** shrinking these denominators or converting PARTIAL/BLOCKED into P
 
 ## 4. Second-pass vs A1–A3 (status)
 
-**Independent draft complete first.**  
-At write time, `A1_REPORT.md` / `A2_REPORT.md` / `A3_REPORT.md` were **not** present under `307-work/`.  
+**Independent draft completed first** (siblings absent at draft time).  
 
-→ **Second-pass omission check: deferred.** When sibling reports land, A4 will label a clearly marked addendum `A4_REPORT_SECOND_PASS.md` (or section) without rewriting this independent baseline.
+→ **SECOND-PASS DONE:** see `A4_REPORT_SECOND_PASS.md` (omissions, conflicts, fake-PASS risks, incomplete cycles). Independent baseline above is **not** rewritten.
 
 ---
 

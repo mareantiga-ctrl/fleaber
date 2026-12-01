@@ -1,43 +1,35 @@
 # OPEN_FINDINGS — snapshot (Mission 307 / A4)
 
-**Updated:** 2026-12-01 Europe/Lisbon · A4  
-**Authority detail:** `00-fleahub-zips/307-work/FINDINGS_RECONCILIATION.csv` + `304_RECONCILIATION.csv`  
-**Rule:** C1 fix ≠ PASS independente.
+**Updated:** 2026-12-01 Europe/Lisbon · A4 **second-pass** (after A1–A3)  
+**Authority:** `FINDINGS_RECONCILIATION.csv` · `304_RECONCILIATION.csv` · `A4_REPORT.md` · `A4_REPORT_SECOND_PASS.md`  
+**Rule:** C1 fix ≠ PASS independente · **NO-GO**
 
-## Still FAIL / open (not closed by 304)
+## Still blocked / incomplete (cannot call done)
 
-- DPD intermediate states (trânsito/destino) + cycle skip before feedback  
-- Botões ciclo Hub largos (agenda)  
-- FB «Ver reservas» = saco → **Necessita decisão** Master  
-- Stripe return → Home vs Mensagens  
-- Cancel notification freshness  
-- CP autofill Hub (App OK)  
-- Resume expired session / orphan CS pay (302 claimed, 303 re-FAIL, 304 silent)  
-- Fresh guest Stripe settle E2E  
-- Stock/RLS residuals F-A4-301-003/004 · apex 404 · assorted RT-* still FAIL on lista  
-- Tips/rifas in live **#60 ADIADO**
+- **Bloqueado apply PROD:** A1 migration dispute grants + cancel notifs (`20261201120000_…`)  
+- **Redeploy pending:** `create-payment-intent` (resume fix) · `dpd-tracking-sync` (A2 phases)  
+- **Hub republish / Caddy:** search copy · apex `/` bridge · live still may show old search / apex 404 until publish  
+- **Tree-split:** A3 clean PR vs dirty product tree (landing/CP/App ⋮ may not be in one build)  
+- **Fresh guest Stripe TEST settle** — Necessita humano  
+- **Orphan CS pay** — Não testado live  
+- **19 hand `pago` stuck** — Necessita humano one-by-one (no mass force)  
+- **Wallet legado €37.50** — UI filtered; BD cleanup decision  
+- **F-A4-301-003/004** stock/RLS · assorted **RT-*** lista FAILs — omitted by A1–A3  
+- **Tips/rifas #60** — **ADIADO** (resume after P0/P1 retests)  
+- **FB Ver reservas** — code FB-only (3011); **Necessita decisão** Master to close agenda  
 
-## Corrigido aguarda reteste C3 (304 tech evidence only)
+## Corrigido aguarda reteste C3 (304 + 307 code — not PASS)
 
-- Guest anon ficha (GRANT)  
-- Conjuntos missing claim + phone modal  
-- Hand chat preview allowlist  
-- Cancel unpaid RPC  
-- Stripe abandon cleanup  
-- `entregue` → «Entregue»  
-- Avaliar CTA  
-- Marcar como enviado  
-- Hub desktop Bloquear/Denunciar  
-- Search copy «directos gravados»
+Guest ficha · conjuntos claim/phone · abandon Stripe · cancel unpaid RPC · hand preview (+ A2 RPC verify) · entregue label · Avaliar · Marcar enviado · **resume expired (A1 code)** · **Stripe → Mensagens (A1)** · **DPD phases (A2)** · **proposta forceNew (A2)** · **botões ciclo (A3)** · **saco dual-count (A3)** · **App ⋮ Builder (A3)** · **CP Hub (A3)** · Hub desktop denunciar · search «Artigos gravados» (A3; ≠ 304 wording)
 
-## Parcial
+## Fake-PASS risks (C3 must resist)
 
-- Proposta chat antigo (`forceNew` vs RELATORIO still open)  
-- Saco «neste live» (player copy vs GRAVADO/Hub re-FAIL)  
-- App ⋮ denunciar (302 claim / 303 FAIL_OWNER_APP)  
-- Dispute uploads aviso · wallet legacy €37.50
+- A1 “0 FAIL in scope” ≠ green payments  
+- A2 inherit stock PASS ≠ new 307 independent PASS  
+- A3 HTTP 200 assetlinks ≠ deep-link E2E  
+- “Fixed” in agent tables = code written only  
 
-## Matrix / lista (preserve)
+## Matrix / lista (preserve — do not shrink)
 
-- Matriz: **927** · FAIL **51** · PARTIAL **45** · BLOCKED **16**  
-- Lista CSV: **119** rows · do not shrink POR_TESTAR to match placar prose (38 vs 69 contradiction documented in A4_REPORT)
+- Matriz: **927** · FAIL **51** · PARTIAL **45** · BLOCKED **16** · PASS_ATUAL **570** · PASS_VALIDO **240**  
+- Lista CSV: **119** rows · POR_TESTAR placar drift documented in A4_REPORT (38 vs 69)

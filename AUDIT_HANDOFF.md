@@ -1,86 +1,96 @@
-# AUDIT_HANDOFF — seed for C3 (other Cursor)
+# AUDIT_HANDOFF — for C3 (other Cursor)
 
-**From:** Mission 307 · A4 independent review (Commander C1)  
+**From:** Mission 307 · A4 (independent + second-pass) · Commander C1  
 **To:** C3 auditor (separate Cursor) — **do not contact from this agent**  
-**Baseline claimed:** Hub `304-C1` · APK `3040` · Stripe TEST · DPD comercial OFF · **NO-GO**  
-**Last independent audit pack:** ZIP 303 · **Last repair pack:** ZIP 304  
-**Seeded:** 2026-12-01 Europe/Lisbon · no secrets
+**Baseline:** Hub live `304-C1` · APK TCL **3040** (A3) · Stripe TEST · DPD comercial OFF · **NO-GO**  
+**Packs:** ZIP 303 (last independent audit) · ZIP 304 (repair) · ZIP **307** (this continuity + agent work)  
+**Updated:** 2026-12-01 Europe/Lisbon · no secrets
 
 ---
 
 ## How to use
 
-1. Prefer local ZIPs under `00-fleahub-zips/` (303, 304) + this `307-work/` folder.  
-2. Read A4 tables first: `304_RECONCILIATION.csv`, `FINDINGS_RECONCILIATION.csv`, `A4_REPORT.md`.  
-3. Do **not** treat C1 “Corrigido” as PASS. Vocabulary: PASS independente | PASS manual proprietário | Verificação técnica C1 | Corrigido aguarda reteste C3 | FAIL | Parcial | …  
-4. **Preserve** matrix denominators (927 / FAIL 51 / PARTIAL 45 / BLOCKED 16). No shrinking.  
-5. Preserve `LISTA_TRABALHO_3011.csv` row history; update states with evidence, do not delete POR_TESTAR to match placar prose.
+1. Start with `RELATORIO_EXECUTIVO_DONO_307.md` (PT simple) + `A4_REPORT.md` + `A4_REPORT_SECOND_PASS.md`.  
+2. Tables: `304_RECONCILIATION.csv`, `FINDINGS_RECONCILIATION.csv`, `A2_FINDINGS_RECONCILIATION.csv`.  
+3. Agent reports: `A1_REPORT.md` … `A4_REPORT.md`. **C1 “Corrigido” ≠ PASS.**  
+4. **Preserve** matrix: 927 / FAIL 51 / PARTIAL 45 / BLOCKED 16 / PASS_ATUAL 570 / PASS_VALIDO 240.  
+5. Preserve `LISTA_TRABALHO_3011.csv` history (119 rows).
 
 ---
 
-## Must retest (P0 / money / guest)
+## Must apply / publish before trusting UI (blockers)
 
-| ID / topic | Why |
-|------------|-----|
-| Guest marketplace ficha anon | 304 GRANT claimed — prove UI |
-| Conjuntos claim + phone modal | 304 CPI + modal claimed |
-| Cancel unpaid (no money immutable error) | 304 RPC claimed |
-| Stripe abandon ≠ eternal pendente | 304 abandon claimed |
-| Fresh guest Stripe TEST settle | 302 recovery ≠ new purchase |
-| Resume expired / orphan CS | **Still FAIL after 302; 304 did not close** |
-| Hand «Encomenda enviada» chat | 304 allowlist claimed |
+1. Apply A1 migration `20261201120000_c1_307_a1_dispute_cancel_notif_batata.sql` to PROD.  
+2. Redeploy Edge: `create-payment-intent` (resume) · `dpd-tracking-sync` (phases).  
+3. Hub republish + Caddy/apex `index.html` (search copy, apex `/`).  
+4. Single APK build that includes **all** A1–A3 hunks (watch A3 tree-split).  
+5. Confirm `pubspec` versionCode matches device (today source often `+3020` vs APK 3040).
+
+---
+
+## Must retest (P0 / money)
+
+| Topic | Why |
+|-------|-----|
+| Guest ficha anon | 304 GRANT — prove UI |
+| Conjuntos claim + phone modal | 304/307 |
+| Cancel unpaid (no money immutable error) | 304 RPC |
+| Abandon Stripe ≠ eternal pendente | 304 |
+| **Resume after expire → new open session** | **A1 307 code — retest** |
+| Fresh guest Stripe TEST settle | Still Necessita humano |
+| Orphan CS pay / refund | Ainda Não testado |
+| Hand «Encomenda enviada» | 304 allowlist + A2 RPC verify — device E2E |
 
 ## Must retest (cycle / UX)
 
-| ID / topic | Why |
-|------------|-----|
-| Marcar como enviado after label | Claimed |
-| `entregue` shows «Entregue» | Claimed map |
-| Avaliar CTA clickable | Claimed |
-| DPD intermediate phases | **Still FAIL / open** |
-| Botões ciclo largura | **Still open agenda** |
-| Hub desktop Bloquear/Denunciar | Claimed |
-| App ⋮ Bloquear/Denunciar on APK 3040 | 303 FAIL_OWNER_APP |
-| Proposta new chat / footer | Parcial |
-| Saco «neste live» on GRAVADO + Hub | Parcial / re-FAIL 303 |
-| Search «directos gravados» | Claimed copy |
-| CP autofill Hub | **Still FAIL Hub** |
-| Stripe return destination | **Still open** |
-| Cancel notification freshness | **Still FAIL** |
+| Topic | Why |
+|-------|-----|
+| Marcar enviado · Entregue label · Avaliar | 304 |
+| **DPD phases** Aceite→Trânsito→Ponto→Entregue | **A2 307 — QA ordered events** |
+| Botões ciclo largura | A3 |
+| Hub desktop + **App ⋮** Bloquear/Denunciar | 304 + A3 Builder |
+| Proposta → chat novo + Mensagens | A2 |
+| Saco «0 neste live · N no saco» | A3 |
+| Search label after Hub republish | A3 «Artigos gravados» |
+| CP autofill Hub | A3 |
+| **Stripe return → Mensagens** | **A1 307** |
+| Cancel notif freshness | A1 mig — after apply |
 
-## Needs decision (not just retest)
+## Needs decision / human (not only retest)
 
-- Facebook «Ver reservas» vs saco Fleaber — Master + owner (`AGENDA_C1_MASTER_FB_RESERVAS.md`).  
-- Stripe return Home vs Mensagens — product expectation.  
-- Wallet legacy €37.50 / 18 paid hand inconsistencies — **no mass financial force**.
+- **Master:** FB «Ver reservas» agenda — ratify 3011 FB-only or override.  
+- **19 hand `pago` stuck** — unstick one-by-one; no mass force.  
+- **Wallet legado €37.50** — BD cleanup decision (UI already filters).  
+- Stock/RLS **F-A4-301-003/004** + residual **RT-*** — still open / out of 307 closes.  
 
 ---
 
 ## Manual request — resume #60 Tips / rifas
 
-**Owner pedido #60:** Tips / rifas **em directo** (live).  
-**Status:** **ADIADO** in 303 PAINEL / HANDOFF retoma — deferred while C1 repair ZIP prepared.  
-**C3 / owner resume:** after P0/P1 retests on APK/Hub 304+, run tips/rifas **in a live** (not only gravado).  
-**Note:** Owner #50 established tips/rifas **not** a bug when tested outside live — only #60 in-live remains.
+**Owner #60:** Tips / rifas **em directo** (live).  
+**Status:** **ADIADO** — not worked by A1–A3 (correct).  
+**Resume:** after P0/P1 retests on unified APK/Hub 307+, run tips/rifas **in a live**.  
+Owner #50: outside live is **not** a bug.
 
 ---
 
-## Artefacts for C3 pack
+## Fake-PASS risks for C3
 
-- `00-fleahub-zips/303-C3-AUDITORIA-C1-REPARACAO.zip`  
-- `00-fleahub-zips/304-C1-REPARACAO-INTEGRAL-DEFEITOS-REGRESSOES-303.zip`  
-- `00-fleahub-zips/307-work/A4_REPORT.md`  
-- `00-fleahub-zips/307-work/304_RECONCILIATION.csv`  
-- `00-fleahub-zips/307-work/FINDINGS_RECONCILIATION.csv`  
-- Continuity: `00-fleahub-zips/307-work/continuity/`  
-- Device proof: confirm **versionCode 3040** on TCL/Redmi and live Hub `version.json` stamp `304-C1` (A4 saw files only).  
-- Watch **pubspec `+3020` vs APK 3040** mismatch before trusting source tree builds.
+- Do not treat A1 “0 FAIL in scope”, A2 inherited stock PASS, or A3 HTTP 200 as commercial PASS.  
+- Do not shrink matrix FAIL/PARTIAL/BLOCKED.  
+- Incomplete cycles without BD + both surfaces = not PASS.
 
 ---
 
-## Explicit non-goals for C3 handoff consumers
+## PRs
 
-- Do not activate DPD comercial for proofs.  
-- Do not reopen soft-hold / €1 min / 40% floor.  
-- Do not leave lives active after tests.  
-- Do not weaken RLS / stream keys / webhook verify to force green.
+| # | Agent | URL |
+|---|-------|-----|
+| 1 | A4 | https://github.com/mareantiga-ctrl/fleaber/pull/1 |
+| 2 | A1 | https://github.com/mareantiga-ctrl/fleaber/pull/2 |
+| 3 | A3 | https://github.com/mareantiga-ctrl/fleaber/pull/3 |
+| 4 | A2 | https://github.com/mareantiga-ctrl/fleaber/pull/4 |
+
+## Non-goals
+
+No DPD comercial · no soft-hold / €1 / 40% · no live streams left on · no RLS weaken · no secrets in packs.

@@ -1,0 +1,248 @@
+﻿# Mission 268.2 — production Caddy for fleaber.pt on OVH VPS.
+# Apex + www → HTTPS (Let's Encrypt automatic). HTTP→HTTPS by Caddy.
+# Do NOT touch Amen MX / SPF / DKIM / DMARC.
+
+{
+	email ops-tls@fleaber.pt
+}
+
+fleaber.pt, www.fleaber.pt {
+	encode gzip zstd
+	root * /var/www/fleaber-pt/current
+
+	# Canonical host: www → apex
+	# Mission 278.1 — DO NOT redirect Digital Asset Links / AASA (Google DAL
+	# refuses redirects → www stays Status:ask and blocks App Links verify).
+	@wwwCanon {
+		host www.fleaber.pt
+		not path /.well-known/assetlinks.json
+		not path /.well-known/apple-app-site-association
+	}
+	redir @wwwCanon https://fleaber.pt{uri} permanent
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "geolocation=(), microphone=(), camera=()"
+		Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://image.mux.com https://*.mux.com https://images.unsplash.com https://*.unsplash.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.stripe.com https://*.livekit.cloud wss://*.livekit.cloud https://*.mux.com https://stream.mux.com https://www.gstatic.com https://fonts.gstatic.com; media-src 'self' blob: https://*.mux.com https://stream.mux.com; frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://checkout.stripe.com https://player.mux.com; worker-src 'self' blob:;"
+		-Server
+	}
+
+	handle /.well-known/acme-challenge/* {
+		file_server
+	}
+
+	handle /.well-known/assetlinks.json {
+		header Content-Type application/json
+		file_server
+	}
+
+	handle /.well-known/* {
+		file_server
+	}
+
+	# Mission 270 — real ops/meta (must not SPA-mask)
+	handle /health {
+		header Content-Type text/plain
+		file_server
+	}
+	handle /version.json {
+		header Content-Type application/json
+		file_server
+	}
+	handle /manifest.json {
+		header Content-Type application/json
+		file_server
+	}
+	handle /fleahub/version.json {
+		header Content-Type application/json
+		file_server
+	}
+	# C1-289 F-A3-288-004 / F-A1-288-010 — SEO + App Links must not SPA soft-404
+	handle /robots.txt {
+		header Content-Type text/plain
+		file_server
+	}
+	handle /sitemap.xml {
+		header Content-Type application/xml
+		file_server
+	}
+	# 273-C3: /fleahub/manifest.json must not fall through to SPA index.html
+	handle /fleahub/manifest.json {
+		header Content-Type application/json
+		rewrite * /fleahub/manifest.json
+		file_server
+	}
+
+	# Mission 276 (C-F04) — canonical Flutter assets live under /fleahub/; root
+	# marketing SPA must not return HTML for binary paths (wrong Content-Type).
+	handle /icons/* {
+		rewrite * /fleahub{uri}
+		file_server
+	}
+	handle /canvaskit/* {
+		rewrite * /fleahub{uri}
+		file_server
+	}
+	@flutterRoot path /flutter.js /flutter_bootstrap.js /flutter_service_worker.js /main.dart.js
+	handle @flutterRoot {
+		rewrite * /fleahub{uri}
+		file_server
+	}
+
+	redir /fleahub /fleahub/ permanent
+	redir /privacy /privacy.html permanent
+	redir /terms /terms.html permanent
+	redir /refunds /refunds.html permanent
+	redir /cookies /cookies.html permanent
+	redir /data-deletion /data-deletion.html permanent
+	redir /login /fleahub/login/ 302
+	redir /register /fleahub/registo/ 302
+	redir /registo /fleahub/registo/ 302
+	# C1-298.3.1 / F-A4-2971-005 — EN/PT apex → destinos precisos (não dump landing)
+	redir /marketplace /fleahub/marketplace 302
+	redir /encomendas /fleahub/minhasEncomendas 302
+	redir /orders /fleahub/minhasEncomendas 302
+	redir /mensagens /fleahub/listaConversas 302
+	redir /perfil /fleahub/perfil 302
+	redir /wallet /fleahub/wallet 302
+	redir /carteira /fleahub/wallet 302
+	# C1-300 — saco/bag → tab marketplace (não diretos); /direto alias PT
+	redir /bag /fleahub/?tab=marketplace 302
+	redir /saco /fleahub/?tab=marketplace 302
+	redir /live /fleahub/?tab=diretos 302
+	redir /diretos /fleahub/?tab=diretos 302
+	redir /direto /fleahub/?tab=diretos 302
+	# C1-300 / F-A2-299-004 — apex → /fleahub/… (index.html path→hash bridge)
+	# C1-302 / F-A2-3011-006: preservar query (cs, oid, token) no redirect.
+	redir /g/pay /fleahub/g/pay?{query} 302
+	@apexGPay path_regexp apexgpay ^/g/pay(/.*)?$
+	redir @apexGPay /fleahub{re.apexgpay.0}?{query} 302
+	# Profile aliases (/u/x → /fleahub/u/x → #/u/x or handle)
+	@apexU path_regexp apexu ^/u/(.+)$
+	redir @apexU /fleahub/u/{re.apexu.1} 302
+	@apexAt path_regexp apexat ^/@(.+)$
+	redir @apexAt /fleahub/@{re.apexat.1} 302
+	@apexShop path_regexp apexshop ^/shop(/.*)?$
+	redir @apexShop /fleahub{re.apexshop.1} 302
+	redir /redefinir-senha /redefinir-senha/ 308
+	redir /auth-callback /auth-callback/ 308
+
+	handle /redefinir-senha/* {
+		rewrite * /redefinir-senha/index.html
+		file_server
+	}
+
+	handle /auth-callback/* {
+		rewrite * /auth-callback/index.html
+		file_server
+	}
+
+	# Mission 278 / F-S1-02 — Flutter assets must NEVER fall through to SPA HTML
+	# (missing AssetManifest.json previously returned index.html → blank Hub).
+	handle /fleahub/assets/AssetManifest.json {
+		rewrite * /fleahub/assets/AssetManifest.bin.json
+		header Content-Type application/json
+		file_server
+	}
+	# C1-300 / F-A4-299-027 — Flutter may request assets/jsons/… when base-href
+	# is wrong; mirror under assets/assets/… which is the real build layout.
+	handle /fleahub/assets/jsons/* {
+		rewrite * /fleahub/assets/assets/jsons/{path.file}
+		file_server
+	}
+	handle /fleahub/assets/live_covers/* {
+		rewrite * /fleahub/assets/assets/live_covers/{path.file}
+		file_server
+	}
+	handle /fleahub/assets/* {
+		@missingFleahubAsset {
+			not file
+		}
+		handle @missingFleahubAsset {
+			respond "Not Found" 404
+		}
+		file_server
+	}
+	handle /fleahub/canvaskit/* {
+		@missingCk {
+			not file
+		}
+		handle @missingCk {
+			respond "Not Found" 404
+		}
+		file_server
+	}
+
+	handle /fleahub/* {
+		try_files {path} /fleahub/index.html
+		file_server
+	}
+
+	@sellerSection path_regexp sellersec ^/([A-Za-z0-9][A-Za-z0-9_-]{1,62})/(live|shop|reviews)/?$
+	redir @sellerSection /fleahub/?_h={re.sellersec.1}&_s={re.sellersec.2} 302
+
+	# Missing static assets → real 404 (not SPA index)
+	@missingAssets {
+		path /assets/*
+		not file
+	}
+	handle @missingAssets {
+		respond "Not Found" 404
+	}
+
+	handle /assets/* {
+		file_server
+	}
+
+	# C1-298 / F-A2-297-002: apex /stripe-success → Hub (preserva query).
+	handle /stripe-success {
+		redir * /fleahub/stripe-success?{http.request.uri.query} 302
+	}
+	handle /stripe-success/ {
+		redir * /fleahub/stripe-success?{http.request.uri.query} 302
+	}
+	handle /stripe-success/* {
+		redir * /fleahub/stripe-success?{http.request.uri.query} 302
+	}
+	# C1-300 — apex /stripe-cancel (symmetric to success)
+	handle /stripe-cancel {
+		redir * /fleahub/stripe-cancel?{http.request.uri.query} 302
+	}
+	handle /stripe-cancel/ {
+		redir * /fleahub/stripe-cancel?{http.request.uri.query} 302
+	}
+	handle /stripe-cancel/* {
+		redir * /fleahub/stripe-cancel?{http.request.uri.query} 302
+	}
+
+	handle /productDetails/* {
+		try_files {path} /productDetails/index.html
+		file_server
+	}
+
+	# C1-307.1 / OM-APEX-ROOT: se faltar index.html no deploy, não devolver 404 no `/`.
+	# Com index.html presente, o handle abaixo serve o bridge (200 → /fleahub/).
+	@apexRoot path /
+	handle @apexRoot {
+		try_files /index.html
+		@missingApexIndex {
+			not file
+		}
+		handle @missingApexIndex {
+			redir * /fleahub/{http.request.uri.query} 302
+		}
+		file_server
+	}
+
+	handle {
+		try_files {path} {path}/ {path}.html /index.html
+		file_server
+	}
+
+	log {
+		output file /var/log/caddy/fleaber-pt.access.log
+	}
+}

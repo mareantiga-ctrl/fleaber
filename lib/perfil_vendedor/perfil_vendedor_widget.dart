@@ -10,6 +10,8 @@ import '/utils/fleaber_grid_spacing.dart';
 import '/widgets/marketplace_product_card.dart';
 import '/widgets/profile_avatar.dart';
 import '/utils/seller_vacation_mode.dart';
+import '/utils/fleaber_user_moderation.dart';
+import '/hub/hub_account_routes.dart';
 import '/widgets/profile_lives_tab.dart';
 import '/widgets/fleaber_verification_badges.dart';
 import 'package:flutter/material.dart';
@@ -292,24 +294,50 @@ class _PerfilVendedorWidgetState extends State<PerfilVendedorWidget>
               actions: [
                 Padding(
                   padding: EdgeInsetsDirectional.fromSTEB(8.0, 0.0, 8.0, 0.0),
-                  child: FlutterFlowIconButton(
-                    borderColor: Colors.transparent,
-                    borderRadius: 22.0,
-                    borderWidth: 0.0,
-                    buttonSize: 44.0,
-                    icon: Icon(
-                      widget.sellerID == currentUserUid
-                          ? Icons.settings_outlined
-                          : Icons.more_vert_outlined,
-                      color: Color(0xFF111111),
-                      size: 24.0,
-                    ),
-                    onPressed: () {
-                      if (widget.sellerID == currentUserUid) {
-                        context.pushNamed(ContaDefinicoesWidget.routeName);
-                        return;
-                      }
-                      print('IconButton pressed ...');
+                  // C1-307.1 / F-A3-303-DENUNCIAR-APP: Builder = posição do ⋮.
+                  child: Builder(
+                    builder: (btnContext) {
+                      return FlutterFlowIconButton(
+                        borderColor: Colors.transparent,
+                        borderRadius: 22.0,
+                        borderWidth: 0.0,
+                        buttonSize: 44.0,
+                        icon: Icon(
+                          widget.sellerID == currentUserUid
+                              ? Icons.settings_outlined
+                              : Icons.more_vert_outlined,
+                          color: Color(0xFF111111),
+                          size: 24.0,
+                        ),
+                        onPressed: () async {
+                          if (widget.sellerID == currentUserUid) {
+                            HubAccountRoutes.openContaDefinicoes(context);
+                            return;
+                          }
+                          final box =
+                              btnContext.findRenderObject() as RenderBox?;
+                          final overlay = Overlay.of(btnContext)
+                              .context
+                              .findRenderObject() as RenderBox?;
+                          if (box == null || overlay == null) return;
+                          final topLeft = box.localToGlobal(
+                            Offset.zero,
+                            ancestor: overlay,
+                          );
+                          await showFleaberUserModerationMenu(
+                            context: context,
+                            targetUserId: widget.sellerID ?? '',
+                            position: RelativeRect.fromLTRB(
+                              topLeft.dx,
+                              topLeft.dy + box.size.height,
+                              overlay.size.width -
+                                  topLeft.dx -
+                                  box.size.width,
+                              0,
+                            ),
+                          );
+                        },
+                      );
                     },
                   ),
                 ),

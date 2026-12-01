@@ -14,6 +14,7 @@ import '/utils/fleaber_logger.dart';
 import '/utils/fleaber_radius.dart';
 import '/utils/profile_patch_service.dart';
 import '/utils/profile_shipping_requirements.dart';
+import '/utils/pt_postal.dart';
 import '/widgets/fleaber_primary_button.dart';
 import '/widgets/fleaber_verification_badges.dart';
 import '/widgets/profile_avatar.dart';
@@ -142,6 +143,20 @@ class _ContaDefinicoesWidgetState extends State<ContaDefinicoesWidget> {
             : 'PT';
     _mbWayCtrl.text = profile?.mbWay ?? '';
     _ibanCtrl.text = profile?.iban ?? '';
+    // C1-307.1 / F-A3-303-CP-AUTOFILL-HUB: CP sem localidade → autofill ao load.
+    unawaited(_autofillCityFromPostalIfNeeded());
+  }
+
+  Future<void> _autofillCityFromPostalIfNeeded() async {
+    final n = normalizePtPostalCode(_shippingPostalCtrl.text);
+    if (n == null) return;
+    if (_shippingCityCtrl.text.trim().isNotEmpty) return;
+    final look = await lookupPtPostal(n);
+    if (!mounted || look == null) return;
+    final still = normalizePtPostalCode(_shippingPostalCtrl.text) ?? '';
+    if (still != n) return;
+    if (_shippingCityCtrl.text.trim().isNotEmpty) return;
+    setState(() => _shippingCityCtrl.text = look.locality);
   }
 
   Future<void> _load() async {
@@ -802,11 +817,40 @@ class _ContaDefinicoesWidgetState extends State<ContaDefinicoesWidget> {
                     'Código postal',
                     Icons.markunread_mailbox_outlined,
                     keyboard: TextInputType.text,
+                    hint: '1000-001',
+                    helper:
+                        'Formato NNNN-NNN. A localidade pode preencher-se sozinha.',
+                    onChanged: (raw) async {
+                      final n = normalizePtPostalCode(raw);
+                      if (n == null) return;
+                      if (n != _shippingPostalCtrl.text.trim()) {
+                        _shippingPostalCtrl.value = TextEditingValue(
+                          text: n,
+                          selection:
+                              TextSelection.collapsed(offset: n.length),
+                        );
+                      }
+                      if (_shippingCityCtrl.text.isNotEmpty) {
+                        setState(() => _shippingCityCtrl.text = '');
+                      }
+                      final look = await lookupPtPostal(n);
+                      if (!mounted || look == null) return;
+                      final still =
+                          normalizePtPostalCode(_shippingPostalCtrl.text) ??
+                              '';
+                      if (still != n) return;
+                      setState(() => _shippingCityCtrl.text = look.locality);
+                    },
+                    onEditingComplete: () {
+                      unawaited(_autofillCityFromPostalIfNeeded());
+                    },
                   ),
                   _field(
                     _shippingCityCtrl,
                     'Localidade',
                     Icons.location_city_outlined,
+                    helper:
+                        'Ao mudar o CP, a localidade actualiza-se automaticamente.',
                   ),
                   _field(
                     _shippingCountryCtrl,
@@ -1102,6 +1146,7 @@ class _ContaDefinicoesWidgetState extends State<ContaDefinicoesWidget> {
     String? helper,
     String? Function(String?)? validator,
     void Function(String)? onChanged,
+    VoidCallback? onEditingComplete,
     TextCapitalization textCapitalization = TextCapitalization.none,
   }) {
     return Padding(
@@ -1115,6 +1160,7 @@ class _ContaDefinicoesWidgetState extends State<ContaDefinicoesWidget> {
           labelText: label,
           hintText: hint,
           helperText: helper,
+          helperMaxLines: 2,
           prefixIcon: Icon(icon, color: FleaberColors.teal, size: 20),
           filled: true,
           fillColor: FleaberColors.bgTint,
@@ -1127,6 +1173,7 @@ class _ContaDefinicoesWidgetState extends State<ContaDefinicoesWidget> {
         style: GoogleFonts.inter(color: const Color(0xFF101518)),
         validator: validator,
         onChanged: onChanged,
+        onEditingComplete: onEditingComplete,
       ),
     );
   }

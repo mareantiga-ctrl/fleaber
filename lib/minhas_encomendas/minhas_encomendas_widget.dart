@@ -120,7 +120,7 @@ class _MinhasEncomendasWidgetState extends State<MinhasEncomendasWidget>
       if (rows.isEmpty) {
         setState(() {
           _focusBanner =
-              'Não encontrámos esta encomenda na tua conta.';
+              'Esta reserva já não está activa. Abre Encomendas para ver o estado actual.';
           _focusOrderId = null;
           _focusReady = true;
         });
@@ -138,6 +138,21 @@ class _MinhasEncomendasWidgetState extends State<MinhasEncomendasWidget>
         setState(() {
           _focusBanner =
               'Não tens permissão para ver esta encomenda.';
+          _focusOrderId = null;
+          _focusReady = true;
+        });
+        return;
+      }
+      final st = (order.status ?? '').trim().toLowerCase();
+      if (st == 'cancelado' ||
+          st == 'cancelled' ||
+          st == 'canceled' ||
+          st == 'expirado' ||
+          st == 'expired' ||
+          st == 'cancelado_reembolsado') {
+        setState(() {
+          _focusBanner =
+              'Esta reserva foi cancelada ou expirou. Já não precisa de pagamento.';
           _focusOrderId = null;
           _focusReady = true;
         });
@@ -490,8 +505,21 @@ class _OrdersListTabState extends State<_OrdersListTab>
       'cancelados=$nCancel',
     );
 
-    final productsById = await _productsForOrders(orders);
-    return _TabOrdersPayload(orders, productsById);
+    // C1-294 F-C3-2932-002: activas (pago/enviado/…) antes de canceladas;
+    // dentro de cada grupo mantém created_at desc.
+    final active = <OrdersRow>[];
+    final cancelled = <OrdersRow>[];
+    for (final o in orders) {
+      if (orderIsCancelled(orderStatusRawFromData(o.data))) {
+        cancelled.add(o);
+      } else {
+        active.add(o);
+      }
+    }
+    final sorted = <OrdersRow>[...active, ...cancelled];
+
+    final productsById = await _productsForOrders(sorted);
+    return _TabOrdersPayload(sorted, productsById);
   }
 
   @override
@@ -1521,8 +1549,14 @@ class _OrderRowTileState extends State<_OrderRowTile> {
       orderStatusRawFromData(widget.order.data),
       shippingMethod: widget.order.shippingMethod,
       paymentMethod: widget.order.paymentMethod,
+      isLiveHold: _orderHasLiveHoldContext(widget.order),
+      dpdPhase: widget.order.dpdPhase,
     );
   }
+
+  bool _orderHasLiveHoldContext(OrdersRow o) =>
+      (o.liveId ?? '').trim().isNotEmpty ||
+      (o.liveItemId ?? '').trim().isNotEmpty;
 
   String _priceLabel() {
     final t = widget.order.priceTotal;
@@ -1740,15 +1774,26 @@ class _OrderRowTileState extends State<_OrderRowTile> {
       return;
     }
 
+    final awaitingPaymentOnly = orderReservaPendenteIsPaymentPending(
+      paymentMethod: widget.order.paymentMethod,
+      isLiveHold: _orderHasLiveHoldContext(widget.order),
+    );
     final confirm = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: FleaberRadius.circularMd),
-        title: _confirmDialogTitle('Cancelar pedido de reserva?'),
+        title: _confirmDialogTitle(
+          awaitingPaymentOnly
+              ? 'Cancelar compra pendente?'
+              : 'Cancelar pedido de reserva?',
+        ),
         content: Text(
-          'Queres cancelar este pedido? Deixas de aguardar resposta do vendedor '
-          'e a encomenda fica anulada. Esta ação não pode ser desfeita.',
+          awaitingPaymentOnly
+              ? 'Queres cancelar esta compra? Deixas de aguardar pagamento '
+                  'e a encomenda fica anulada. Esta ação não pode ser desfeita.'
+              : 'Queres cancelar este pedido? Deixas de aguardar resposta do vendedor '
+                  'e a encomenda fica anulada. Esta ação não pode ser desfeita.',
           style: GoogleFonts.inter(
             fontSize: 14,
             height: 1.4,

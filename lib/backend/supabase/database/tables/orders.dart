@@ -78,4 +78,91 @@ class OrdersRow extends SupabaseDataRow {
 
   String? get liveItemId => getField<String>('live_item_id');
   set liveItemId(String? value) => setField<String>('live_item_id', value);
+
+  String? get bundleId => getField<String>('bundle_id');
+  set bundleId(String? value) => setField<String>('bundle_id', value);
+
+  String? get stripeCheckoutSessionId =>
+      getField<String>('stripe_checkout_session_id');
+  set stripeCheckoutSessionId(String? value) =>
+      setField<String>('stripe_checkout_session_id', value);
+
+  String? get stripePaymentIntentId =>
+      getField<String>('stripe_payment_intent_id');
+  set stripePaymentIntentId(String? value) =>
+      setField<String>('stripe_payment_intent_id', value);
+
+  String? get stripeRefundId => getField<String>('stripe_refund_id');
+  set stripeRefundId(String? value) =>
+      setField<String>('stripe_refund_id', value);
+
+  DateTime? get stripeRefundedAt => getField<DateTime>('stripe_refunded_at');
+  set stripeRefundedAt(DateTime? value) =>
+      setField<DateTime>('stripe_refunded_at', value);
+
+  /// ZIP 128 — c2c | b2c (snapshot)
+  String? get commerceChannel => getField<String>('commerce_channel');
+  set commerceChannel(String? value) =>
+      setField<String>('commerce_channel', value);
+
+  bool get sellerProfessionalAtPay =>
+      getField<bool>('seller_professional_at_pay') == true;
+
+  String? get withdrawalExceptionCode =>
+      getField<String>('withdrawal_exception_code');
+
+  DateTime? get consumerWithdrawalDeadlineAt =>
+      getField<DateTime>('consumer_withdrawal_deadline_at');
+
+  DateTime? get fundsHoldUntil => getField<DateTime>('funds_hold_until');
+
+  String? get consumerWithdrawalStatus =>
+      getField<String>('consumer_withdrawal_status');
+
+  String? get stripeDisputeStatus =>
+      getField<String>('stripe_dispute_status');
+
+  bool get isB2cChannel =>
+      (commerceChannel ?? '').trim().toLowerCase() == 'b2c';
+
+  String? get deliveryPointRef => getField<String>('delivery_point_ref');
+  String? get deliveryPointProvider =>
+      getField<String>('delivery_point_provider');
+  String? get deliveryPointLabel => getField<String>('delivery_point_label');
+
+  String? get dpdService => getField<String>('dpd_service');
+  String? get dpdExpeditionId => getField<String>('dpd_expedition_id');
+  String? get dpdTrackingCode => getField<String>('dpd_tracking_code');
+  String? get dpdLabelUrl => getField<String>('dpd_label_url');
+  String? get dpdLastError => getField<String>('dpd_last_error');
+  DateTime? get dpdCreatedAt => getField<DateTime>('dpd_created_at');
+  DateTime? get dpdAcceptAt => getField<DateTime>('dpd_accept_at');
+  DateTime? get dpdDeliveredAt => getField<DateTime>('dpd_delivered_at');
+  /// C1-307 A2: labeled|accept|transit|pickup|delivered (nullable).
+  String? get dpdPhase => getField<String>('dpd_phase');
+  DateTime? get dpdTransitAt => getField<DateTime>('dpd_transit_at');
+  DateTime? get dpdPickupAt => getField<DateTime>('dpd_pickup_at');
+  double? get shippingWeightKg => getField<double>('shipping_weight_kg');
+  String? get shippingWeightBand => getField<String>('shipping_weight_band');
+  double? get shippingWeightChargedKg =>
+      getField<double>('shipping_weight_charged_kg');
+  String? get shippingWeightChargedBand =>
+      getField<String>('shipping_weight_charged_band');
+  double? get shippingWeightActualKg =>
+      getField<double>('shipping_weight_actual_kg');
+  String? get shippingWeightActualBand =>
+      getField<String>('shipping_weight_actual_band');
+  String? get shippingModality => getField<String>('shipping_modality');
+  int? get shippingCentsCharged => getField<int>('shipping_cents_charged');
+  String? get weightConfirmStatus => getField<String>('weight_confirm_status');
+  String? get shippingDeltaStatus => getField<String>('shipping_delta_status');
+  DateTime? get weightConfirmDeadlineAt =>
+      getField<DateTime>('weight_confirm_deadline_at');
+  DateTime? get shipByAt => getField<DateTime>('ship_by_at');
+  DateTime? get shipClockPausedAt =>
+      getField<DateTime>('ship_clock_paused_at');
+  bool get shippingFreeBySeller =>
+      getField<bool>('shipping_free_by_seller') == true;
+  bool get shippingQuotePending =>
+      getField<bool>('shipping_quote_pending') == true;
 }

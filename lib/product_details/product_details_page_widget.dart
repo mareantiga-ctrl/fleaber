@@ -24,6 +24,7 @@ import '/marketplace_feed_refresh.dart';
 import '/hub/hub_actions.dart';
 import '/utils/fee_calculator.dart';
 import '/utils/fleaber_commerce_checkout.dart';
+import '/utils/fleaber_checkout_idempotency.dart';
 import '/widgets/batata_cached_image.dart';
 import '/widgets/profile_avatar.dart';
 import '/batata_bundle_discounts.dart';
@@ -40,6 +41,7 @@ import '/hub/widgets/fleahub_site_chrome.dart';
 import '/widgets/professional_seller_badge.dart';
 import '/widgets/seller_consumer_rights_notice.dart';
 import '/widgets/fleaber_checkout_ui.dart';
+import '/widgets/fleaber_primary_button.dart';
 import '/widgets/dpd_pickup_picker_sheet.dart';
 import '/utils/dpd_pudo_service.dart';
 import '/utils/dpd_shipping_rates.dart';
@@ -81,6 +83,47 @@ class ProductDetailsPageWidget extends StatefulWidget {
 
   static const String routeName = 'ProductDetails';
   static const String routePath = '/productDetails';
+
+  /// URL canónica com `product_id` — sobrevive a refresh/restauração Android sem `extra`.
+  static String routeLocationForProductId(String productId) {
+    final id = productId.trim();
+    return '$routePath?product_id=${Uri.encodeComponent(id)}';
+  }
+
+  /// Navegação segura Marketplace/favoritos/perfil: query + extra (preview imediato).
+  static Future<T?> pushForProduct<T extends Object?>(
+    BuildContext context,
+    ProductsRow product, {
+    bool openCheckoutSheet = false,
+    double? agreedOfferPriceEur,
+    String? originLiveId,
+    String? originPlaybackId,
+    bool? originIsLive,
+    String? originSellerId,
+    String? originLiveItemId,
+    String? originReservationRequestId,
+    int? originPayQty,
+  }) {
+    final id = product.id?.trim() ?? '';
+    if (id.isEmpty) {
+      return Future<T?>.value(null);
+    }
+    return context.push<T>(
+      routeLocationForProductId(id),
+      extra: routeExtraForProduct(
+        product,
+        openCheckoutSheet: openCheckoutSheet,
+        agreedOfferPriceEur: agreedOfferPriceEur,
+        originLiveId: originLiveId,
+        originPlaybackId: originPlaybackId,
+        originIsLive: originIsLive,
+        originSellerId: originSellerId,
+        originLiveItemId: originLiveItemId,
+        originReservationRequestId: originReservationRequestId,
+        originPayQty: originPayQty,
+      ),
+    );
+  }
 
   /// Chave em `extra` do GoRouter para o mapa do produto (evita passar [ProductsRow] cru no `extra`).
   static const String routeExtraProductKey = '__fleaber_product_row__';
@@ -232,6 +275,8 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
   ProductsRow? _liveProduct;
   /// Até a 1.ª leitura fiável da BD, não mostrar «Comprar» com dados stale do `extra`.
   bool _blockingProductSync = true;
+  /// Falha de rede/BD ao sincronizar — nunca ecrã branco silencioso.
+  bool _productSyncFailed = false;
   bool _sellerOnVacation = false;
   bool _isFavoritedByMe = false;
   int? _favoritesCountOverride;
@@ -456,13 +501,30 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
     if (amount == null || !mounted) return;
 
     try {
-      await createBuyerPriceOffer(product: product, amountEur: amount);
+      final offer =
+          await createBuyerPriceOffer(product: product, amountEur: amount);
+      if (!mounted) return;
+      final sellerId = (product.sellerId ?? '').trim();
+      final chatId = (offer.chatId ?? '').trim();
+      if (sellerId.isNotEmpty) {
+        try {
+          await openH10Conversation(
+            context,
+            otherUserId: sellerId,
+            chatId: chatId.isEmpty ? null : chatId,
+            productId: product.id,
+          );
+          return;
+        } catch (_) {
+          // Fallback copy se a navegação H10 falhar.
+        }
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             'Proposta de ${formatEuros(amount)} enviada. '
-            'O vendedor responde no chat.',
+            'Abre Mensagens para ver.',
           ),
         ),
       );
@@ -478,6 +540,13 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
     if (_blockingProductSync || product.isSold) return;
     if (_isOwnListing(product)) return;
     if (_sellerOnVacation) return;
+    // D17-F001: checkout exige autenticação — sem sheet de pagamento para guest.
+    if (currentUserUid.isEmpty) {
+      if (!mounted) return;
+      final returnTo = GoRouterState.of(context).uri.toString();
+      HubActions.openLoginForReturn(context, returnTo: returnTo);
+      return;
+    }
     _showCheckoutSheet(
       product,
       overrideItemPriceEur: _agreedOfferPriceEur,
@@ -569,6 +638,12 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
   }) async {
     if (_isOwnListing(product)) return;
     if (_sellerOnVacation) return;
+    if (currentUserUid.isEmpty) {
+      if (!mounted) return;
+      final returnTo = GoRouterState.of(context).uri.toString();
+      HubActions.openLoginForReturn(context, returnTo: returnTo);
+      return;
+    }
     const shippingCarrier = kFleaberShippingCarrierMethod;
     const shippingHand = kFleaberShippingHandMethod;
     const paymentInApp = 'Pagamento na app';
@@ -1241,19 +1316,18 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
       },
     );
 
-    final opened = await fleaberLaunchStripeCheckout(
-      result.checkoutUrl,
-      context: {
+    // C1-294d: Intent nativo (Chrome) — sem snackbar falso nem sheet forçado.
+    // Sheet «Abrir pagamento» só se o open falhar de verdade.
+    if (!mounted) return false;
+    return fleaberEnsureStripeCheckoutOpened(
+      context,
+      checkoutUrl: result.checkoutUrl,
+      logContext: {
         'order_id': orderId,
         'session_id': result.checkoutSessionId,
         'source': 'product_details',
       },
     );
-    if (!opened) {
-      await FleaberStripeCheckoutContext.clear();
-      throw Exception('Não foi possível abrir o checkout Stripe.');
-    }
-    return true;
   }
 
   /// Reserva pendente ou aceite (`reservado`) do comprador actual neste artigo.
@@ -1596,10 +1670,24 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
       );
 
       // D3-F-001 / C10 / ZIP222: motor canónico — sem INSERT REST em orders.
-      final qty = quantity < 1 ? 1 : quantity;
-      final idemKey =
-          'mkt_${productId}_${currentUserUid}_$qty'
-          '_${DateTime.now().millisecondsSinceEpoch ~/ 5000}';
+      // C1-292: sem coerção silenciosa 0/− → 1 (F-A1-290-002).
+      if (quantity < 1) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Quantidade inválida.')),
+          );
+        }
+        return (
+          ok: false,
+          isReservation: false,
+          isStripeCheckout: false,
+          orderId: null,
+        );
+      }
+      final qty = quantity;
+      final idemKey = CheckoutTapIdempotency.newTapIdempotencyKey(
+        'mkt_${productId}_$qty',
+      ).key;
       final delivery = <String, dynamic>{
         if (shippingWeightKg != null) 'shipping_weight_kg': shippingWeightKg,
         if (shippingWeightBand != null)
@@ -1667,12 +1755,33 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
         pickup: pickupPoint != null,
         shippingEurCharged: isHand ? 0.0 : shippingCostEur,
       );
+      // F-A2-295-002: retomar encomenda existente (checkout_attempt_id /
+      // reserva_pendente) → NÃO reescrever o selo de dinheiro
+      // (`order_money_fields_immutable`); segue direto para create-payment-intent.
+      var skipSeal = false;
       try {
-        await OrdersTable().update(
-          data: seal,
-          matchingRows: (rows) => rows.eqOrNull('id', orderId),
-        );
+        final existingOrder = await SupaFlow.client
+            .from('orders')
+            .select('status, checkout_attempt_id')
+            .eq('id', orderId)
+            .maybeSingle();
+        if (existingOrder != null) {
+          final att =
+              (existingOrder['checkout_attempt_id']?.toString() ?? '').trim();
+          final st = normalizeOrderStatusKey(
+            existingOrder['status']?.toString(),
+          );
+          skipSeal = att.isNotEmpty || st == 'reserva_pendente';
+        }
       } catch (_) {}
+      if (!skipSeal) {
+        try {
+          await OrdersTable().update(
+            data: seal,
+            matchingRows: (rows) => rows.eqOrNull('id', orderId),
+          );
+        } catch (_) {}
+      }
       final originLiveId = widget.originLiveId?.trim() ?? '';
       final originLiveItemId = widget.originLiveItemId?.trim() ?? '';
       final originSellerId =
@@ -1783,6 +1892,13 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
   /// Mensagens recuperáveis no checkout (P1 erros silenciosos / D3).
   String _humanizeCheckoutBeginError(String raw) {
     final s = raw.toLowerCase();
+    if (s.contains('overlapping bag session') ||
+        s.contains('order claim contention') ||
+        s.contains('already has a paid')) {
+      return 'Já tens um pagamento a meio neste artigo. '
+          'Abre Encomendas → a reserva pendente → retoma o pagamento, '
+          'ou cancela essa reserva e volta a tentar.';
+    }
     if (s.contains('off_platform') || s.contains('pagamento directo')) {
       return 'O pagamento directo já não está disponível. '
           'Usa pagamento na app.';
@@ -1794,7 +1910,16 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
       return 'Este anúncio ainda não tem peso de envio. '
           'Contacta o vendedor ou escolhe entrega em mão.';
     }
-    if (s.contains('pickup_point') ||
+    if (s.contains('invalid_line1') ||
+        s.contains('invalid_city') ||
+        s.contains('invalid_postal') ||
+        s.contains('invalid_country') ||
+        s.contains('invalid_phone')) {
+      return 'Completa a morada de envio e o telemóvel no perfil '
+          'antes de escolher entrega em casa.';
+    }
+    if (s.contains('invalid_pickup_ref') ||
+        s.contains('pickup_point') ||
         s.contains('pudo') ||
         s.contains('invalid_shipping_method') ||
         s.contains('shipping_quote_failed')) {
@@ -2189,69 +2314,80 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
           _listingPaidForUi = false;
           _buyerHasPendingReserveForThisProduct = false;
           _blockingProductSync = false;
+          _productSyncFailed = false;
         });
       }
       return;
     }
-    final rows = await ProductsTable().querySingleRow(
-      queryFn: (q) => q.eqOrNull('id', productId),
-    );
-    if (!mounted) return;
-
-    var listingReserved = false;
-    var listingPaid = false;
-    var buyerPending = false;
-    if (rows.isNotEmpty && !rows.first.isSold) {
-      final orows = await OrdersTable().queryRows(
-        queryFn: (q) => q.eqOrNull('product_id', productId),
-        limit: 80,
+    try {
+      final rows = await ProductsTable().querySingleRow(
+        queryFn: (q) => q.eqOrNull('id', productId),
       );
-      for (final o in orows) {
-        if (orderIsCancelled(o.status)) continue;
-        final s = normalizeOrderStatusKey(o.status);
-        if (s == 'reservado') {
-          listingReserved = true;
-        }
-        if (orderStatusBlocksOtherBuyers(o.status) && s != 'reservado') {
-          // Multi-qty: encomenda paga não esgota o anúncio enquanto quantity>0.
-          if (rows.first.isSold || rows.first.quantity <= 0) {
-            listingPaid = true;
+      if (!mounted) return;
+
+      var listingReserved = false;
+      var listingPaid = false;
+      var buyerPending = false;
+      if (rows.isNotEmpty && !rows.first.isSold) {
+        final orows = await OrdersTable().queryRows(
+          queryFn: (q) => q.eqOrNull('product_id', productId),
+          limit: 80,
+        );
+        for (final o in orows) {
+          if (orderIsCancelled(o.status)) continue;
+          final s = normalizeOrderStatusKey(o.status);
+          if (s == 'reservado') {
+            listingReserved = true;
+          }
+          if (orderStatusBlocksOtherBuyers(o.status) && s != 'reservado') {
+            // Multi-qty: encomenda paga não esgota o anúncio enquanto quantity>0.
+            if (rows.first.isSold || rows.first.quantity <= 0) {
+              listingPaid = true;
+            }
+          }
+          if (s == 'reserva_pendente' && o.buyerId == currentUserUid) {
+            buyerPending = true;
           }
         }
-        if (s == 'reserva_pendente' && o.buyerId == currentUserUid) {
-          buyerPending = true;
-        }
       }
-    }
 
-    var sellerVacation = false;
-    if (rows.isNotEmpty) {
-      sellerVacation = await SellerVacationMode.isOnVacation(rows.first.sellerId);
-    }
-
-    setState(() {
+      var sellerVacation = false;
       if (rows.isNotEmpty) {
-        _liveProduct = rows.first;
-        setFavoriteCountUiOverrideForProduct(
-          rows.first.id,
-          rows.first.favoritesCount,
-        );
+        sellerVacation =
+            await SellerVacationMode.isOnVacation(rows.first.sellerId);
       }
-      _sellerOnVacation = sellerVacation;
-      _listingReservedForUi = listingReserved;
-      _listingPaidForUi = listingPaid;
-      _buyerHasPendingReserveForThisProduct = buyerPending;
-    });
-    // Esperar stock live/rifa antes de pintar quantidade — evita flash «2» ? Vendido.
-    if (_originLiveItemId != null || rows.isNotEmpty) {
-      await _fetchLiveStockSnapshot();
+
+      setState(() {
+        if (rows.isNotEmpty) {
+          _liveProduct = rows.first;
+          setFavoriteCountUiOverrideForProduct(
+            rows.first.id,
+            rows.first.favoritesCount,
+          );
+        }
+        _sellerOnVacation = sellerVacation;
+        _listingReservedForUi = listingReserved;
+        _listingPaidForUi = listingPaid;
+        _buyerHasPendingReserveForThisProduct = buyerPending;
+        _productSyncFailed = false;
+      });
+      // Esperar stock live/rifa antes de pintar quantidade — evita flash «2» ? Vendido.
+      if (_originLiveItemId != null || rows.isNotEmpty) {
+        await _fetchLiveStockSnapshot();
+      }
+      if (!mounted) return;
+      if (rows.isNotEmpty) {
+        _loadFavoriteState();
+      }
+      _maybeOpenCheckoutFromRouteIntent();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _productSyncFailed = true);
+    } finally {
+      if (mounted) {
+        setState(() => _blockingProductSync = false);
+      }
     }
-    if (!mounted) return;
-    setState(() => _blockingProductSync = false);
-    if (rows.isNotEmpty) {
-      _loadFavoriteState();
-    }
-    _maybeOpenCheckoutFromRouteIntent();
   }
 
   void _maybeOpenCheckoutFromRouteIntent() {
@@ -2497,85 +2633,113 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final p = _liveProduct ?? widget.product;
-    if (p == null) {
-      return Scaffold(
-        appBar: AppBar(
-          backgroundColor: _kPageBg,
-          foregroundColor: const Color(0xFF101518),
-          elevation: 0,
-        ),
-        body: Center(
-          child: _blockingProductSync && _effectiveProductId != null
-              ? const CircularProgressIndicator(color: Color(0xFF007782))
-              : Text(
-                  'Artigo não encontrado.',
-                  style: GoogleFonts.inter(color: const Color(0xFF57636C)),
-                ),
-        ),
-      );
-    }
-
-    final urls = _effectiveImageUrls(p);
-    final favoritesCount =
-        favoriteCountUiOverrideForProduct(p.id) ??
-        _favoritesCountOverride ??
-        p.favoritesCount;
-    final galleryCount = urls.isEmpty ? 1 : urls.length;
-    final h = MediaQuery.sizeOf(context).height * 0.4;
-    final desc = _effectiveDescription(p);
-    final showDescToggle = _descriptionNeedsToggle(desc);
-    final sellerId = p.sellerId;
-    final listingStatusTag = _listingStatusLabel(p);
-
-    final desktopWeb = _useDesktopProductLayout(context);
-
-    // Web desktop: chrome FleaHub (topbar + footer). Mobile/app: AppBar «Detalhe»
-    // intacto — mesma hierarquia da app Android.
-    if (desktopWeb) {
-      return FleaHubSiteScaffold(
-        body: _buildDesktopProductBody(
-          context,
-          p: p,
-          urls: urls,
-          favoritesCount: favoritesCount,
-          galleryCount: galleryCount,
-          desc: desc,
-          showDescToggle: showDescToggle,
-          sellerId: sellerId,
-          listingStatusTag: listingStatusTag,
-        ),
-      );
-    }
-
-    return Scaffold(
+  PreferredSizeWidget _pdpAppBar({
+    required bool showManage,
+    ProductsRow? manageProduct,
+  }) {
+    return AppBar(
       backgroundColor: _kPageBg,
-      appBar: AppBar(
-        backgroundColor: _kPageBg,
-        foregroundColor: const Color(0xFF101518),
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => context.safePop(),
-        ),
-        title: Text(
-          'Detalhe',
-          style: GoogleFonts.inter(
-            fontWeight: FontWeight.w600,
-            fontSize: 16,
-            color: const Color(0xFF101518),
-          ),
-        ),
-        actions: [
-          if (_isOwnListing(p)) _buildManageListingMenu(p),
-        ],
+      foregroundColor: const Color(0xFF101518),
+      elevation: 0,
+      leading: IconButton(
+        icon: const Icon(Icons.arrow_back_rounded),
+        onPressed: () => context.safePop(),
       ),
-      // Mobile/tablet: barra fixa via Stack (não bottomNavigationBar) para
-      // ficar acima do aviso de cookies no Flutter web.
-      bottomNavigationBar: null,
-      body: _buildProductDetailsBody(
+      title: const Text(
+        'Detalhe',
+        style: TextStyle(
+          fontFamily: 'Inter',
+          fontWeight: FontWeight.w600,
+          fontSize: 16,
+          color: Color(0xFF101518),
+        ),
+      ),
+      actions: [
+        if (showManage && manageProduct != null)
+          _buildManageListingMenu(manageProduct),
+      ],
+    );
+  }
+
+  Widget _pdpMissingOrLoadingBody() {
+    if (_blockingProductSync && _effectiveProductId != null) {
+      return const Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircularProgressIndicator(color: Color(0xFF007782)),
+            SizedBox(height: 16),
+            Text(
+              'A carregar artigo…',
+              style: TextStyle(
+                fontFamily: 'Inter',
+                color: Color(0xFF57636C),
+                fontSize: 15,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    final failed = _productSyncFailed;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              failed ? Icons.wifi_off_rounded : Icons.inventory_2_outlined,
+              size: 40,
+              color: const Color(0xFF57636C),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              failed
+                  ? 'Não foi possível carregar o artigo.'
+                  : (_effectiveProductId == null
+                      ? 'Artigo inválido ou ligação incompleta.'
+                      : 'Artigo não encontrado.'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: 'Inter',
+                color: Color(0xFF57636C),
+                fontSize: 15,
+                height: 1.35,
+              ),
+            ),
+            const SizedBox(height: 18),
+            if (_effectiveProductId != null)
+              FleaberPrimaryButton(
+                label: 'Tentar novamente',
+                onPressed: () {
+                  setState(() {
+                    _blockingProductSync = true;
+                    _productSyncFailed = false;
+                  });
+                  _refreshProductFromDb();
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _pdpSafeBody(ProductsRow p) {
+    try {
+      final urls = _effectiveImageUrls(p);
+      final favoritesCount =
+          favoriteCountUiOverrideForProduct(p.id) ??
+          _favoritesCountOverride ??
+          p.favoritesCount;
+      final galleryCount = urls.isEmpty ? 1 : urls.length;
+      final h = MediaQuery.sizeOf(context).height * 0.4;
+      final desc = _effectiveDescription(p);
+      final showDescToggle = _descriptionNeedsToggle(desc);
+      final sellerId = p.sellerId;
+      final listingStatusTag = _listingStatusLabel(p);
+      return _buildProductDetailsBody(
         context,
         p: p,
         urls: urls,
@@ -2586,7 +2750,119 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
         showDescToggle: showDescToggle,
         sellerId: sellerId,
         listingStatusTag: listingStatusTag,
+      );
+    } catch (e, st) {
+      // ignore: avoid_print
+      print('PDP_BODY_FAIL: $e');
+      // ignore: avoid_print
+      print(st);
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 40),
+        children: [
+          Text(
+            valueOrDefault<String>(p.title, 'Artigo'),
+            style: const TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF101518),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _formatPriceEur(p),
+            style: const TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF007782),
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Não foi possível carregar todos os detalhes deste artigo.',
+            style: TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 14,
+              color: Color(0xFF57636C),
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            e.runtimeType.toString(),
+            style: const TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 12,
+              color: Color(0xFF9AA5AD),
+            ),
+          ),
+          const SizedBox(height: 20),
+          FleaberPrimaryButton(
+            label: 'Tentar novamente',
+            onPressed: () {
+              setState(() {
+                _blockingProductSync = true;
+                _productSyncFailed = false;
+              });
+              _refreshProductFromDb();
+            },
+          ),
+        ],
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = _liveProduct ?? widget.product;
+    if (p == null) {
+      return Scaffold(
+        backgroundColor: _kPageBg,
+        appBar: _pdpAppBar(showManage: false),
+        body: _pdpMissingOrLoadingBody(),
+      );
+    }
+
+    final desktopWeb = _useDesktopProductLayout(context);
+    if (desktopWeb) {
+      try {
+        final urls = _effectiveImageUrls(p);
+        final favoritesCount =
+            favoriteCountUiOverrideForProduct(p.id) ??
+            _favoritesCountOverride ??
+            p.favoritesCount;
+        final galleryCount = urls.isEmpty ? 1 : urls.length;
+        final desc = _effectiveDescription(p);
+        final showDescToggle = _descriptionNeedsToggle(desc);
+        return FleaHubSiteScaffold(
+          body: _buildDesktopProductBody(
+            context,
+            p: p,
+            urls: urls,
+            favoritesCount: favoritesCount,
+            galleryCount: galleryCount,
+            desc: desc,
+            showDescToggle: showDescToggle,
+            sellerId: p.sellerId,
+            listingStatusTag: _listingStatusLabel(p),
+          ),
+        );
+      } catch (e, st) {
+        // ignore: avoid_print
+        print('PDP_DESKTOP_FAIL: $e\n$st');
+        return FleaHubSiteScaffold(body: _pdpSafeBody(p));
+      }
+    }
+
+    return Scaffold(
+      backgroundColor: _kPageBg,
+      appBar: _pdpAppBar(
+        showManage: _isOwnListing(p),
+        manageProduct: p,
       ),
+      bottomNavigationBar: null,
+      body: _pdpSafeBody(p),
     );
   }
 
@@ -2721,7 +2997,40 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
         lower.startsWith('seed ')) {
       return '';
     }
-    return real;
+    // D17-F005: não mostrar metadados logísticos Amazon (ASIN/LPN/Customer Damage)
+    // ao comprador — condição Fleaber permanece no badge.
+    return _scrubBuyerFacingLogisticsNoise(real);
+  }
+
+  /// Remove linhas/fragmentos de ERP/Amazon do texto visto no PDP.
+  /// Dart RegExp não aceita `(?i)` inline — usar `caseSensitive: false`.
+  static final RegExp _scrubDropLine = RegExp(
+    r'^\s*(asin|lpn|amazon\s*ref|estado\s*manifesto|customer\s*damage|'
+    r'fulfillment|warehouse|sku\s*interno|ref\s*amazon)\b',
+    caseSensitive: false,
+  );
+  static final RegExp _scrubDropInline = RegExp(
+    r'\b(ASIN|LPN)\s*[:=]?\s*[A-Z0-9\-]+|'
+    r'Customer\s*Damage|estado\s*manifesto\s*:\s*[^\n.]+',
+    caseSensitive: false,
+  );
+
+  static String _scrubBuyerFacingLogisticsNoise(String raw) {
+    if (raw.isEmpty) return raw;
+    final lines = raw.split(RegExp(r'\r?\n'));
+    final kept = <String>[];
+    for (final line in lines) {
+      final t = line.trim();
+      if (t.isEmpty) {
+        if (kept.isNotEmpty && kept.last.isNotEmpty) kept.add('');
+        continue;
+      }
+      if (_scrubDropLine.hasMatch(t)) continue;
+      final cleaned = t.replaceAll(_scrubDropInline, '').trim();
+      if (cleaned.isEmpty) continue;
+      kept.add(cleaned);
+    }
+    return kept.join('\n').trim();
   }
 
   bool _useDesktopProductLayout(BuildContext context) =>
@@ -3656,10 +3965,7 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
       showProfessionalBadge: pro?.showProfessionalBadge == true,
       professionalVerified: pro?.professionalVerified == true,
       onTap: () {
-        context.push(
-          ProductDetailsPageWidget.routePath,
-          extra: ProductDetailsPageWidget.routeExtraForProduct(o),
-        );
+        ProductDetailsPageWidget.pushForProduct(context, o);
       },
       onFavoriteTap:
           o.sellerId == currentUserUid ? null : () => _toggleFavorite(o),

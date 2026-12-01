@@ -1,0 +1,14 @@
+finding_id,a2_status,evidence,action_307,notes
+F-A1-303-HAND-CHAT-TRIGGER,Verificação técnica C1 / Corrigido aguarda reteste C3,a2-provas/A2_307_HAND_RPC_ROLLBACK.json + BASELINE_PROBE preview forged=false,Prod RPC seller JWT ok then rollback; 19 hand pago documented no mass force,E2E TCL still required for independent PASS
+F-A3-303-SEM-BOTAO-ENVIADO,Corrigido aguarda reteste C3,chat_page Marcar como enviado (304 code),No further A2 code change,Needs APK retest after label
+F-A3-303-ENCOMENDAS-ENTREGUE-EM-PROCESSAMENTO,Corrigido aguarda reteste C3,order_cancel_eligibility + bundle_order_status_util,Bundle aggregate includes entregue,Device list vs BD
+F-A3-303-AVALIAR-SO-INFORMATIVO,Corrigido aguarda reteste C3,chat_page Avaliar CTA,No further A2 code change,Click path C3
+F-A3-303-PROPOSTA-CHAT-ANTIGO,Corrigido aguarda reteste C3,batata_offer_actions forceNew + product_details openH10Conversation,CHAT-MULTI contract on Fazer proposta,Retest new thread + Mensagens
+F-A3-303-CICLO-DPD-SEM-ESTADOS-INTERMEDIOS,Corrigido aguarda reteste C3,migration 20261201183000 applied + dpd-tracking-sync + UI dpdPhase,Phases accept/transit/pickup without status CHECK expansion,Needs edge redeploy + QA ordered events
+F-A3-303-CICLO-DPD-SALTADO,Parcial / Corrigido aguarda reteste C3,A2_307_DPD_PHASE_ORDERED_ROLLBACK.json,Ordered phase notifs; forbid jump-to-entregue in C3 scripts,Full owner cycle still open
+F-A3-3011-STATUS-CONCLUIDA-PREMATURA,Parcial,shipping cycle notifs + phase UI,Aligned with DPD cycle repair,Feedback window UX still owner-driven
+STOCK-PENDING-NO-BLOCK-300.1,PASS (technical),BASELINE_PROBE reserve_policy,Preserved soft-hold absent + 45min TTL,Inherit 303 A1 PASS
+STOCK-CONCURRENCY-LAST-UNIT,PASS (inherit 303 A1),mission-303/A1/provas/05_CONCURRENCY_ACCEPT_RACE.json,No A2 change,Do not reopen soft-hold
+HAND-PAGO-STUCK-19,Necessita humano,a2-provas/A2_307_HAND_PAGO_LIST.json,Document only — no mass status rewrite,Was ~18; now 19
+PAID-MONEY-MISMATCH,Intencional comprovado (none found),BASELINE_PROBE money_mismatch_paid_count=0,Investigate complete; no rewrite,Brief ~18 was hand stuck not cents mismatch
+COMMERCIAL-CYCLE-NOTIFS,Corrigido aguarda reteste C3,migration notify shipping + dpd phase + fleaber_notification_copy,Shipped/delivered/phase kinds,Redeploy not required for DB triggers

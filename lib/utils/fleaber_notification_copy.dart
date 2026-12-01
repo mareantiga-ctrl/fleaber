@@ -23,6 +23,10 @@ String fleaberNotificationInboxTitle({
       k == 'order_paid_seller' ||
       k == 'order_paid_buyer' ||
       k == 'reservation_order_shipped' ||
+      k == 'reservation_order_completed' ||
+      k == 'dpd_accepted' ||
+      k == 'dpd_in_transit' ||
+      k == 'dpd_at_pickup' ||
       k == 'chat_message' ||
       k == 'new_message' ||
       k == 'message' ||
@@ -53,7 +57,15 @@ String fleaberNotificationInboxTitle({
                         : 'Levantamento não concluído')
                 : k == 'reservation_order_shipped'
                     ? 'Encomenda enviada'
-                    : k == 'shipping_delta_requested'
+                    : k == 'reservation_order_completed'
+                        ? 'Encomenda entregue'
+                        : k == 'dpd_accepted'
+                            ? 'Aceite pela transportadora'
+                            : k == 'dpd_in_transit'
+                                ? 'Encomenda em trânsito'
+                                : k == 'dpd_at_pickup'
+                                    ? 'Disponível no ponto'
+                                    : k == 'shipping_delta_requested'
                         ? 'Diferença de portes'
                         : k == 'shipping_delta_paid'
                             ? 'Diferença de portes paga'

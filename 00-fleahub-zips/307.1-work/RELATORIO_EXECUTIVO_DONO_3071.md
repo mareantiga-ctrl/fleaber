@@ -2,27 +2,23 @@
 
 **Decisão:** **NO-GO** (ainda)  
 **Pagamentos:** só teste · **DPD comercial OFF**  
-**Pacote:** FINAL após A1+A2+A3 (ver ZIP + SHA256)
+**Pacote:** FINAL (APK binário fora do ZIP por tamanho; prova de instalação incluída)
 
-## O que ficou claro na cobertura
+## O que ficou feito
 
-A lista grande de testes da app **não é 927** — depois da auditoria 301 passou a **944**. No pacote 307.1 fica a reconciliação correcta **sem apagar** falhas antigas. Lista de trabalho **119**. Próximo manual C3: **#60 tips/rifas em directo**.
-
-## O que já foi feito
-
-- Cancelar/disputa (A1) aplicado; CPI redeployed.  
-- Compra convidado Stripe TEST **liquidou** (`65a3bde8…` · **3,28 €** · stock vendido) — **PASS settle**.  
-- Depois do pay o regresso às **Mensagens** falhou nesta volta → corrigido em código (PR #7); falta republicar Hub/APK e retestar.  
-- DPD + 19 «mão» fechadas uma a uma + ciclo ordenado PASS (A2).  
-- Hub no ar **307.1-C1** / build **3071**; `fleaber.pt/` **200** (já não 404); pesquisa «Artigos gravados».  
+- Matriz efectiva **944** (não 927); worklist **119**; próximo manual **#60 tips/rifas**.  
+- Compra convidado **3,28 €** liquidada (`65a3bde8…`).  
+- Regresso Stripe→Mensagens no código (PR #7) **já no Hub** (`3071-c1-src-a1return-…`).  
+- DPD + 19 «mão» fechadas uma a uma.  
+- Hub **307.1-C1** / build **3071**; `fleaber.pt/` **200**.  
+- **APK 3071 instalado no TCL** (vendedor).  
 
 ## O que ainda falta
 
-1. **APK 3071 no TCL** — build falhou; telemóvel na **3040**.  
-2. Hub a partir do código completo (levar return→Mensagens) + reteste C3.  
-3. Stock «não encontrado» em directo (301) — aberto.  
-4. Avaliar no telemóvel após entregue DPD.  
-5. Fantasmas carteira 3×12,50 € — sem forçar saldos.
+1. Reteste humano/C3 do return→Mensagens e do UX no telemóvel.  
+2. Stock «não encontrado» em directo (301).  
+3. Avaliar após entregue DPD no device.  
+4. Fantasmas carteira — sem forçar saldos.
 
 ## Contagens
 
@@ -30,8 +26,7 @@ A lista grande de testes da app **não é 927** — depois da auditoria 301 pass
 |------|---:|
 | PASS independente nesta fecho | **0** |
 | Matriz | **944** |
-| FAIL (proposta) | **62** |
-| PARTIAL / BLOCKED | **45 / 16** |
+| FAIL / PARTIAL / BLOCKED | **62 / 45 / 16** |
 | Worklist | **119** |
 | Próximo manual | **#60** |
 

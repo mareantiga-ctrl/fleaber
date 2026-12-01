@@ -112,12 +112,11 @@ Updated under `307.1-work/continuity/` + pack `AUDIT_HANDOFF_3071.md`:
 
 `00-fleahub-zips/307.1-C1-FECHO-OPERACIONAL-INTEGRAL-307.zip` (+ `.sha256`)
 
-### Intake addendum (replacement A4 `bc-3cee357f`, ~19:45 Lisbon)
+### Intake addendum (replacement A4 `bc-3cee357f`)
 
-| Agent | Folded |
-|-------|--------|
-| A1 | Guest settle **PASS** `65a3bde8…` 3.28 € · return→Mensagens PR #7 **Corrigido aguarda Hub/C3** |
-| A2 | PR #6 re-verify · hand 0 · DPD QA PASS ×2 |
-| A3 | Hub **307.1-C1** live · apex 200 · APK 3071 **FAIL** · TCL 3040 |
+| When | Folded |
+|------|--------|
+| ~19:45 | A1 guest settle PASS 3.28 € · A2 PR #6 · A3 Hub stage + apex (APK then FAIL) |
+| ~20:06 | A3 **APK 3071 on TCL** · Hub source stamp **`3071-c1-src-a1return-…`** (PR #7 in Hub) · ZIP refresh (APK binary omitted) |
 
-Bottom line: **NO-GO.** Matrix 944 in pack. Guest settle observed; return UX + APK 3071 still open. Stock opacity **still FAIL**. Do not mobilize C3.
+Bottom line: **NO-GO.** Matrix 944. Ops publish/install done; C3 retest still required. Stock opacity **still FAIL**. Do not mobilize C3.

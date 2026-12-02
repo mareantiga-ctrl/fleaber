@@ -1139,10 +1139,44 @@ async function quoteFromCheckoutAttempt(
   if (!forSettle && Number.isFinite(expiresAt) && expiresAt < Date.now()) {
     throw new Error("Checkout blocked: attempt expired.");
   }
-  let total = Number(att.total_cents ?? 0);
-  let items = Number(att.items_cents ?? 0);
-  let ship = Number(att.shipping_cents ?? 0);
-  let prot = Number(att.protection_fee_cents ?? 0);
+
+  // F-A2-3081-001: alinhar desconto do conjunto (product_bundles.total_eur)
+  // via service_role antes de ler totals — fail-closed se RPC existir e falhar.
+  {
+    const { data: disc, error: discErr } = await admin.rpc(
+      "batata_bundle_apply_total_to_attempt",
+      { p_attempt_id: attemptId },
+    );
+    const missingFn = !!discErr &&
+      /could not find|does not exist|PGRST202/i.test(
+        String(discErr.message ?? discErr),
+      );
+    if (discErr && !missingFn) {
+      throw new Error("Checkout blocked: bundle_discount_align_failed");
+    }
+    const discMap = disc && typeof disc === "object"
+      ? disc as { ok?: boolean; error?: string; skipped?: string }
+      : null;
+    if (discMap && discMap.ok !== true) {
+      throw new Error(
+        `Checkout blocked: bundle_discount_align_failed (${discMap.error ?? "unknown"})`,
+      );
+    }
+  }
+
+  const { data: attReload } = await admin
+    .from("commerce_checkout_attempts")
+    .select(
+      "id, buyer_id, guest_session_id, seller_id, status, items_cents, shipping_cents, protection_fee_cents, total_cents, shipping_method, expires_at",
+    )
+    .eq("id", attemptId)
+    .maybeSingle();
+  const attEff = attReload ?? att;
+
+  let total = Number(attEff.total_cents ?? 0);
+  let items = Number(attEff.items_cents ?? 0);
+  let ship = Number(attEff.shipping_cents ?? 0);
+  let prot = Number(attEff.protection_fee_cents ?? 0);
   if (!Number.isInteger(total) || total < 50) return null;
 
   const orderId = (body.order_id ?? "").trim();
@@ -4738,12 +4772,56 @@ Deno.serve(async (req) => {
                           if (Number.isFinite(n)) avail = n;
                         }
                       }
+                      // A2-308.1: fail-closed — stock RPC null NÃO deixa item
+                      // «disponível» após pagamento (oversell). Reconciliar via
+                      // recompute; se ainda null/<=0 → marcar sold.
                       if (avail === null) {
                         console.error(
-                          "Fleaber live stock unavailable after pay; skip sold mark",
+                          "Fleaber live stock unavailable after pay; reconcile fail-closed",
                           { itemId, stockErr, stock },
                         );
-                      } else if (avail <= 0) {
+                        try {
+                          await supabase.rpc(
+                            "batata_recompute_live_item_status",
+                            { p_live_item_id: itemId },
+                          );
+                        } catch (recomputeErr) {
+                          console.error(
+                            "Fleaber live stock recompute failed after pay",
+                            { itemId, recomputeErr },
+                          );
+                        }
+                        const { data: stock2, error: stockErr2 } =
+                          await supabase.rpc("batata_live_item_stock", {
+                            p_live_item_id: itemId,
+                          });
+                        avail = null;
+                        if (!stockErr2 && stock2 && typeof stock2 === "object") {
+                          const raw2 = (stock2 as { available_qty?: unknown })
+                            .available_qty;
+                          if (
+                            raw2 !== undefined &&
+                            raw2 !== null &&
+                            raw2 !== ""
+                          ) {
+                            const n2 = Number(raw2);
+                            if (Number.isFinite(n2)) avail = n2;
+                          }
+                        }
+                        if (avail === null) {
+                          // Ainda opaco após recompute → fail-closed sold
+                          // (pagamento já liquidou a unidade; não inventar stock).
+                          await supabase
+                            .from("live_items")
+                            .update({ status: "sold" })
+                            .eq("id", itemId);
+                          console.error(
+                            "Fleaber live stock still null after recompute; marked sold fail-closed",
+                            { itemId },
+                          );
+                        }
+                      }
+                      if (avail !== null && avail <= 0) {
                         await supabase
                           .from("live_items")
                           .update({ status: "sold" })

@@ -13,6 +13,8 @@ import '/order_cancel_apply.dart';
 import '/order_cancel_eligibility.dart';
 import '/utils/dpd_shipping_rates.dart';
 import '/utils/fee_calculator.dart';
+import '/utils/fleaber_checkout_idempotency.dart';
+import '/utils/fleaber_commerce_checkout.dart';
 import '/utils/order_shipment_weight.dart';
 import '/utils/fleaber_notify_emit.dart';
 import '/utils/fleaber_stripe_checkout_context.dart';
@@ -1543,46 +1545,9 @@ Future<String> payBundleNow({
         quantity: quantities[p.id] ?? 1,
       ),
   ]);
-  final sealFields = fleaberOrderShippingSealFields(
-    handDelivery: shippingMethod.toLowerCase().contains('mão') ||
-        shippingMethod.toLowerCase().contains('mao') ||
-        shippingMethod.toLowerCase().contains('hand'),
-    weightKg: weightAggForSeal.totalKg,
-    band: weightAggForSeal.band,
-    pickup: false,
-    shippingEurCharged: shipping,
-  );
-  final bagLines = <Map<String, dynamic>>[];
-  for (var i = 0; i < fresh.length; i++) {
-    final product = fresh[i];
-    final pid = product.id ?? '';
-    final lineQty = bundleQuantityForProduct(quantities, product);
-    final order = await OrdersTable().insert({
-      'product_id': pid,
-      'buyer_id': currentUserUid,
-      'seller_id': sellerId,
-      'price_total': lineTotals[i],
-      'shipping_method': shippingMethod,
-      'payment_method': 'Pagamento na App',
-      'status': 'reserva_pendente',
-      'is_reservation': false,
-      'quantity': lineQty,
-      'bundle_id': bundleId,
-      ...sealFields,
-    });
-    final orderId = order.id?.trim() ?? '';
-    if (orderId.isEmpty) {
-      throw Exception('Não foi possível criar a encomenda do conjunto.');
-    }
-    bagLines.add({
-      'order_id': orderId,
-      'product_id': pid,
-      'seller_id': sellerId,
-      'quantity': lineQty,
-      'line_total_cents': _euroCents(lineTotals[i]),
-      'item_label': (product.title ?? 'Artigo Fleaber').trim(),
-    });
-  }
+  final isHand = shippingMethod.toLowerCase().contains('mão') ||
+      shippingMethod.toLowerCase().contains('mao') ||
+      shippingMethod.toLowerCase().contains('hand');
 
   // BUG-QA-021: rasto do stock antes de abrir o checkout do conjunto.
   for (final product in fresh) {
@@ -1594,39 +1559,123 @@ Future<String> payBundleNow({
     );
   }
 
-  // Encomendas criadas → marcar conjunto purchased. Se o UPDATE falhar
-  // (rede/RLS), o checkout continua: o bundle fica `pending` até o pagamento
-  // e NÃO bloqueia com `bundle_status_pending_only` (só no INSERT).
+  // F-A2-308-001: authenticated sem INSERT em orders → RPC
+  // batata_bundle_pay_now_begin → batata_commerce_checkout_begin.
+  final idem = CheckoutTapIdempotency.newTapIdempotencyKey(
+    'bundle_now_$bundleId',
+  ).key;
+  // F-A2-3081-003: morada do perfil para casa/DPD (mão/pickup intactos).
+  final delivery = await FleaberCommerceCheckout.ensureHomeDeliveryPayload(
+    shippingMethod: shippingMethod,
+    delivery: <String, dynamic>{
+      if (weightAggForSeal.totalKg != null)
+        'shipping_weight_kg': weightAggForSeal.totalKg,
+      if (weightAggForSeal.band != null)
+        'shipping_weight_band': weightAggForSeal.band!.code,
+      'shipping_modality': isHand ? 'hand' : 'shop_to_home',
+      'shipping_cents_hint': _euroCents(shipping),
+    },
+  );
+  Map<String, dynamic> beginMap;
   try {
-    await SupaFlow.client.from('product_bundles').update({
-      'status': 'purchased',
-    }).eq('id', bundleId);
+    final raw = await SupaFlow.client.rpc(
+      'batata_bundle_pay_now_begin',
+      params: {
+        'p_bundle_id': bundleId,
+        'p_shipping_method': shippingMethod,
+        'p_delivery': delivery,
+        'p_client_idempotency_key': idem,
+      },
+    );
+    if (raw is Map<String, dynamic>) {
+      beginMap = raw;
+    } else if (raw is Map) {
+      beginMap = Map<String, dynamic>.from(raw);
+    } else {
+      beginMap = {'ok': false, 'error': 'unexpected_rpc_shape'};
+    }
   } catch (e, st) {
     _logBundleProposal(
-      'payBundleNow mark_purchased WARN bundle_id=$bundleId',
+      'payBundleNow begin FAIL bundle_id=$bundleId',
       error: e,
       stack: st,
     );
+    rethrow;
+  }
+  if (beginMap['ok'] != true) {
+    final err = (beginMap['error']?.toString() ?? 'checkout_begin_failed').trim();
+    throw Exception(
+      err == 'stock_race_lost' ||
+              err == 'all_unavailable' ||
+              err == 'stock_unavailable'
+          ? 'Um ou mais artigos já não estão disponíveis.'
+          : err == 'bundle_already_paid'
+              ? 'Este conjunto já foi pago. Abre Mensagens ou Encomendas.'
+              : err == 'invalid_line1' ||
+                      err == 'invalid_phone' ||
+                      err == 'invalid_city' ||
+                      err == 'invalid_postal'
+                  ? 'Completa a morada e o telemóvel no perfil antes de pagar com envio.'
+                  : 'Não foi possível preparar a compra do conjunto ($err).',
+    );
   }
 
-  final grandTotal = itemsTotal + protection + shipping;
+  final attemptId =
+      (beginMap['checkout_attempt_id']?.toString() ?? '').trim();
+  final orderIds = beginMap['order_ids'] is List
+      ? (beginMap['order_ids'] as List)
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toList()
+      : <String>[];
+  if (orderIds.isEmpty) {
+    throw Exception('Não foi possível criar a encomenda do conjunto.');
+  }
+
+  final bagLines = <Map<String, dynamic>>[];
+  for (var i = 0; i < orderIds.length; i++) {
+    final product = i < fresh.length ? fresh[i] : fresh.first;
+    final pid = product.id ?? '';
+    final lineQty = bundleQuantityForProduct(quantities, product);
+    final lineTotal = i < lineTotals.length
+        ? lineTotals[i]
+        : (lineTotals.isNotEmpty ? lineTotals.first : 0.0);
+    bagLines.add({
+      'order_id': orderIds[i],
+      'product_id': pid,
+      'seller_id': sellerId,
+      'quantity': lineQty,
+      'line_total_cents': _euroCents(lineTotal),
+      'item_label': (product.title ?? 'Artigo Fleaber').trim(),
+    });
+  }
+
+  final itemsCents = (beginMap['items_cents'] as num?)?.toInt() ??
+      _euroCents(itemsTotal);
+  final shipCents = (beginMap['shipping_cents'] as num?)?.toInt() ??
+      _euroCents(shipping);
+  final protCents = (beginMap['protection_fee_cents'] as num?)?.toInt() ??
+      _euroCents(protection);
+  final grandCents = (beginMap['total_cents'] as num?)?.toInt() ??
+      (itemsCents + shipCents + protCents);
+
   final first = bagLines.first;
   final result = await fleaberInvokeCreatePaymentIntent(
     body: {
-      'amount': _euroCents(grandTotal),
+      'amount': grandCents,
       'currency': 'eur',
       'product_id': first['product_id'],
       'buyer_id': currentUserUid,
       'seller_id': sellerId,
       'order_id': first['order_id'],
       'quantity': 1,
-      // Envio e proteção já estão incluídos em cada linha (line_total_cents).
-      'item_price': _euroCents(grandTotal),
-      'shipping': 0,
-      'protection_fee': 0,
+      'item_price': itemsCents,
+      'shipping': shipCents,
+      'protection_fee': protCents,
       'shipping_method': shippingMethod,
       'bag_checkout': true,
       'bag_lines': bagLines,
+      if (attemptId.isNotEmpty) 'checkout_attempt_id': attemptId,
     },
     logContext: {'source': 'pay_bundle_now'},
   );

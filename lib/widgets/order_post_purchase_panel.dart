@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '/backend/supabase/database/tables/orders.dart';
+import '/backend/supabase/supabase.dart';
 import '/utils/dpd_expedition_service.dart';
 import '/utils/fleaber_colors.dart';
 import '/utils/order_post_purchase_lifecycle.dart';
@@ -34,6 +34,7 @@ class _OrderPostPurchasePanelState extends State<OrderPostPurchasePanel> {
   bool _loadingAdj = true;
   bool _dpdBusy = false;
   bool _dpdCreateDisabled = false;
+  bool _handMarkBusy = false;
 
   @override
   void initState() {
@@ -97,6 +98,45 @@ class _OrderPostPurchasePanelState extends State<OrderPostPurchasePanel> {
     );
     widget.onChanged?.call();
     await _loadAdj();
+  }
+
+  Future<void> _markHandEnviado() async {
+    final oid = (widget.order.id ?? '').trim();
+    if (oid.isEmpty || _handMarkBusy) return;
+    setState(() => _handMarkBusy = true);
+    try {
+      final raw = await SupaFlow.client.rpc(
+        'batata_seller_mark_hand_enviado',
+        params: {'p_order_id': oid},
+      );
+      final map = raw is Map
+          ? Map<String, dynamic>.from(raw)
+          : <String, dynamic>{};
+      if (!mounted) return;
+      if (map['ok'] != true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Não foi possível marcar como enviado (${map['error'] ?? 'erro'}).',
+            ),
+          ),
+        );
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Entrega em mão confirmada.')),
+      );
+      widget.onChanged?.call();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Não foi possível marcar a entrega em mão.'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _handMarkBusy = false);
+    }
   }
 
   Future<void> _obtainDpd() async {
@@ -298,6 +338,17 @@ class _OrderPostPurchasePanelState extends State<OrderPostPurchasePanel> {
                     color: const Color(0xFF8A949E),
                     height: 1.3,
                   ),
+                ),
+              ],
+              if (view.showSellerMarkHandEnviado) ...[
+                const SizedBox(height: 10),
+                FleaberPrimaryButton(
+                  label: _handMarkBusy
+                      ? 'A confirmar…'
+                      : 'Marcar entrega em mão',
+                  onPressed: _handMarkBusy ? null : _markHandEnviado,
+                  height: 44,
+                  borderRadius: 12,
                 ),
               ],
               if (view.showBuyerPayDelta) ...[

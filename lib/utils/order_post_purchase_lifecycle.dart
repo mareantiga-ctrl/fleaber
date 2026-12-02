@@ -43,6 +43,7 @@ class OrderPostPurchaseView {
     required this.weightDeadlineLabel,
     required this.shipByLabel,
     required this.buyerPaidDelta,
+    this.showSellerMarkHandEnviado = false,
   });
 
   final OrderPostPurchasePhase phase;
@@ -64,9 +65,12 @@ class OrderPostPurchaseView {
   final String? weightDeadlineLabel;
   final String? shipByLabel;
   final bool buyerPaidDelta;
+  /// F-A2-308-003: vendedor marca mão sem chat (ex. convidado sem buyer_id).
+  final bool showSellerMarkHandEnviado;
 
   bool get isVisible =>
       phase != OrderPostPurchasePhase.none ||
+      showSellerMarkHandEnviado ||
       (trackingCode ?? '').trim().isNotEmpty ||
       cancelReason != null ||
       refundStatus != OrderRefundUiStatus.none;
@@ -194,7 +198,61 @@ OrderPostPurchaseView buildOrderPostPurchaseView({
     );
   }
 
-  if (hand || !paidLike) {
+  if (hand) {
+    // F-A2-308-003: vendedor (incl. encomenda convidado sem chat) marca enviado.
+    if (isSellerView && key == 'pago') {
+      final guest = (order.buyerId ?? '').trim().isEmpty;
+      return OrderPostPurchaseView(
+        phase: OrderPostPurchasePhase.awaitShipment,
+        title: 'Entrega em mão',
+        detailLines: [
+          guest
+              ? 'Compra de convidado — confirma quando entregares (sem chat).'
+              : 'Confirma quando entregares ao comprador.',
+        ],
+        actionNeeded: true,
+        showSellerWeightActions: false,
+        showBuyerPayDelta: false,
+        canGenerateDpdLabel: false,
+        dpdBlockedReason: null,
+        carrierLabel: null,
+        trackingCode: null,
+        trackingUrl: null,
+        refundStatus: refund,
+        refundLabel: refundLabel,
+        cancelReason: null,
+        extraAmountLabel: null,
+        payDeadlineLabel: null,
+        weightDeadlineLabel: null,
+        shipByLabel: shipBy.isEmpty ? null : shipBy,
+        buyerPaidDelta: false,
+        showSellerMarkHandEnviado: true,
+      );
+    }
+    return OrderPostPurchaseView(
+      phase: OrderPostPurchasePhase.none,
+      title: '',
+      detailLines: const [],
+      actionNeeded: false,
+      showSellerWeightActions: false,
+      showBuyerPayDelta: false,
+      canGenerateDpdLabel: false,
+      dpdBlockedReason: null,
+      carrierLabel: null,
+      trackingCode: null,
+      trackingUrl: null,
+      refundStatus: refund,
+      refundLabel: refundLabel,
+      cancelReason: null,
+      extraAmountLabel: null,
+      payDeadlineLabel: null,
+      weightDeadlineLabel: null,
+      shipByLabel: null,
+      buyerPaidDelta: false,
+    );
+  }
+
+  if (!paidLike) {
     return OrderPostPurchaseView(
       phase: OrderPostPurchasePhase.none,
       title: '',

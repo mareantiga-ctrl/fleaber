@@ -73,8 +73,6 @@ Deno.serve(async (req) => {
   const disputeId = String(body.stripe_dispute_id ?? "").trim();
   const evidenceKind = String(body.evidence_kind ?? "uncategorized_text").trim();
   const text = String(body.uncategorized_text ?? body.notes ?? "").trim();
-  const storagePath = String(body.storage_path ?? "").trim() || null;
-  const orderId = String(body.order_id ?? "").trim() || null;
   const doSubmit = body.submit === true;
 
   if (!disputeId) {
@@ -111,11 +109,23 @@ Deno.serve(async (req) => {
     }
   }
 
+  // F-A1-3081-012: ignore body.order_id; only allow own storage prefix.
+  const orderId = dispute.order_id ?? null;
+  const rawPath = String(body.storage_path ?? "").trim();
+  const storagePath = rawPath &&
+      rawPath.startsWith(`order_disputes/${uid}/`) &&
+      !rawPath.includes("..")
+    ? rawPath
+    : null;
+  if (rawPath && !storagePath) {
+    return json({ ok: false, error: "invalid_storage_path" }, 400);
+  }
+
   const { data: uploadRow, error: upErr } = await admin
     .from("stripe_dispute_evidence_uploads")
     .insert({
       stripe_dispute_id: disputeId,
-      order_id: orderId ?? dispute.order_id,
+      order_id: orderId,
       uploaded_by: uid,
       evidence_kind: evidenceKind,
       storage_path: storagePath,

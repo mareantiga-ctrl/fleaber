@@ -82,6 +82,7 @@ Future<List<WalletRetainedOrder>> loadWalletRetainedOrders() async {
 
   // C1-307.1 / F-A2-3011-004: excluir legado «fantasma» sem autoridade de
   // pagamento (ex. 3×12,50 € = 37,50 com payment_method null, sem PI/cents).
+  // C1-308.1 / F-A1-308-04: fixtures sintéticos pi_test_2801_* (404 Stripe TEST).
   // Não é force financeiro — só deixa de inflacionar «Saldo pendente».
   final retained = orders.where((o) {
     if (o.data['wallet_release_processed_at'] != null) return false;
@@ -92,6 +93,8 @@ Future<List<WalletRetainedOrder>> loadWalletRetainedOrders() async {
         : int.tryParse(paidCents?.toString() ?? '') ?? 0;
     final pi = (o.stripePaymentIntentId ?? '').trim();
     final pm = (o.paymentMethod ?? '').trim().toLowerCase();
+    // Fixture missão 280.1 — PI inventado, não autoridade Stripe real.
+    if (pi.startsWith('pi_test_2801_')) return false;
     // Sem método + sem PI/cents = fixture/legado sem autoridade → excluir.
     if (pm.isEmpty && cents <= 0 && pi.isEmpty) return false;
     // Seguro Fleaber: exige cents>0 ou PI.

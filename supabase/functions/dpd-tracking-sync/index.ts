@@ -22,12 +22,28 @@ function json(body: Record<string, unknown>, status = 200) {
   });
 }
 
-function classifyEvent(desc: string): "accept" | "transit" | "pickup" | "delivered" | null {
+function classifyEvent(desc: string): "accept" | "transit" | "pickup" | "delivered" | "exception" | null {
   const d = desc.toLowerCase();
+  // F-A2-3081-012: falhas/excepções ANTES de «entregue» (substring «não entregue» ≠ delivered).
   if (
-    d.includes("entregue") ||
-    d.includes("delivered") ||
-    d.includes("entrega efectuada")
+    d.includes("não entregue") ||
+    d.includes("nao entregue") ||
+    d.includes("not delivered") ||
+    d.includes("undelivered") ||
+    d.includes("failed delivery") ||
+    d.includes("entrega falhada") ||
+    d.includes("devolução ao remetente") ||
+    d.includes("devolucao ao remetente") ||
+    d.includes("returned to sender") ||
+    d.includes("held at depot") ||
+    d.includes("retido")
+  ) {
+    return "exception";
+  }
+  if (
+    d.includes("entrega efectuada") ||
+    (d.includes("entregue") && !d.includes("não") && !d.includes("nao")) ||
+    (d.includes("delivered") && !d.includes("not ") && !d.includes("un"))
   ) {
     return "delivered";
   }
@@ -35,7 +51,7 @@ function classifyEvent(desc: string): "accept" | "transit" | "pickup" | "deliver
     d.includes("dispon") ||
     d.includes("levantamento") ||
     d.includes("pickup") ||
-    d.includes("ponto")
+    (d.includes("ponto") && d.includes("recolh"))
   ) {
     return "pickup";
   }
@@ -43,12 +59,12 @@ function classifyEvent(desc: string): "accept" | "transit" | "pickup" | "deliver
     d.includes("aceit") ||
     d.includes("recolh") ||
     d.includes("recepcion") ||
-    d.includes("received") ||
-    d.includes("hub")
+    d.includes("received at hub") ||
+    d.includes("arrived at hub")
   ) {
     return "accept";
   }
-  if (d.includes("trânsito") || d.includes("transit") || d.includes("curso")) {
+  if (d.includes("trânsito") || d.includes("transito") || d.includes("transit") || d.includes("curso")) {
     return "transit";
   }
   return null;
@@ -101,14 +117,24 @@ Deno.serve(async (req) => {
     if (!trace.ok || trace.events.length === 0) continue;
 
     let best: ReturnType<typeof classifyEvent> = null;
+    let sawException = false;
     for (const ev of trace.events) {
       const c = classifyEvent(ev.description);
+      if (c === "exception") {
+        sawException = true;
+        continue;
+      }
       if (c === "delivered") best = "delivered";
       else if (c === "pickup" && best !== "delivered") best = "pickup";
       else if (c === "accept" && best == null) best = "accept";
       else if (c === "transit" && (best == null || best === "accept")) {
         best = "transit";
       }
+    }
+    // Excepção sem entrega confirmada → não avançar estados de entrega.
+    if (sawException && best !== "delivered") {
+      updates.push({ id: order.id, best: "exception_hold", skipped: true });
+      continue;
     }
 
     const patch: Record<string, unknown> = {};
@@ -180,7 +206,23 @@ Deno.serve(async (req) => {
       }
     }
     if (Object.keys(patch).length > 0) {
-      await admin.from("orders").update(patch).eq("id", order.id);
+      // F-A2-3081-012: nunca regredir/reabrir estados terminais.
+      let q = admin.from("orders").update(patch).eq("id", order.id).in(
+        "status",
+        ["pago", "enviado"],
+      );
+      if (patch.dpd_phase != null && curPhase) {
+        const nextRank = phaseRank[String(patch.dpd_phase)] ?? 0;
+        if (nextRank <= curRank) {
+          const { dpd_phase: _drop, ...rest } = patch;
+          if (Object.keys(rest).length === 0) continue;
+          q = admin.from("orders").update(rest).eq("id", order.id).in(
+            "status",
+            ["pago", "enviado"],
+          );
+        }
+      }
+      await q;
       updates.push({ id: order.id, patch, best });
     }
   }

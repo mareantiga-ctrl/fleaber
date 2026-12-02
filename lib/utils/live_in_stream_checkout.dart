@@ -9,15 +9,12 @@ import '/widgets/batata_cached_image.dart';
 
 import '/auth/supabase_auth/auth_util.dart';
 import '/backend/supabase/supabase.dart';
-import '/batata_bundle_actions.dart';
-import '/batata_reservation_actions.dart';
-import '/chat_session_util.dart';
 import '/hub/hub_bag_pay_diag.dart';
-import '/order_cancel_eligibility.dart';
 import '/utils/dpd_pudo_service.dart';
 import '/utils/dpd_shipping_rates.dart';
 import '/utils/fee_calculator.dart';
 import '/utils/order_shipment_weight.dart';
+import '/utils/fleaber_checkout_idempotency.dart';
 import '/utils/fleaber_commerce_checkout.dart';
 import '/utils/fleaber_logger.dart';
 import '/utils/fleaber_radius.dart';
@@ -184,7 +181,10 @@ abstract final class LiveInStreamCheckout {
     required LiveCatalogStockSnapshot? liveStock,
     String? reservationStatus,
   }) {
-    if (liveStock == null) return false;
+    // F-A2-3081-009: sem snapshot e sem reserva aceite → fail-closed no cliente.
+    if (liveStock == null) {
+      return reservationStatus != 'accepted';
+    }
     if (reservationStatus == 'accepted') return false;
     final sel = selectedQuantity < 1 ? 1 : selectedQuantity;
     if (liveStock.canDirectPayWithoutApproval(sel)) return false;
@@ -1034,101 +1034,76 @@ abstract final class LiveInStreamCheckout {
 
     try {
       if (paymentMethod.contains('Direto')) {
-        // Pagamento fora da app: SEMPRE card de aceite da vendedora
-        // (Mensagens / chat). Não saltar só porque a reserva live já está
-        // «accepted» nas ops — senão o saco e o chat ficam dessincronizados.
-        final order = await OrdersTable().insert({
-          'product_id': productId,
-          'buyer_id': currentUserUid,
-          'seller_id': sellerId,
-          'price_total': total,
-          'shipping_method': shippingMethod,
-          'payment_method': paymentMethod,
-          'status': 'reserva_pendente',
-          'is_reservation': true,
-          'quantity': quantity < 1 ? 1 : quantity,
-          ...seal,
-          ...liveFields,
-        });
-        final orderId = order.id?.trim() ?? '';
-        if (orderId.isNotEmpty) {
-          final chat = await ensureSellerChat(
-            otherUserId: sellerId,
-            productId: productId,
-            forceNew: true,
-          );
-          final chatId = chat.id?.trim() ?? '';
-          if (chatId.isNotEmpty) {
-            await insertReservationRequestMessage(
-              orderId: orderId,
-              chatId: chatId,
-              sellerId: sellerId,
-              buyerId: currentUserUid,
-              productId: productId,
-              total: total,
-              expiresAt: DateTime.now().toUtc().add(const Duration(days: 5)),
-            );
-          }
-        }
-        if (!context.mounted) return true;
+        // ZIP208 / begin: off_platform desactivado — sem INSERT client.
+        if (!context.mounted) return false;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Pedido enviado à vendedora. Assim que aceitar, vês os dados de pagamento em Mensagens.',
+              'O pagamento directo ao vendedor já não está disponível. '
+              'Usa «Pagamento na app» com Protecção Fleaber.',
             ),
           ),
         );
-        return true;
+        return false;
       }
 
-      final holdRows = await OrdersTable().queryRows(
-        queryFn: (q) => q
-            .eqOrNull('product_id', productId)
-            .eqOrNull('buyer_id', currentUserUid)
-            .inFilter('status', ['reserva_pendente', 'reservado']),
-        limit: 5,
+      // F-A2-308-001: encomenda via batata_commerce_checkout_begin (sem INSERT).
+      final qty = quantity < 1 ? 1 : quantity;
+      final rid = reservationRequestId?.trim() ?? '';
+      final idem = CheckoutTapIdempotency.newTapIdempotencyKey(
+        'live_${lid}_${productId}_$qty',
+      ).key;
+      final begin = await FleaberCommerceCheckout.begin(
+        lines: [
+          FleaberCommerceCheckout.linePayload(
+            productId: productId,
+            liveItemId: liid.isEmpty ? null : liid,
+            reservationRequestId: rid.isEmpty ? null : rid,
+            quantity: qty,
+          ),
+        ],
+        shippingMethod: shippingMethod,
+        paymentRail: 'stripe',
+        liveId: lid.isEmpty ? null : lid,
+        clientIdempotencyKey: idem,
+        delivery: <String, dynamic>{
+          if (shippingWeightKg != null) 'shipping_weight_kg': shippingWeightKg,
+          if (shippingWeightBand != null)
+            'shipping_weight_band': shippingWeightBand.code,
+          'shipping_modality': isHand
+              ? 'hand'
+              : 'shop_to_home',
+          'shipping_cents_hint': euroCents(shippingCost),
+        },
       );
-      String? orderId;
-      if (holdRows.isNotEmpty) {
-        holdRows.sort((a, b) {
-          final ta = a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
-          final tb = b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
-          return tb.compareTo(ta);
-        });
-        orderId = holdRows.first.id;
-        final holdKey = normalizeOrderStatusKey(holdRows.first.status);
+      if (!FleaberCommerceCheckout.isOk(begin)) {
+        final err = begin['error']?.toString() ?? 'checkout_begin_failed';
+        throw Exception(err);
+      }
+      final attemptId =
+          (begin['checkout_attempt_id']?.toString() ?? '').trim();
+      final orderIds = begin['order_ids'] is List
+          ? (begin['order_ids'] as List)
+              .map((e) => e.toString().trim())
+              .where((e) => e.isNotEmpty)
+              .toList()
+          : <String>[];
+      final orderId = orderIds.isNotEmpty ? orderIds.first : '';
+      if (orderId.isEmpty) {
+        throw Exception('Não foi possível criar a encomenda.');
+      }
+
+      // Selar peso/escalão cobrado (CPI autoridade) — best-effort UPDATE.
+      try {
         await OrdersTable().update(
           data: {
-            'price_total': total,
-            'shipping_method': shippingMethod,
-            'payment_method': paymentMethod,
-            'status': holdKey == 'reservado' ? 'reservado' : 'reserva_pendente',
-            'is_reservation': holdKey != 'reservado',
-            'quantity': quantity < 1 ? 1 : quantity,
             ...seal,
             ...liveFields,
           },
           matchingRows: (rows) => rows.eqOrNull('id', orderId),
         );
-      } else {
-        final order = await OrdersTable().insert({
-          'product_id': productId,
-          'buyer_id': currentUserUid,
-          'seller_id': sellerId,
-          'price_total': total,
-          'shipping_method': shippingMethod,
-          'payment_method': paymentMethod,
-          'status': 'reserva_pendente',
-          'is_reservation': false,
-          'quantity': quantity < 1 ? 1 : quantity,
-          ...seal,
-          ...liveFields,
-        });
-        orderId = order.id;
-      }
-
-      if (orderId == null || orderId.isEmpty) {
-        throw Exception('Não foi possível criar a encomenda.');
+      } catch (_) {
+        /* begin já selou delivery; seal pode falhar money guard */
       }
 
       final sid = liveSellerId?.trim() ?? sellerId;
@@ -1144,7 +1119,6 @@ abstract final class LiveInStreamCheckout {
         );
       }
 
-      final rid = reservationRequestId?.trim() ?? '';
       if (rid.isNotEmpty && checkoutNotes != null) {
         final rows = await LiveReservationRequestsTable().querySingleRow(
           queryFn: (q) => q.eqOrNull('id', rid),
@@ -1171,11 +1145,12 @@ abstract final class LiveInStreamCheckout {
           'buyer_id': currentUserUid,
           'seller_id': sellerId,
           'order_id': orderId,
-          'quantity': quantity < 1 ? 1 : quantity,
-          'item_price': euroCents(itemPrice * quantity),
+          'quantity': qty,
+          'item_price': euroCents(itemPrice * qty),
           'shipping': euroCents(shippingCost),
           'protection_fee': euroCents(protectionFee),
           'shipping_method': shippingMethod,
+          if (attemptId.isNotEmpty) 'checkout_attempt_id': attemptId,
           if (shippingWeightKg != null) 'shipping_weight_kg': shippingWeightKg,
           if (shippingWeightBand != null)
             'shipping_weight_band': shippingWeightBand.code,
@@ -1275,195 +1250,6 @@ abstract final class LiveInStreamCheckout {
     }
   }
 
-  /// MB WAY / transferência: cria encomendas sem abrir Stripe.
-  static Future<bool> _payBagLinesDirect({
-    required BuildContext context,
-    required List<LiveBagCheckoutPayLine> lines,
-    required String liveId,
-    required String? liveSellerId,
-    required String shippingMethod,
-    String? checkoutNotes,
-    DpdPudoPoint? pickupPoint,
-    bool deliveryHome = false,
-    FleaberDpdWeightBand? shippingWeightBand,
-    double? shippingWeightKg,
-  }) async {
-    final lid = liveId.trim();
-    if (lid.isEmpty || lines.isEmpty) return false;
-
-    if (ProfileShippingRequirements.checkoutNeedsCompleteProfile(
-      shippingMethod: shippingMethod,
-      paymentMethod: paymentDirect,
-    )) {
-      final ready =
-          await ProfileShippingRequirements.ensureCheckoutReady(context);
-      if (!ready) return false;
-    }
-
-    final isHand = shippingMethod == shippingHand ||
-        shippingMethod.toLowerCase().contains('mão') ||
-        shippingMethod.toLowerCase().contains('mao');
-    final shippingCost = shippingCostForMethod(
-      shippingMethod,
-      pickup: pickupPoint != null,
-      weightKg: shippingWeightKg,
-      band: shippingWeightBand,
-    );
-    final seal = fleaberOrderShippingSealFields(
-      handDelivery: isHand,
-      weightKg: shippingWeightKg,
-      band: shippingWeightBand,
-      pickup: pickupPoint != null,
-      shippingEurCharged: shippingCost,
-    );
-    var shippingLeft = shippingCost;
-    var created = 0;
-    var pendingAccept = 0;
-    String? sharedChatId;
-    String? sharedSellerId;
-    final createdOrderIds = <String>[];
-
-    try {
-      for (final line in lines) {
-        final liid = line.itemRow?.id?.trim() ??
-            (line.request.liveItemId ?? '').trim();
-        var itemRow = line.itemRow;
-        if (liid.isNotEmpty) {
-          itemRow =
-              await LiveCatalogStockService.fetchLiveItemById(liid) ?? itemRow;
-        }
-        final product = await LiveItemPriceGate.resolveProductForCheckout(
-              itemRow: itemRow,
-              sellerId: liveSellerId,
-              liveId: lid,
-            ) ??
-            line.product;
-        final productId = product.id;
-        final sellerId = product.sellerId;
-        if (productId == null ||
-            productId.isEmpty ||
-            sellerId == null ||
-            sellerId.isEmpty) {
-          throw Exception('Artigo sem produto associado.');
-        }
-        final qty = line.payQty < 1 ? 1 : line.payQty;
-        final unit = await LiveItemPriceGate.resolveFreshUnitPrice(
-              liveItemId: liid,
-              fallbackLiveItemPrice: itemRow?.price,
-              productPrice: product.price,
-              sellerId: liveSellerId,
-              liveId: lid,
-              itemRow: itemRow,
-            ) ??
-            0.0;
-        if (unit <= 0) {
-          throw Exception('Artigo sem preço definido.');
-        }
-        final lineItem = unit * qty;
-        final shipThis = shippingLeft;
-        shippingLeft = 0;
-        final total = lineItem + shipThis;
-
-        final liveFields = <String, String>{
-          'live_id': lid,
-          if (liid.isNotEmpty) 'live_item_id': liid,
-        };
-
-        // Pagamento fora da app: SEMPRE reserva_pendente + card de aceite
-        // (igual ao checkout single). Não saltar se a reserva live já está
-        // «accepted» — senão Confirmar no saco parece não fazer nada / sem Pagar.
-        final rid = line.request.id?.trim() ?? '';
-
-        final order = await OrdersTable().insert({
-          'product_id': productId,
-          'buyer_id': currentUserUid,
-          'seller_id': sellerId,
-          'price_total': total,
-          'shipping_method': shippingMethod,
-          'payment_method': paymentDirect,
-          'status': 'reserva_pendente',
-          'is_reservation': true,
-          'quantity': qty,
-          ...seal,
-          ...liveFields,
-        });
-        final orderId = order.id?.trim() ?? '';
-        if (orderId.isEmpty) {
-          throw Exception('Não foi possível criar encomenda.');
-        }
-        created++;
-        pendingAccept++;
-        createdOrderIds.add(orderId);
-
-        // Um chat por vendedor nesta sessão de saco (evita misturar rifa antiga).
-        String chatId = sharedChatId ?? '';
-        if (chatId.isEmpty || sharedSellerId != sellerId) {
-          final chat = await ensureSellerChat(
-            otherUserId: sellerId,
-            productId: productId,
-            forceNew: true,
-          );
-          chatId = chat.id?.trim() ?? '';
-          sharedChatId = chatId;
-          sharedSellerId = sellerId;
-        }
-        if (chatId.isNotEmpty) {
-          await insertReservationRequestMessage(
-            orderId: orderId,
-            chatId: chatId,
-            sellerId: sellerId,
-            buyerId: currentUserUid,
-            productId: productId,
-            total: total,
-            expiresAt: DateTime.now().toUtc().add(const Duration(days: 5)),
-          );
-        }
-
-        if (rid.isNotEmpty && checkoutNotes != null) {
-          final prev = (line.request.notes ?? '').trim();
-          final tag = 'bag_notes:${checkoutNotes.trim()}';
-          if (!prev.contains(tag)) {
-            await LiveReservationRequestsTable().update(
-              data: {'notes': prev.isEmpty ? tag : '$prev | $tag'},
-              matchingRows: (q) => q.eqOrNull('id', rid),
-            );
-          }
-        }
-      }
-
-      await _applyBagDeliveryPoints(
-        orderIds: createdOrderIds,
-        pickupPoint: pickupPoint,
-        deliveryHome: deliveryHome,
-      );
-
-      if (context.mounted) {
-        final message = pendingAccept == 1
-            ? 'Pedido enviado à vendedora. Assim que aceitar, vês os dados de pagamento em Mensagens.'
-            : '$pendingAccept pedidos enviados à vendedora. Assim que aceitar, vês os dados de pagamento em Mensagens.';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(message),
-            duration: const Duration(seconds: 5),
-          ),
-        );
-      }
-      return true;
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Não foi possível registar o pagamento directo: '
-              '${e.toString().replaceFirst('Exception: ', '')}',
-            ),
-          ),
-        );
-      }
-      return false;
-    }
-  }
-
   /// Um único checkout para várias referências no saco.
   /// [paymentMethod]: [paymentInApp] (Stripe) ou [paymentDirect] (MB WAY/transf).
   static Future<bool> payBagLines({
@@ -1506,18 +1292,18 @@ abstract final class LiveInStreamCheckout {
     });
 
     if (paymentMethod.contains('Direto')) {
-      return _payBagLinesDirect(
-        context: context,
-        lines: lines,
-        liveId: lid,
-        liveSellerId: liveSellerId,
-        shippingMethod: shippingMethod,
-        checkoutNotes: checkoutNotes,
-        pickupPoint: pickupPoint,
-        deliveryHome: deliveryHome,
-        shippingWeightBand: shippingWeightBand,
-        shippingWeightKg: shippingWeightKg,
-      );
+      // ZIP208 / F-A2-308-001: off_platform desactivado — sem INSERT client.
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'O pagamento directo ao vendedor já não está disponível. '
+              'Usa «Pagamento na app» com Protecção Fleaber.',
+            ),
+          ),
+        );
+      }
+      return false;
     }
 
     LiveItemPriceGate.logCheckoutGate(
@@ -1692,7 +1478,11 @@ abstract final class LiveInStreamCheckout {
         final liid = row['liid'] as String;
         final productId = row['productId'] as String;
         final qty = row['qty'] as int;
-        final rid = line.request.id?.trim() ?? '';
+        // Soft-hold: só envia rid se aceite — pending 45 min não bloqueia stock.
+        final st = (line.request.status ?? '').trim().toLowerCase();
+        final rid = (st == 'accepted' || st == 'converted')
+            ? (line.request.id?.trim() ?? '')
+            : '';
         linePayloads.add(
           FleaberCommerceCheckout.linePayload(
             productId: productId,

@@ -1,4 +1,4 @@
-# A3_REPORT — Mission 310 (Android / Hub / compile / publish / build gate)
+﻿# A3_REPORT — Mission 310 (Android / Hub / compile / publish / build gate)
 
 **Agent:** A3 · `bc-669c11d8-0a77-56ef-9af3-0d3e6d842228`  
 **Branch:** `cursor/a3-310-build-gate-2228` (product tip `87b3d43` + A1 `supabase.dart` gate from `c5e7f0d`)  
@@ -21,7 +21,7 @@ Peer: `A1_A3_DART_DEFINE_ANNOUNCE.md`, `A1_REPORT.md`
 | 3 | Permanent delivery gate (URL+anon+SHA+negatives) | **PASS** |
 | 4 | APK **3100** bake + artifact gate | **PASS** |
 | 5 | Install seller TCL `JRK7AINR9DIJEQ8P` | **PASS** versionCode 3100 |
-| 6 | Install buyer TCL `a698f0de` | **BLOCKED** device offline at install |
+| 6 | Install buyer TCL `a698f0de` | **BLOCKED** offline at first install + retry ~18:42 Europe/Lisbon (adb kill-server + ~2 min poll) — only seller on bus |
 | 7 | Hub **310-C1** bake + artifact gate + publish | **PASS** live stamp `3100-c1-20261202_183537` |
 | 8 | Live Hub network → prod host | **PASS** (live `main.dart.js` prodAuthHost≥1) |
 | 9 | Financial / receipt | **NOT TOUCHED** (A1 OPEN on `48fbe3f2`) |
@@ -71,7 +71,7 @@ Checks:
 | SHA256 | `1A80653217018626B73E6DDC72133A39D5EC3907F42F03DFA3914FF8C1FFB6FF` |
 | Gate | prodAuthHost=3 · testAuthHost=0 · **PASS** |
 | Seller install | `JRK7AINR9DIJEQ8P` · versionCode **3100** · lastUpdate **2026-12-02 18:35:48** Europe/Lisbon |
-| Buyer install | `a698f0de` **offline** at install window — retry when USB returns |
+| Buyer install | `a698f0de` **still offline** (retry 18:42 Europe/Lisbon; prova `buyer_install_3100_retry_status.txt`) — needs USB |
 
 Defines JSON with anon was **deleted** after bake (not left in evidence).
 
@@ -100,7 +100,7 @@ Claim file: `00-fleahub-zips/310-work/DEVICE_CLAIM_A3.txt`
 | Serial | Role | State |
 |---|---|---|
 | `JRK7AINR9DIJEQ8P` | Seller TCL | **3100** installed · force-stopped after probe |
-| `a698f0de` | Buyer TCL | Disconnected during install — **pending 3100** |
+| `a698f0de` | Buyer TCL | Still disconnected after retry — **pending 3100** until USB |
 
 No lives opened. No receipt confirm. No Stripe LIVE / DPD commercial.
 
@@ -119,6 +119,7 @@ No lives opened. No receipt confirm. No Stripe LIVE / DPD commercial.
 
 | Item | Owner |
 |---|---|
-| Reinstall buyer TCL when `a698f0de` reconnects | A3 follow-up |
+| Reinstall buyer TCL when `a698f0de` reconnects (USB) | A3 — waiting device; APK ready at `A3/provas/fleaber-3100-release.apk` |
 | `48fbe3f2` reconciliation — **do not confirm receipt** | A1 / Master |
 | GO | **NO-GO** until Master |
+

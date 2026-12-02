@@ -1,0 +1,666 @@
+{
+  "identity": {
+    "db": "postgres",
+    "usr": "postgres",
+    "session_usr": "postgres",
+    "server_addr": "2a05:d018:5b7:f202:537b:8e11:7f92:75d0/128",
+    "has_flags": true,
+    "has_ops_dpd_mode": true,
+    "orders_qa_n": 364,
+    "orders_commercial_n": 0,
+    "expected_project": "bpmpkzwnrbmuqnhgdscf",
+    "pooler_user_used": "postgres.bpmpkzwnrbmuqnhgdscf",
+    "credman_target": "FleaberProdPostgres",
+    "prod_confirmed": true
+  },
+  "schema_orders": {
+    "has_updated_at": false,
+    "has_delivered_at": false,
+    "has_shipped_at": true,
+    "has_created_at": true,
+    "has_dpd_delivered_at": true,
+    "has_dpd_phase": true,
+    "has_dpd_accept_at": true,
+    "column_count": 87,
+    "delivery_related": [
+      "created_at",
+      "delivery_city",
+      "delivery_country",
+      "delivery_line1",
+      "delivery_line2",
+      "delivery_phone",
+      "delivery_point_label",
+      "delivery_point_provider",
+      "delivery_point_ref",
+      "delivery_postal_code",
+      "delivery_recipient_name",
+      "delivery_snapshot_at",
+      "dpd_delivered_at",
+      "dpd_phase",
+      "ship_by_at",
+      "ship_clock_paused_at",
+      "ship_deadline_paused_remaining_seconds",
+      "shipped_at",
+      "shipping_cents_charged",
+      "shipping_delta_status",
+      "shipping_free_by_seller",
+      "shipping_method",
+      "shipping_modality",
+      "shipping_quote_pending",
+      "shipping_weight_actual_band",
+      "shipping_weight_actual_kg",
+      "shipping_weight_band",
+      "shipping_weight_charged_band",
+      "shipping_weight_charged_kg",
+      "shipping_weight_kg",
+      "status"
+    ]
+  },
+  "status_check": [
+    {
+      "def": "CHECK (((status IS NULL) OR (status = ANY (ARRAY['reserva_pendente'::text, 'reservado'::text, 'pendente'::text, 'aguarda_confirmacao'::text, 'pago'::text, 'premio_rifa'::text, 'enviado'::text, 'entregue'::text, 'concluido'::text, 'cancelado'::text, 'cancelado_reembolsado'::text, 'pedido_devolucao'::text, 'em_devolucao'::text, 'devolucao_entregue'::text, 'disputa_devolucao_vendedor'::text, 'devolvida'::text]))))"
+    }
+  ],
+  "dpd_phase_check": [
+    {
+      "def": "CHECK (((dpd_phase IS NULL) OR (lower(dpd_phase) = ANY (ARRAY['labeled'::text, 'accept'::text, 'transit'::text, 'pickup'::text, 'delivered'::text]))))"
+    }
+  ],
+  "functions": {
+    "batata_orders_guard_product_hold_capacity": {
+      "present": true,
+      "sha256": "22be96ffcf5e915fc80b5fb89f7a2aeb3e9ab79486df633507760b28b86ef0e8",
+      "bytes": 6445,
+      "mentions_updated_at": false,
+      "mentions_delivered_at": false,
+      "mentions_dpd_delivered_at": false,
+      "mentions_shipped_at": false,
+      "mentions_bare_delivered_at": false
+    },
+    "batata_live_item_stock": {
+      "present": true,
+      "sha256": "8d66eee607231e054c9752aac2d04ebe033e20ed7d5ad5af80b1ba2eb9b11332",
+      "bytes": 9268,
+      "mentions_updated_at": false,
+      "mentions_delivered_at": false,
+      "mentions_dpd_delivered_at": false,
+      "mentions_shipped_at": false,
+      "mentions_bare_delivered_at": false
+    },
+    "batata_lrr_counts_in_cross_block": {
+      "present": true,
+      "sha256": "2bc8e56fbe31712609220cb4577eecbc63dd75a0aeaa14d883285b5d96bd54a9",
+      "bytes": 312,
+      "mentions_updated_at": false,
+      "mentions_delivered_at": false,
+      "mentions_dpd_delivered_at": false,
+      "mentions_shipped_at": false,
+      "mentions_bare_delivered_at": false
+    },
+    "batata_product_held_qty": {
+      "present": true,
+      "sha256": "c676be91c32d8b890f63a80a2470bac83401dddc24539503e5a00eee2734e3f2",
+      "bytes": 3721,
+      "mentions_updated_at": false,
+      "mentions_delivered_at": false,
+      "mentions_dpd_delivered_at": false,
+      "mentions_shipped_at": false,
+      "mentions_bare_delivered_at": false
+    },
+    "batata_reserve_with_policy": {
+      "present": true,
+      "sha256": "e0f3802a6c228990eb3350e137f2d48a43f652f08e9ec73ea766285f586f2671",
+      "bytes": 10264,
+      "mentions_updated_at": true,
+      "mentions_delivered_at": false,
+      "mentions_dpd_delivered_at": false,
+      "mentions_shipped_at": false,
+      "mentions_bare_delivered_at": false
+    },
+    "batata_commerce_checkout_begin": {
+      "present": true,
+      "sha256": "853047e6f34f2e5eca0b7bf613d0646f14cd451f77c978d42d17abf76517d2f5",
+      "bytes": 17147,
+      "mentions_updated_at": true,
+      "mentions_delivered_at": false,
+      "mentions_dpd_delivered_at": false,
+      "mentions_shipped_at": false,
+      "mentions_bare_delivered_at": false
+    },
+    "batata_commerce_checkout_revalidate": {
+      "present": true,
+      "sha256": "da706a99eb0da1de3a26fd0b085a909fa5fc296860a3644d94042f98819c2581",
+      "bytes": 8425,
+      "mentions_updated_at": false,
+      "mentions_delivered_at": false,
+      "mentions_dpd_delivered_at": false,
+      "mentions_shipped_at": false,
+      "mentions_bare_delivered_at": false
+    },
+    "batata_commerce_line_availability": {
+      "present": true,
+      "sha256": "4f87241562930ada1fe4dcc9cab4edc1a35a7adcc207d4b365628a19b799da2f",
+      "bytes": 2634,
+      "mentions_updated_at": false,
+      "mentions_delivered_at": false,
+      "mentions_dpd_delivered_at": false,
+      "mentions_shipped_at": false,
+      "mentions_bare_delivered_at": false
+    },
+    "batata_seller_mark_hand_enviado": {
+      "present": true,
+      "sha256": "a685818876155cd222683c787b2f378d99f98d1b56574eb1c5301b08c0752f8c",
+      "bytes": 2564,
+      "mentions_updated_at": false,
+      "mentions_delivered_at": false,
+      "mentions_dpd_delivered_at": false,
+      "mentions_shipped_at": true,
+      "mentions_bare_delivered_at": false
+    },
+    "batata_guest_confirm_hand_receipt": {
+      "present": true,
+      "sha256": "d98324489dd174d4df2b0b2bc204d95a0ac26ede3df84c85b7c904206661fecc",
+      "bytes": 2273,
+      "mentions_updated_at": false,
+      "mentions_delivered_at": true,
+      "mentions_dpd_delivered_at": false,
+      "mentions_shipped_at": false,
+      "mentions_bare_delivered_at": true
+    },
+    "batata_auto_conclude_delivery_cron": {
+      "present": true,
+      "sha256": "b8f839b5b3b4651074f0f879a768fd55cea92da929992f21ad881e0ad43ce514",
+      "bytes": 1545,
+      "mentions_updated_at": true,
+      "mentions_delivered_at": true,
+      "mentions_dpd_delivered_at": false,
+      "mentions_shipped_at": true,
+      "mentions_bare_delivered_at": true
+    },
+    "batata_shipping_method_is_hand": {
+      "present": true,
+      "sha256": "4dae2b5e45c8904a9cac5f1e8632a42741100a791960c536c7d33264f2f28209",
+      "bytes": 428,
+      "mentions_updated_at": false,
+      "mentions_delivered_at": false,
+      "mentions_dpd_delivered_at": false,
+      "mentions_shipped_at": false,
+      "mentions_bare_delivered_at": false
+    },
+    "batata_live_item_open_pending_qty": {
+      "present": true,
+      "sha256": "9af1db9e1ec56685f3d84fa85cabdcc0a26263fd70d0261a79db1451918e16ce",
+      "bytes": 386,
+      "mentions_updated_at": false,
+      "mentions_delivered_at": false,
+      "mentions_dpd_delivered_at": false,
+      "mentions_shipped_at": false,
+      "mentions_bare_delivered_at": false
+    }
+  },
+  "marker_hits": {
+    "holder_v_own_hold": {
+      "batata_orders_guard_product_hold_capacity::v_own_hold": true,
+      "batata_orders_guard_product_hold_capacity::v_own_hold_prod": true,
+      "batata_live_item_stock::v_own_hold": false,
+      "batata_live_item_stock::v_own_hold_prod": false,
+      "batata_lrr_counts_in_cross_block::v_own_hold": false,
+      "batata_lrr_counts_in_cross_block::v_own_hold_prod": false,
+      "batata_product_held_qty::v_own_hold": false,
+      "batata_product_held_qty::v_own_hold_prod": false,
+      "batata_reserve_with_policy::v_own_hold": false,
+      "batata_reserve_with_policy::v_own_hold_prod": false,
+      "batata_commerce_checkout_begin::v_own_hold": false,
+      "batata_commerce_checkout_begin::v_own_hold_prod": false,
+      "batata_commerce_checkout_revalidate::v_own_hold": false,
+      "batata_commerce_checkout_revalidate::v_own_hold_prod": false,
+      "batata_commerce_line_availability::v_own_hold": false,
+      "batata_commerce_line_availability::v_own_hold_prod": false,
+      "batata_seller_mark_hand_enviado::v_own_hold": false,
+      "batata_seller_mark_hand_enviado::v_own_hold_prod": false,
+      "batata_guest_confirm_hand_receipt::v_own_hold": false,
+      "batata_guest_confirm_hand_receipt::v_own_hold_prod": false,
+      "batata_auto_conclude_delivery_cron::v_own_hold": false,
+      "batata_auto_conclude_delivery_cron::v_own_hold_prod": false,
+      "batata_shipping_method_is_hand::v_own_hold": false,
+      "batata_shipping_method_is_hand::v_own_hold_prod": false,
+      "batata_live_item_open_pending_qty::v_own_hold": false,
+      "batata_live_item_open_pending_qty::v_own_hold_prod": false
+    },
+    "opacity_engine_bypass": {
+      "batata_orders_guard_product_hold_capacity::visitor opacity": false,
+      "batata_orders_guard_product_hold_capacity::engine/service bypass": false,
+      "batata_orders_guard_product_hold_capacity::batata.allow_live_stock_engine": false,
+      "batata_live_item_stock::visitor opacity": true,
+      "batata_live_item_stock::engine/service bypass": true,
+      "batata_live_item_stock::batata.allow_live_stock_engine": false,
+      "batata_lrr_counts_in_cross_block::visitor opacity": false,
+      "batata_lrr_counts_in_cross_block::engine/service bypass": false,
+      "batata_lrr_counts_in_cross_block::batata.allow_live_stock_engine": false,
+      "batata_product_held_qty::visitor opacity": false,
+      "batata_product_held_qty::engine/service bypass": false,
+      "batata_product_held_qty::batata.allow_live_stock_engine": false,
+      "batata_reserve_with_policy::visitor opacity": false,
+      "batata_reserve_with_policy::engine/service bypass": false,
+      "batata_reserve_with_policy::batata.allow_live_stock_engine": false,
+      "batata_commerce_checkout_begin::visitor opacity": false,
+      "batata_commerce_checkout_begin::engine/service bypass": false,
+      "batata_commerce_checkout_begin::batata.allow_live_stock_engine": false,
+      "batata_commerce_checkout_revalidate::visitor opacity": false,
+      "batata_commerce_checkout_revalidate::engine/service bypass": false,
+      "batata_commerce_checkout_revalidate::batata.allow_live_stock_engine": false,
+      "batata_commerce_line_availability::visitor opacity": false,
+      "batata_commerce_line_availability::engine/service bypass": false,
+      "batata_commerce_line_availability::batata.allow_live_stock_engine": false,
+      "batata_seller_mark_hand_enviado::visitor opacity": false,
+      "batata_seller_mark_hand_enviado::engine/service bypass": false,
+      "batata_seller_mark_hand_enviado::batata.allow_live_stock_engine": false,
+      "batata_guest_confirm_hand_receipt::visitor opacity": false,
+      "batata_guest_confirm_hand_receipt::engine/service bypass": false,
+      "batata_guest_confirm_hand_receipt::batata.allow_live_stock_engine": false,
+      "batata_auto_conclude_delivery_cron::visitor opacity": false,
+      "batata_auto_conclude_delivery_cron::engine/service bypass": false,
+      "batata_auto_conclude_delivery_cron::batata.allow_live_stock_engine": false,
+      "batata_shipping_method_is_hand::visitor opacity": false,
+      "batata_shipping_method_is_hand::engine/service bypass": false,
+      "batata_shipping_method_is_hand::batata.allow_live_stock_engine": false,
+      "batata_live_item_open_pending_qty::visitor opacity": false,
+      "batata_live_item_open_pending_qty::engine/service bypass": false,
+      "batata_live_item_open_pending_qty::batata.allow_live_stock_engine": false
+    },
+    "pending_45min": {
+      "batata_orders_guard_product_hold_capacity::interval '45 minutes'": false,
+      "batata_orders_guard_product_hold_capacity::PENDING_APPROVAL": false,
+      "batata_live_item_stock::interval '45 minutes'": false,
+      "batata_live_item_stock::PENDING_APPROVAL": false,
+      "batata_lrr_counts_in_cross_block::interval '45 minutes'": false,
+      "batata_lrr_counts_in_cross_block::PENDING_APPROVAL": false,
+      "batata_product_held_qty::interval '45 minutes'": false,
+      "batata_product_held_qty::PENDING_APPROVAL": false,
+      "batata_reserve_with_policy::interval '45 minutes'": true,
+      "batata_reserve_with_policy::PENDING_APPROVAL": true,
+      "batata_commerce_checkout_begin::interval '45 minutes'": false,
+      "batata_commerce_checkout_begin::PENDING_APPROVAL": false,
+      "batata_commerce_checkout_revalidate::interval '45 minutes'": false,
+      "batata_commerce_checkout_revalidate::PENDING_APPROVAL": false,
+      "batata_commerce_line_availability::interval '45 minutes'": false,
+      "batata_commerce_line_availability::PENDING_APPROVAL": false,
+      "batata_seller_mark_hand_enviado::interval '45 minutes'": false,
+      "batata_seller_mark_hand_enviado::PENDING_APPROVAL": false,
+      "batata_guest_confirm_hand_receipt::interval '45 minutes'": false,
+      "batata_guest_confirm_hand_receipt::PENDING_APPROVAL": false,
+      "batata_auto_conclude_delivery_cron::interval '45 minutes'": false,
+      "batata_auto_conclude_delivery_cron::PENDING_APPROVAL": false,
+      "batata_shipping_method_is_hand::interval '45 minutes'": false,
+      "batata_shipping_method_is_hand::PENDING_APPROVAL": false,
+      "batata_live_item_open_pending_qty::interval '45 minutes'": false,
+      "batata_live_item_open_pending_qty::PENDING_APPROVAL": false
+    },
+    "no_soft_hold_300": {
+      "batata_orders_guard_product_hold_capacity::pending_soft_hold": false,
+      "batata_live_item_stock::pending_soft_hold": false,
+      "batata_lrr_counts_in_cross_block::pending_soft_hold": false,
+      "batata_product_held_qty::pending_soft_hold": false,
+      "batata_reserve_with_policy::pending_soft_hold": false,
+      "batata_commerce_checkout_begin::pending_soft_hold": false,
+      "batata_commerce_checkout_revalidate::pending_soft_hold": false,
+      "batata_commerce_line_availability::pending_soft_hold": false,
+      "batata_seller_mark_hand_enviado::pending_soft_hold": false,
+      "batata_guest_confirm_hand_receipt::pending_soft_hold": false,
+      "batata_auto_conclude_delivery_cron::pending_soft_hold": false,
+      "batata_shipping_method_is_hand::pending_soft_hold": false,
+      "batata_live_item_open_pending_qty::pending_soft_hold": false
+    },
+    "atomic_revalidate": {
+      "batata_orders_guard_product_hold_capacity::stock_race_lost": false,
+      "batata_orders_guard_product_hold_capacity::pg_advisory_xact_lock": true,
+      "batata_orders_guard_product_hold_capacity::FOR UPDATE": false,
+      "batata_live_item_stock::stock_race_lost": false,
+      "batata_live_item_stock::pg_advisory_xact_lock": false,
+      "batata_live_item_stock::FOR UPDATE": false,
+      "batata_lrr_counts_in_cross_block::stock_race_lost": false,
+      "batata_lrr_counts_in_cross_block::pg_advisory_xact_lock": false,
+      "batata_lrr_counts_in_cross_block::FOR UPDATE": false,
+      "batata_product_held_qty::stock_race_lost": false,
+      "batata_product_held_qty::pg_advisory_xact_lock": false,
+      "batata_product_held_qty::FOR UPDATE": false,
+      "batata_reserve_with_policy::stock_race_lost": false,
+      "batata_reserve_with_policy::pg_advisory_xact_lock": true,
+      "batata_reserve_with_policy::FOR UPDATE": false,
+      "batata_commerce_checkout_begin::stock_race_lost": true,
+      "batata_commerce_checkout_begin::pg_advisory_xact_lock": true,
+      "batata_commerce_checkout_begin::FOR UPDATE": true,
+      "batata_commerce_checkout_revalidate::stock_race_lost": false,
+      "batata_commerce_checkout_revalidate::pg_advisory_xact_lock": false,
+      "batata_commerce_checkout_revalidate::FOR UPDATE": false,
+      "batata_commerce_line_availability::stock_race_lost": false,
+      "batata_commerce_line_availability::pg_advisory_xact_lock": false,
+      "batata_commerce_line_availability::FOR UPDATE": false,
+      "batata_seller_mark_hand_enviado::stock_race_lost": false,
+      "batata_seller_mark_hand_enviado::pg_advisory_xact_lock": false,
+      "batata_seller_mark_hand_enviado::FOR UPDATE": true,
+      "batata_guest_confirm_hand_receipt::stock_race_lost": false,
+      "batata_guest_confirm_hand_receipt::pg_advisory_xact_lock": false,
+      "batata_guest_confirm_hand_receipt::FOR UPDATE": true,
+      "batata_auto_conclude_delivery_cron::stock_race_lost": false,
+      "batata_auto_conclude_delivery_cron::pg_advisory_xact_lock": false,
+      "batata_auto_conclude_delivery_cron::FOR UPDATE": false,
+      "batata_shipping_method_is_hand::stock_race_lost": false,
+      "batata_shipping_method_is_hand::pg_advisory_xact_lock": false,
+      "batata_shipping_method_is_hand::FOR UPDATE": false,
+      "batata_live_item_open_pending_qty::stock_race_lost": false,
+      "batata_live_item_open_pending_qty::pg_advisory_xact_lock": false,
+      "batata_live_item_open_pending_qty::FOR UPDATE": false
+    },
+    "hand_delivery": {
+      "batata_orders_guard_product_hold_capacity::not_hand_delivery": false,
+      "batata_orders_guard_product_hold_capacity::batata_shipping_method_is_hand": false,
+      "batata_live_item_stock::not_hand_delivery": false,
+      "batata_live_item_stock::batata_shipping_method_is_hand": false,
+      "batata_lrr_counts_in_cross_block::not_hand_delivery": false,
+      "batata_lrr_counts_in_cross_block::batata_shipping_method_is_hand": false,
+      "batata_product_held_qty::not_hand_delivery": false,
+      "batata_product_held_qty::batata_shipping_method_is_hand": false,
+      "batata_reserve_with_policy::not_hand_delivery": false,
+      "batata_reserve_with_policy::batata_shipping_method_is_hand": false,
+      "batata_commerce_checkout_begin::not_hand_delivery": false,
+      "batata_commerce_checkout_begin::batata_shipping_method_is_hand": true,
+      "batata_commerce_checkout_revalidate::not_hand_delivery": false,
+      "batata_commerce_checkout_revalidate::batata_shipping_method_is_hand": true,
+      "batata_commerce_line_availability::not_hand_delivery": false,
+      "batata_commerce_line_availability::batata_shipping_method_is_hand": false,
+      "batata_seller_mark_hand_enviado::not_hand_delivery": true,
+      "batata_seller_mark_hand_enviado::batata_shipping_method_is_hand": true,
+      "batata_guest_confirm_hand_receipt::not_hand_delivery": false,
+      "batata_guest_confirm_hand_receipt::batata_shipping_method_is_hand": true,
+      "batata_auto_conclude_delivery_cron::not_hand_delivery": false,
+      "batata_auto_conclude_delivery_cron::batata_shipping_method_is_hand": true,
+      "batata_shipping_method_is_hand::not_hand_delivery": false,
+      "batata_shipping_method_is_hand::batata_shipping_method_is_hand": true,
+      "batata_live_item_open_pending_qty::not_hand_delivery": false,
+      "batata_live_item_open_pending_qty::batata_shipping_method_is_hand": false
+    },
+    "fail_closed": {
+      "batata_orders_guard_product_hold_capacity::live_stock_check_failed": true,
+      "batata_orders_guard_product_hold_capacity::order_live_item_exhausted": true,
+      "batata_orders_guard_product_hold_capacity::order_hold_exceeds_stock": true,
+      "batata_live_item_stock::live_stock_check_failed": false,
+      "batata_live_item_stock::order_live_item_exhausted": false,
+      "batata_live_item_stock::order_hold_exceeds_stock": false,
+      "batata_lrr_counts_in_cross_block::live_stock_check_failed": false,
+      "batata_lrr_counts_in_cross_block::order_live_item_exhausted": false,
+      "batata_lrr_counts_in_cross_block::order_hold_exceeds_stock": false,
+      "batata_product_held_qty::live_stock_check_failed": false,
+      "batata_product_held_qty::order_live_item_exhausted": false,
+      "batata_product_held_qty::order_hold_exceeds_stock": false,
+      "batata_reserve_with_policy::live_stock_check_failed": false,
+      "batata_reserve_with_policy::order_live_item_exhausted": false,
+      "batata_reserve_with_policy::order_hold_exceeds_stock": false,
+      "batata_commerce_checkout_begin::live_stock_check_failed": false,
+      "batata_commerce_checkout_begin::order_live_item_exhausted": false,
+      "batata_commerce_checkout_begin::order_hold_exceeds_stock": false,
+      "batata_commerce_checkout_revalidate::live_stock_check_failed": false,
+      "batata_commerce_checkout_revalidate::order_live_item_exhausted": false,
+      "batata_commerce_checkout_revalidate::order_hold_exceeds_stock": false,
+      "batata_commerce_line_availability::live_stock_check_failed": false,
+      "batata_commerce_line_availability::order_live_item_exhausted": false,
+      "batata_commerce_line_availability::order_hold_exceeds_stock": false,
+      "batata_seller_mark_hand_enviado::live_stock_check_failed": false,
+      "batata_seller_mark_hand_enviado::order_live_item_exhausted": false,
+      "batata_seller_mark_hand_enviado::order_hold_exceeds_stock": false,
+      "batata_guest_confirm_hand_receipt::live_stock_check_failed": false,
+      "batata_guest_confirm_hand_receipt::order_live_item_exhausted": false,
+      "batata_guest_confirm_hand_receipt::order_hold_exceeds_stock": false,
+      "batata_auto_conclude_delivery_cron::live_stock_check_failed": false,
+      "batata_auto_conclude_delivery_cron::order_live_item_exhausted": false,
+      "batata_auto_conclude_delivery_cron::order_hold_exceeds_stock": false,
+      "batata_shipping_method_is_hand::live_stock_check_failed": false,
+      "batata_shipping_method_is_hand::order_live_item_exhausted": false,
+      "batata_shipping_method_is_hand::order_hold_exceeds_stock": false,
+      "batata_live_item_open_pending_qty::live_stock_check_failed": false,
+      "batata_live_item_open_pending_qty::order_live_item_exhausted": false,
+      "batata_live_item_open_pending_qty::order_hold_exceeds_stock": false
+    }
+  },
+  "soft_hold": {
+    "pending_soft_hold_fn_count": 0,
+    "open_pending_qty_callers": []
+  },
+  "cron": {
+    "job": [
+      {
+        "jobid": 17,
+        "jobname": "batata_auto_conclude_delivery",
+        "schedule": "*/15 * * * *",
+        "command": "select public.batata_auto_conclude_delivery_cron(50);",
+        "active": true
+      }
+    ],
+    "recent_runs": [
+      {
+        "runid": 28570,
+        "job_pid": 53015,
+        "status": "failed",
+        "return_message": "ERROR:  column o.updated_at does not exist\nLINE 7:           and coalesce(o.shipped_at, o.updated_at, o.created...\n                                             ^\nHINT:  Perhaps you meant to reference the column \"o.created_at\".\nQUERY:  select o.id\n    from public.orders o\n    where (\n        (\n          public.batata_shipping_method_is_hand(coalesce(o.shipping_method, ''))\n          and lower(coalesce(o.status, '')) = 'enviado'\n          and coalesce(o.shipped_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '3 days'\n        )\n        or (\n          lower(coalesce(o.status, '')) = 'entregue'\n          and coalesce(o.delivered_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '7 days'\n        )\n      )\n      and o.wallet_release_processed_at is null\n      and coalesce(nullif(trim(o.stripe_refund_id), ''), '') = ''\n    order by o.created_at\n    limit v_lim\nCONTEXT:  PL/pgSQL function batata_auto_conclude_delivery_cron(integer) line 11 at FOR over SELECT rows\n",
+        "start_time": "2026-12-02 18:15:00.201345+00",
+        "end_time": "2026-12-02 18:15:00.211902+00"
+      },
+      {
+        "runid": 28550,
+        "job_pid": 51380,
+        "status": "failed",
+        "return_message": "ERROR:  column o.updated_at does not exist\nLINE 7:           and coalesce(o.shipped_at, o.updated_at, o.created...\n                                             ^\nHINT:  Perhaps you meant to reference the column \"o.created_at\".\nQUERY:  select o.id\n    from public.orders o\n    where (\n        (\n          public.batata_shipping_method_is_hand(coalesce(o.shipping_method, ''))\n          and lower(coalesce(o.status, '')) = 'enviado'\n          and coalesce(o.shipped_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '3 days'\n        )\n        or (\n          lower(coalesce(o.status, '')) = 'entregue'\n          and coalesce(o.delivered_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '7 days'\n        )\n      )\n      and o.wallet_release_processed_at is null\n      and coalesce(nullif(trim(o.stripe_refund_id), ''), '') = ''\n    order by o.created_at\n    limit v_lim\nCONTEXT:  PL/pgSQL function batata_auto_conclude_delivery_cron(integer) line 11 at FOR over SELECT rows\n",
+        "start_time": "2026-12-02 18:00:00.269104+00",
+        "end_time": "2026-12-02 18:00:00.286205+00"
+      },
+      {
+        "runid": 28529,
+        "job_pid": 50421,
+        "status": "failed",
+        "return_message": "ERROR:  column o.updated_at does not exist\nLINE 7:           and coalesce(o.shipped_at, o.updated_at, o.created...\n                                             ^\nHINT:  Perhaps you meant to reference the column \"o.created_at\".\nQUERY:  select o.id\n    from public.orders o\n    where (\n        (\n          public.batata_shipping_method_is_hand(coalesce(o.shipping_method, ''))\n          and lower(coalesce(o.status, '')) = 'enviado'\n          and coalesce(o.shipped_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '3 days'\n        )\n        or (\n          lower(coalesce(o.status, '')) = 'entregue'\n          and coalesce(o.delivered_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '7 days'\n        )\n      )\n      and o.wallet_release_processed_at is null\n      and coalesce(nullif(trim(o.stripe_refund_id), ''), '') = ''\n    order by o.created_at\n    limit v_lim\nCONTEXT:  PL/pgSQL function batata_auto_conclude_delivery_cron(integer) line 11 at FOR over SELECT rows\n",
+        "start_time": "2026-12-02 17:45:00.184944+00",
+        "end_time": "2026-12-02 17:45:00.193816+00"
+      },
+      {
+        "runid": 28511,
+        "job_pid": 48813,
+        "status": "failed",
+        "return_message": "ERROR:  column o.updated_at does not exist\nLINE 7:           and coalesce(o.shipped_at, o.updated_at, o.created...\n                                             ^\nHINT:  Perhaps you meant to reference the column \"o.created_at\".\nQUERY:  select o.id\n    from public.orders o\n    where (\n        (\n          public.batata_shipping_method_is_hand(coalesce(o.shipping_method, ''))\n          and lower(coalesce(o.status, '')) = 'enviado'\n          and coalesce(o.shipped_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '3 days'\n        )\n        or (\n          lower(coalesce(o.status, '')) = 'entregue'\n          and coalesce(o.delivered_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '7 days'\n        )\n      )\n      and o.wallet_release_processed_at is null\n      and coalesce(nullif(trim(o.stripe_refund_id), ''), '') = ''\n    order by o.created_at\n    limit v_lim\nCONTEXT:  PL/pgSQL function batata_auto_conclude_delivery_cron(integer) line 11 at FOR over SELECT rows\n",
+        "start_time": "2026-12-02 17:30:00.196257+00",
+        "end_time": "2026-12-02 17:30:00.206609+00"
+      },
+      {
+        "runid": 28491,
+        "job_pid": 47839,
+        "status": "failed",
+        "return_message": "ERROR:  column o.updated_at does not exist\nLINE 7:           and coalesce(o.shipped_at, o.updated_at, o.created...\n                                             ^\nHINT:  Perhaps you meant to reference the column \"o.created_at\".\nQUERY:  select o.id\n    from public.orders o\n    where (\n        (\n          public.batata_shipping_method_is_hand(coalesce(o.shipping_method, ''))\n          and lower(coalesce(o.status, '')) = 'enviado'\n          and coalesce(o.shipped_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '3 days'\n        )\n        or (\n          lower(coalesce(o.status, '')) = 'entregue'\n          and coalesce(o.delivered_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '7 days'\n        )\n      )\n      and o.wallet_release_processed_at is null\n      and coalesce(nullif(trim(o.stripe_refund_id), ''), '') = ''\n    order by o.created_at\n    limit v_lim\nCONTEXT:  PL/pgSQL function batata_auto_conclude_delivery_cron(integer) line 11 at FOR over SELECT rows\n",
+        "start_time": "2026-12-02 17:15:00.206909+00",
+        "end_time": "2026-12-02 17:15:00.225217+00"
+      },
+      {
+        "runid": 28471,
+        "job_pid": 46214,
+        "status": "failed",
+        "return_message": "ERROR:  column o.updated_at does not exist\nLINE 7:           and coalesce(o.shipped_at, o.updated_at, o.created...\n                                             ^\nHINT:  Perhaps you meant to reference the column \"o.created_at\".\nQUERY:  select o.id\n    from public.orders o\n    where (\n        (\n          public.batata_shipping_method_is_hand(coalesce(o.shipping_method, ''))\n          and lower(coalesce(o.status, '')) = 'enviado'\n          and coalesce(o.shipped_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '3 days'\n        )\n        or (\n          lower(coalesce(o.status, '')) = 'entregue'\n          and coalesce(o.delivered_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '7 days'\n        )\n      )\n      and o.wallet_release_processed_at is null\n      and coalesce(nullif(trim(o.stripe_refund_id), ''), '') = ''\n    order by o.created_at\n    limit v_lim\nCONTEXT:  PL/pgSQL function batata_auto_conclude_delivery_cron(integer) line 11 at FOR over SELECT rows\n",
+        "start_time": "2026-12-02 17:00:00.202794+00",
+        "end_time": "2026-12-02 17:00:00.208369+00"
+      },
+      {
+        "runid": 28450,
+        "job_pid": 45250,
+        "status": "failed",
+        "return_message": "ERROR:  column o.updated_at does not exist\nLINE 7:           and coalesce(o.shipped_at, o.updated_at, o.created...\n                                             ^\nHINT:  Perhaps you meant to reference the column \"o.created_at\".\nQUERY:  select o.id\n    from public.orders o\n    where (\n        (\n          public.batata_shipping_method_is_hand(coalesce(o.shipping_method, ''))\n          and lower(coalesce(o.status, '')) = 'enviado'\n          and coalesce(o.shipped_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '3 days'\n        )\n        or (\n          lower(coalesce(o.status, '')) = 'entregue'\n          and coalesce(o.delivered_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '7 days'\n        )\n      )\n      and o.wallet_release_processed_at is null\n      and coalesce(nullif(trim(o.stripe_refund_id), ''), '') = ''\n    order by o.created_at\n    limit v_lim\nCONTEXT:  PL/pgSQL function batata_auto_conclude_delivery_cron(integer) line 11 at FOR over SELECT rows\n",
+        "start_time": "2026-12-02 16:45:00.109923+00",
+        "end_time": "2026-12-02 16:45:00.131686+00"
+      },
+      {
+        "runid": 28432,
+        "job_pid": 43624,
+        "status": "failed",
+        "return_message": "ERROR:  column o.updated_at does not exist\nLINE 7:           and coalesce(o.shipped_at, o.updated_at, o.created...\n                                             ^\nHINT:  Perhaps you meant to reference the column \"o.created_at\".\nQUERY:  select o.id\n    from public.orders o\n    where (\n        (\n          public.batata_shipping_method_is_hand(coalesce(o.shipping_method, ''))\n          and lower(coalesce(o.status, '')) = 'enviado'\n          and coalesce(o.shipped_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '3 days'\n        )\n        or (\n          lower(coalesce(o.status, '')) = 'entregue'\n          and coalesce(o.delivered_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '7 days'\n        )\n      )\n      and o.wallet_release_processed_at is null\n      and coalesce(nullif(trim(o.stripe_refund_id), ''), '') = ''\n    order by o.created_at\n    limit v_lim\nCONTEXT:  PL/pgSQL function batata_auto_conclude_delivery_cron(integer) line 11 at FOR over SELECT rows\n",
+        "start_time": "2026-12-02 16:30:00.132099+00",
+        "end_time": "2026-12-02 16:30:00.154602+00"
+      },
+      {
+        "runid": 28412,
+        "job_pid": 42663,
+        "status": "failed",
+        "return_message": "ERROR:  column o.updated_at does not exist\nLINE 7:           and coalesce(o.shipped_at, o.updated_at, o.created...\n                                             ^\nHINT:  Perhaps you meant to reference the column \"o.created_at\".\nQUERY:  select o.id\n    from public.orders o\n    where (\n        (\n          public.batata_shipping_method_is_hand(coalesce(o.shipping_method, ''))\n          and lower(coalesce(o.status, '')) = 'enviado'\n          and coalesce(o.shipped_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '3 days'\n        )\n        or (\n          lower(coalesce(o.status, '')) = 'entregue'\n          and coalesce(o.delivered_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '7 days'\n        )\n      )\n      and o.wallet_release_processed_at is null\n      and coalesce(nullif(trim(o.stripe_refund_id), ''), '') = ''\n    order by o.created_at\n    limit v_lim\nCONTEXT:  PL/pgSQL function batata_auto_conclude_delivery_cron(integer) line 11 at FOR over SELECT rows\n",
+        "start_time": "2026-12-02 16:15:00.127951+00",
+        "end_time": "2026-12-02 16:15:00.14266+00"
+      },
+      {
+        "runid": 28392,
+        "job_pid": 41036,
+        "status": "failed",
+        "return_message": "ERROR:  column o.updated_at does not exist\nLINE 7:           and coalesce(o.shipped_at, o.updated_at, o.created...\n                                             ^\nHINT:  Perhaps you meant to reference the column \"o.created_at\".\nQUERY:  select o.id\n    from public.orders o\n    where (\n        (\n          public.batata_shipping_method_is_hand(coalesce(o.shipping_method, ''))\n          and lower(coalesce(o.status, '')) = 'enviado'\n          and coalesce(o.shipped_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '3 days'\n        )\n        or (\n          lower(coalesce(o.status, '')) = 'entregue'\n          and coalesce(o.delivered_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '7 days'\n        )\n      )\n      and o.wallet_release_processed_at is null\n      and coalesce(nullif(trim(o.stripe_refund_id), ''), '') = ''\n    order by o.created_at\n    limit v_lim\nCONTEXT:  PL/pgSQL function batata_auto_conclude_delivery_cron(integer) line 11 at FOR over SELECT rows\n",
+        "start_time": "2026-12-02 16:00:00.184886+00",
+        "end_time": "2026-12-02 16:00:00.204376+00"
+      },
+      {
+        "runid": 28371,
+        "job_pid": 40117,
+        "status": "failed",
+        "return_message": "ERROR:  column o.updated_at does not exist\nLINE 7:           and coalesce(o.shipped_at, o.updated_at, o.created...\n                                             ^\nHINT:  Perhaps you meant to reference the column \"o.created_at\".\nQUERY:  select o.id\n    from public.orders o\n    where (\n        (\n          public.batata_shipping_method_is_hand(coalesce(o.shipping_method, ''))\n          and lower(coalesce(o.status, '')) = 'enviado'\n          and coalesce(o.shipped_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '3 days'\n        )\n        or (\n          lower(coalesce(o.status, '')) = 'entregue'\n          and coalesce(o.delivered_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '7 days'\n        )\n      )\n      and o.wallet_release_processed_at is null\n      and coalesce(nullif(trim(o.stripe_refund_id), ''), '') = ''\n    order by o.created_at\n    limit v_lim\nCONTEXT:  PL/pgSQL function batata_auto_conclude_delivery_cron(integer) line 11 at FOR over SELECT rows\n",
+        "start_time": "2026-12-02 15:45:00.118701+00",
+        "end_time": "2026-12-02 15:45:00.137331+00"
+      },
+      {
+        "runid": 28353,
+        "job_pid": 38568,
+        "status": "failed",
+        "return_message": "ERROR:  column o.updated_at does not exist\nLINE 7:           and coalesce(o.shipped_at, o.updated_at, o.created...\n                                             ^\nHINT:  Perhaps you meant to reference the column \"o.created_at\".\nQUERY:  select o.id\n    from public.orders o\n    where (\n        (\n          public.batata_shipping_method_is_hand(coalesce(o.shipping_method, ''))\n          and lower(coalesce(o.status, '')) = 'enviado'\n          and coalesce(o.shipped_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '3 days'\n        )\n        or (\n          lower(coalesce(o.status, '')) = 'entregue'\n          and coalesce(o.delivered_at, o.updated_at, o.created_at)\n              < timezone('utc', now()) - interval '7 days'\n        )\n      )\n      and o.wallet_release_processed_at is null\n      and coalesce(nullif(trim(o.stripe_refund_id), ''), '') = ''\n    order by o.created_at\n    limit v_lim\nCONTEXT:  PL/pgSQL function batata_auto_conclude_delivery_cron(integer) line 11 at FOR over SELECT rows\n",
+        "start_time": "2026-12-02 15:30:00.201458+00",
+        "end_time": "2026-12-02 15:30:00.225609+00"
+      }
+    ]
+  },
+  "eligible_with_fixed_predicate": [
+    {
+      "n": 3
+    }
+  ],
+  "broken_updated_at_select_error": "column o.updated_at does not exist",
+  "order_status_counts": [
+    {
+      "st": "cancelado",
+      "n": 277
+    },
+    {
+      "st": "pago",
+      "n": 42
+    },
+    {
+      "st": "enviado",
+      "n": 22
+    },
+    {
+      "st": "entregue",
+      "n": 7
+    },
+    {
+      "st": "concluido",
+      "n": 5
+    },
+    {
+      "st": "cancelado_reembolsado",
+      "n": 4
+    },
+    {
+      "st": "pendente",
+      "n": 4
+    },
+    {
+      "st": "aguarda_confirmacao",
+      "n": 3
+    }
+  ],
+  "dpd_phase_counts": [
+    {
+      "ph": "<null>",
+      "n": 362
+    },
+    {
+      "ph": "delivered",
+      "n": 2
+    }
+  ],
+  "feature_flags": [
+    {
+      "key": "dpd_create_enabled",
+      "enabled": false,
+      "payload": "{}",
+      "note": "Espelho UI — create real = secret DPD_QA_CREATE_ENABLED"
+    },
+    {
+      "key": "dpd_home_charges_enabled",
+      "enabled": false,
+      "payload": "{}",
+      "note": "Shop2Home tarifas — OFF até validar combustível | C1-296: rates/home OFF até GO comercial"
+    },
+    {
+      "key": "dpd_return_labels_enabled",
+      "enabled": false,
+      "payload": "{}",
+      "note": "Devoluções DPD API — pendente Rui"
+    },
+    {
+      "key": "dpd_shipping_rates_live",
+      "enabled": false,
+      "payload": "{}",
+      "note": "Cobrar tabela Célia ao comprador — OFF até GO | C1-296: rates/home OFF até GO comercial"
+    },
+    {
+      "key": "dpd_tracking_sync_enabled",
+      "enabled": false,
+      "payload": "{}",
+      "note": "Auto sync estados DPD — OFF até GO"
+    }
+  ],
+  "ops_modes": [
+    {
+      "ops_dpd_mode": "qa",
+      "ops_stripe_mode": "test",
+      "n": 364
+    }
+  ],
+  "lives": [
+    {
+      "status": "draft",
+      "is_active": false,
+      "n": 4
+    },
+    {
+      "status": "ended",
+      "is_active": false,
+      "n": 85
+    }
+  ],
+  "dart_dpd_phrases": {
+    "case_entregue": false,
+    "phrase_entregue": false,
+    "phase_accept": false,
+    "phase_transit": false,
+    "phase_pickup": false,
+    "path": "C:\\Users\\Casa\\Desktop\\Fleaber\\fleaber\\lib\\order_cancel_eligibility.dart"
+  },
+  "verdicts_read": {
+    "schema_missing_updated_at": true,
+    "schema_missing_delivered_at": true,
+    "cron_references_missing_cols": true,
+    "guest_confirm_mentions_bare_delivered_at": true,
+    "holder_present": true,
+    "no_soft_hold_300_in_motor": true,
+    "dpd_intermediates_in_status_check": false,
+    "dpd_phase_check_present": true,
+    "holder_v_own_hold_in_guard": true,
+    "pending_45min_in_reserve": true,
+    "atomic_revalidate_markers": true
+  },
+  "opacity": {
+    "has_engine_bypass_comment_or_guc": true,
+    "mentions_live_is_broadcasting": true,
+    "pending_not_in_available_formula": true,
+    "pending_not_subtracted_from_available": true
+  }
+}

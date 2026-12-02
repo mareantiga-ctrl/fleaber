@@ -23,6 +23,7 @@ import '/utils/fleaber_stripe_tip_context.dart';
 import '/utils/fleaber_user_notification_hub.dart';
 import '/utils/seller_staff_service.dart';
 import '/utils/live_publish_cleanup.dart';
+import '/widgets/fleaber_bootstrap_error_app.dart';
 import 'flutter_flow/flutter_flow_util.dart';
 
 void main() {
@@ -37,18 +38,25 @@ void main() {
       GoRouter.optionURLReflectsImperativeAPIs = true;
       usePathUrlStrategy();
 
-      await SupaFlow.initialize();
-      FleaberLogger.markSupabaseReady();
+      try {
+        await SupaFlow.initialize();
+        FleaberLogger.markSupabaseReady();
 
-      await FlutterFlowTheme.initialize();
+        await FlutterFlowTheme.initialize();
 
-      final appState = FFAppState();
-      await appState.initializePersistedState();
+        final appState = FFAppState();
+        await appState.initializePersistedState();
 
-      runApp(ChangeNotifierProvider(
-        create: (context) => appState,
-        child: MyApp(),
-      ));
+        runApp(ChangeNotifierProvider(
+          create: (context) => appState,
+          child: MyApp(),
+        ));
+      } catch (e, st) {
+        // Mission 255.1 / 310: release without prod dart-defines must not
+        // leave a blank white view — surface recoverable bootstrap UI.
+        FleaberLogger.instance.recordZoneError(e, st);
+        runApp(FleaberBootstrapErrorApp(error: e));
+      }
     },
     FleaberLogger.instance.recordZoneError,
   );

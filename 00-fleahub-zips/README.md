@@ -746,3 +746,5 @@ Hist?rico Waves UC (permanente): `tool/reports/UC_WAVE_HISTORICO.md`.
 | `307-C1-CONTINUIDADE-CONCLUSAO-INTEGRAL-304.zip` | **2026-12-01** Missão 307 C1 continuidade + conclusão integral face a 304 · A1–A4 reports · reconciliações · AUDIT_HANDOFF C3 · **NO-GO** · SHA256 `3E5DF375ED70735800D2EC4BB73E43144499FE2C0673FABA07FBA25020085A44` |
 | `307.1-C1-FECHO-OPERACIONAL-INTEGRAL-307.zip` | **2026-12-01** Missão 307.1 fecho operacional integral · matriz 944 · omitted findings · A4 pack · **NO-GO** · SHA256 `D9948D1AD80A389FF83DC697FD44F5F3021811D91D6163CF719E4D3F826EA330` |
 - `307.1-work/A3_REPORT.md` — A3 Hub/APK/FB: restored wiped hunks; Hub 307.1 stage publish + apex 200; APK blocked on product-tree compile; Stripe return coordinated with A1.
+
+- `310.1-C1-ENCERRAMENTO-BLOQUEIO-TEST-FLEABER.zip` — Mission 310.1 FINAL: TEST delivery block close + HANDOFF_C3 (NO-GO; matrix unchanged).

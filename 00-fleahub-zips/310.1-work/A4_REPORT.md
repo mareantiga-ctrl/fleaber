@@ -3,9 +3,15 @@
 **Role:** A4 independent audit · **Date:** 2026-12-02 Europe/Lisbon  
 **Branch:** `cursor/a4-3101-independent-pass-1709` · worktree `fleaber-a4-3101`  
 **Flags:** **NO-GO** · no C3 · **no #60** · matrix **927/814/51/45/16** unchanged · C1 ≠ C3 PASS  
-**Authorized BD:** PROD `bpmpkzwnrbmuqnhgdscf` only · TEST `fxdknzrqjenzqcvnwqqq` forbidden for delivery
+**Authorized BD:** PROD `bpmpkzwnrbmuqnhgdscf` · TEST `fxdknzrqjenzqcvnwqqq` forbidden for delivery
 
-Primary Phase 1 artifact: [`A4_INDEPENDENT_PASS.md`](./A4_INDEPENDENT_PASS.md)
+| Artifact | Path |
+|---|---|
+| Phase 1 | [`A4_INDEPENDENT_PASS.md`](./A4_INDEPENDENT_PASS.md) |
+| Phase 2 review | [`A4_PHASE2_INTEGRATED_REVIEW.md`](./A4_PHASE2_INTEGRATED_REVIEW.md) |
+| Fails table | [`A4_MATRIX_EXECUTABLE_FAILS_TABLE.md`](./A4_MATRIX_EXECUTABLE_FAILS_TABLE.md) |
+| Handoff | [`HANDOFF_C3.md`](./HANDOFF_C3.md) |
+| FINAL | `00-fleahub-zips/310.1-C1-ENCERRAMENTO-BLOQUEIO-TEST-FLEABER.zip` (+ `.sha256`) |
 
 ---
 
@@ -14,63 +20,52 @@ Primary Phase 1 artifact: [`A4_INDEPENDENT_PASS.md`](./A4_INDEPENDENT_PASS.md)
 | Phase | State |
 |---|---|
 | **Phase 1** independent hunt | **COMPLETE** |
-| **Phase 2** peer review + fails table + FINAL zip help | **HOLD** — A1+A2 intake noted; waiting **A3 bake/report from A1 tip** (`cursor/a1-3101-test-isolation-31da`) |
+| **Phase 2** integrated review + fails table + FINAL zip + HANDOFF_C3 | **COMPLETE** |
+
+**Verdict:** Delivery TEST-block **technically closed** (both phones 3101 + Hub 310.1-C1 + gate tip `3c3c99e`). **NO-GO comercial.** TEST project **suspend awaits owner.** **0** matrix lines closed.
 
 ---
 
-## Phase 1 bottom line
+## A4 re-probe (Phase 2)
 
-- Live **Hub 310-C1** + **seller 3100** dial PROD (residual TEST *strings* in gate code).  
-- **Buyer `a698f0de` ONLINE but still 3001** → owner “both phones latest” **not met**.  
-- **Base product source still hardcodes TEST** → rebuild-from-tip bypass. A1/A3 gate lives on unmerged branches.  
-- Stale/active TEST paths: `live_ops_staging.env` (+ service_role), CredMan `FleaberStripeSecretTest` + webhook TEST, CLI `project-ref=fxdkn…`, tool scripts, Edge webhook README.  
-- Local Hub ≠ published Hub.  
-- **0** matrix lines closed. **NO-GO.**
+| Surface | Result |
+|---|---|
+| Hub live | **310.1-C1** / `3101-c1-20261202_192622` · JS SHA `5E1FD22A…` · PROD=8 TEST=6 residue |
+| Seller `JRK7AINR9DIJEQ8P` | **3101** |
+| Buyer `a698f0de` | **3101** |
+| staging.env | Quarantined stub |
+| CLI project-ref | `bpmp…` |
+| Matrix | 927/814/51/45/16 unchanged |
 
 ---
 
-## Fails already sent (owners)
+## Peer disposition (summary)
 
-| Owner | Fail | Evidence |
+| Agent | PR | A4 |
 |---|---|---|
-| **A1** | Intake only — claims fail-closed landed on mergeable branch; staging.env quarantined; CLI→PROD; NEG1–2/4–5 PASS; NEG3/6/7 → A3; Stripe TEST CredMan **kept** (PROD Stripe-TEST) | `A1_REPORT.md` + PR #16 — Phase 2 verify |
-| **A3** | Buyer not on APK 3100; local Hub cache stale vs live | Devices adb · buyer APK SHA `6A109D02…` · local JS size |
-| **A2** | Intake only (not accepted) — claims `48fbe3f2` sealed `cancelado_reembolsado` w/o confirm receipt; holds kept; cron 0→0→0 | `A2_REPORT.md` + provas — Phase 2 cross-check |
-| **C1** | No C3 PASS / no GO / no matrix rewrite / assemble FINAL only after Phase 2 | This report |
+| A1 | #16 | **ACCEPT** fail-closed + quarantine; OPEN suspend awaits owner |
+| A2 | #15 | **ACCEPT** finance close; holds kept; `48fbe3f2` sealed w/o confirm receipt |
+| A3 | #17 | **ACCEPT** bake/install/Hub/NEG3/6/7; AVISO residual TEST strings + optional manifest.json |
 
 ---
 
-## Phase 2 contract (when A1–A3 reports exist)
+## Fails sent back
 
-1. Review each claim vs Phase 1 env/bypass map (PROD-only, negative proofs, no silent TEST).  
-2. Build **executable-fix vs evidence** table for prior FAIL / PARTIAL / BLOCKED (C1≠C3 PASS).  
-3. Send concrete fails back; do not rubber-stamp.  
-4. Help C1 pack `00-fleahub-zips/310.1-C1-ENCERRAMENTO-BLOQUEIO-TEST-FLEABER.zip` + SHA + `HANDOFF_C3.md` (**no #60** schedule).  
-5. Keep matrix placar frozen at **927/814/51/45/16**.
-
-### Intake noted (not acceptance)
-
-| Agent | Artifact seen | Notes |
-|---|---|---|
-| A1 | `A1_REPORT.md` + `provas/` · PR **#16** | **Ready — intake noted.** Claims: inventory+backup; staging.env quarantined; CLI `project-ref`→`bpmp…`; webhook README PROD-only; `supabase.dart` fail-closed on mergeable tip; unit NEG1–2 (+product) 8 PASS; NEG4–5 PASS; NEG3/6/7 **handoff A3 after bake from this tip**; TEST suspend evaluated not executed; Stripe TEST CredMan kept; PROD auth health 200; **NO-GO**. Phase 2 must re-probe vs Phase 1 bypass map (B1–B11). |
-| A2 | `A2_REPORT.md` + `A2/provas/*` · PR **#15** | **Ready — intake noted.** Claims: Stripe TEST CredMan restored; 37.50/52.98 release-safe; 205.70 Stripe orphans documented no BD invent; ledger `error=6` annotated (`0b76fb11` not refund); `48fbe3f2`+`0dd0e95e` → `cancelado_reembolsado` via official finalize **no confirm receipt**; cron real 0→0→0; holds 128.45/14.15 kept; **NO-GO**. Phase 2 must re-probe provas vs PROD. |
-| A3 | **no** `A3_REPORT.md` yet · prior `A3/a3-evidence/` WIP | **HOLD** — must bake/install from **A1 tip** (NEG3/6/7) then formal report before Phase 2 |
+| Owner | Fail / OPEN |
+|---|---|
+| Owner | Pause Supabase TEST after ack |
+| C1 | Merge A1 tip; FINAL pack; no C3 PASS / no GO |
+| A3 | Optional manifest.json; don’t trust stale main deploy tree |
+| Master/A2 | Holds + 205.70 orphan policy |
+| C3 | Independent retests only — see fails table; **no #60** |
 
 ---
 
-## Anti-regression checklist
+## Anti-regression
 
 - [x] No matrix CSV write  
 - [x] No #60  
 - [x] No C3 mobilize  
-- [x] No receipt confirm `48fbe3f2` (A2 claims finalize without it — Phase 2 verify)  
-- [x] No secrets in docs (names/SHAs only)  
-- [x] NO-GO + C1 ≠ C3 PASS explicit  
-- [x] Prefer worktree (`fleaber-a4-3101`) — shared main checkout was hijacked by A2 branch  
-- [x] Phase 2 not started on A2 alone
-
----
-
-## Next A4 action
-
-**HOLD** until formal **A3_REPORT.md** (bake from A1 tip + dual-device/Hub proofs for NEG3/6/7) joins A1+A2 → then Phase 2 integrated review → update this file + `HANDOFF_C3.md` + assist FINAL zip.
+- [x] NO-GO + C1 ≠ C3 PASS  
+- [x] No APK binary / secrets in FINAL zip  
+- [x] TEST suspend flagged awaiting owner  

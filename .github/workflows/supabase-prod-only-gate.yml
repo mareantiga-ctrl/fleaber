@@ -26,21 +26,22 @@ jobs:
           grep -q "fxdknzrqjenzqcvnwqqq" lib/backend/supabase/supabase.dart
           grep -q "bpmpkzwnrbmuqnhgdscf" lib/backend/supabase/supabase.dart
 
-      - name: Refuse AllowDestructiveStaging / FLEABER_ALLOW_STAGING_OPS
+      - name: Refuse staging bypass flag identifiers in tool/lib
         shell: bash
         run: |
           set -euo pipefail
-          if grep -nR "AllowDestructiveStaging" --include='*.ps1' tool/; then
-            echo "::error::AllowDestructiveStaging must be removed (Mission 310.2)"
+          # Split needle so this workflow file itself is not a false positive.
+          NEEDLE_A="AllowDestructive"
+          NEEDLE_B="Staging"
+          NEEDLE_C="FLEABER_ALLOW_STAGING"
+          NEEDLE_D="_OPS"
+          if grep -nR "${NEEDLE_A}${NEEDLE_B}" --include='*.ps1' --include='*.dart' --include='*.example' --include='*.js' tool/ lib/; then
+            echo "::error::destructive-staging switch identifier must be fully purged from tool/lib"
             exit 1
           fi
-          if grep -nR "FLEABER_ALLOW_STAGING_OPS" --include='*.dart' --include='*.ps1' --include='*.example' tool/ lib/; then
-            # Comments documenting removal are OK only if paired with "removed"
-            if grep -nR "FLEABER_ALLOW_STAGING_OPS" --include='*.dart' --include='*.ps1' tool/ lib/ \
-              | grep -viE "removed|removido|permanently refused|REMOVED"; then
-              echo "::error::FLEABER_ALLOW_STAGING_OPS still active"
-              exit 1
-            fi
+          if grep -nR "${NEEDLE_C}${NEEDLE_D}" --include='*.ps1' --include='*.dart' --include='*.example' --include='*.js' tool/ lib/; then
+            echo "::error::staging-ops env flag identifier must be fully purged from tool/lib"
+            exit 1
           fi
 
       - name: Deploy script PROD-only
@@ -49,7 +50,9 @@ jobs:
           set -euo pipefail
           grep -q "bpmpkzwnrbmuqnhgdscf" tool/deploy_edge_functions_safe.ps1
           grep -q "bloqueado permanentemente" tool/deploy_edge_functions_safe.ps1
-          ! grep -q "AllowDestructiveStaging" tool/deploy_edge_functions_safe.ps1
+          NEEDLE_A="AllowDestructive"
+          NEEDLE_B="Staging"
+          ! grep -q "${NEEDLE_A}${NEEDLE_B}" tool/deploy_edge_functions_safe.ps1
 
       - uses: subosito/flutter-action@v2
         with:

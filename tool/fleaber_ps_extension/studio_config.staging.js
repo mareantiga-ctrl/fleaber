@@ -1,7 +1,7 @@
 /**
  * QUARANTINED (Mission 310.2) — DO NOT ACTIVATE.
  * Supabase TEST fxdknzrqjenzqcvnwqqq is isolated. Active config = studio_config.js (PROD).
- * This file is archaeology only. FLEABER_ALLOW_STAGING_OPS / staging activate path removed.
+ * This file is archaeology only. Staging-ops activate path deleted.
  * Stripe TEST ≠ Supabase TEST.
  */
 (function (global) {

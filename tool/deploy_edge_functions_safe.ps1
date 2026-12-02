@@ -15,12 +15,12 @@ $ErrorActionPreference = 'Stop'
 $prodRef = 'bpmpkzwnrbmuqnhgdscf'
 $forbiddenTestRef = 'fxdknzrqjenzqcvnwqqq'
 
-# Mission 310.2: PROD only — AllowDestructiveStaging removed entirely.
+# Mission 310.2: PROD only — destructive-staging switch permanently deleted.
 if ([string]::IsNullOrWhiteSpace($ProjectRef)) {
   throw 'RECUSADO 310.2: -ProjectRef obrigatorio — sem fallback silencioso para Supabase TEST.'
 }
 if ($ProjectRef -eq $forbiddenTestRef) {
-  throw "RECUSADO 310.2: deploy para Supabase TEST ($forbiddenTestRef) bloqueado permanentemente. SUPABASE PROD ONLY=$prodRef. (AllowDestructiveStaging removido.)"
+  throw "RECUSADO 310.2: deploy para Supabase TEST ($forbiddenTestRef) bloqueado permanentemente. SUPABASE PROD ONLY=$prodRef."
 }
 if ($ProjectRef -ne $prodRef) {
   throw "RECUSADO 310.2: ProjectRef '$ProjectRef' nao e producao ($prodRef)."

@@ -303,11 +303,11 @@ class LiveOpsStagingClient {
 }
 
 /// Mission 310.2: staging/TEST ops loader permanently refused.
-/// `FLEABER_ALLOW_STAGING_OPS` removed — use [tool/live_ops_production.env].
+/// Staging-ops env bypass flag deleted — use [tool/live_ops_production.env].
 Map<String, String> loadLiveOpsStagingEnv([String? path]) {
   throw StateError(
     'Mission 310.2: loadLiveOpsStagingEnv permanently refused. '
-    'FLEABER_ALLOW_STAGING_OPS removed. Supabase TEST '
+    'Staging-ops bypass flag deleted. Supabase TEST '
     '(fxdknzrqjenzqcvnwqqq) is isolated. Use tool/live_ops_production.env '
     '(bpmpkzwnrbmuqnhgdscf). Stripe TEST ≠ Supabase TEST. '
     'path=${path ?? 'tool/live_ops_staging.env'}',

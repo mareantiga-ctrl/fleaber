@@ -122,12 +122,13 @@ Old apps can **still** reach TEST until pause succeeds after owner OK.
 
 ---
 
-## 5. Handoff
+## 5. Handoff / merge
 
-| Item | Owner |
+| Item | Status |
 |---|---|
-| Merge PR #20 → `master` (stack-first) | A1 / C1 |
-| Owner OK for transfer+pause | Owner via C1 relay |
+| Merge PR #20 → `master` | **DONE** 2026-12-02 21:27 Europe/Lisbon — merge commit `7a88de5` (async merge after unstack + retarget). Prova `A1_3102_PR20_MERGE.json` |
+| GitHub stack #22 | Dissolved to allow master retarget (also unstacked A3 PR #21 — A3 must retarget/restack) |
+| Owner OK for transfer+pause | **HOLD** — waiting C1 relay |
 | After owner OK: transfer → pause → unreachable proof | A1 follow-up |
 | Matrix / C3 PASS | **Not claimed** — NO-GO |
 

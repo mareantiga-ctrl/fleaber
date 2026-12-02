@@ -105,7 +105,7 @@ Stripe TEST CredMan (`FleaberStripeSecretTest` / `FleaberStripeWebhookTest`) **k
 
 | Field | Value |
 |---|---|
-| Tracker | **FSA-30** — WAITING owner OK |
+| Tracker | **FSA-30** — **STILL OPEN** / WAITING owner OK (docs PR #23 ≠ completion) |
 | TEST status now | `ACTIVE_HEALTHY` |
 | Backup validated before pause attempt | **Yes** (data restore + storage files + EF TS sources) |
 | Pause executed | **No** |

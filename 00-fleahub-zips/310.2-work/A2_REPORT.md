@@ -90,3 +90,10 @@ Prova: `A2_3102_EDGE_DEPLOY_COMPARE.json`
 ## Resumo
 
 GO CONDICIONADO complete for executable A2 finance: orphan TEST 205.70 € refunded (30/30, gates + evidence), ledger/webhook liquidated cancelado* live, financial edges confirmed on PROD, `/g/pay` apex PASS_PROBE, holds kept. Waiting A1 #20 to merge #19. **NO-GO**. Worktree-only.
+
+### #21 land assist (A2 help, Europe/Lisbon 2026-12-02 ~21:33)
+- Rebased A3 tip (detached WT): `9b6225dacb99c3583656a4315e0dd0911836c33d`
+- master merge SHA: `6f9ba7be192502e1b6b1c483254e3a184f19ebfb`
+- Primary untouched; A3 WT not stolen
+- Edge postmerge: `A2/provas/A2_3102_EDGE_POSTMERGE_CONFIRM.json`
+- **NO-GO** idle for C1 residual financial

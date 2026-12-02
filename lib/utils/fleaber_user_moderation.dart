@@ -8,10 +8,14 @@ import '/widgets/fleaber_primary_button.dart';
 /// Bloquear / denunciar — C1-302 (menu ⋮ app + Hub).
 ///
 /// Tabelas: `user_blocks`, `user_reports` (migração 302).
+///
+/// [initialAction] (`block` / `report` / `unblock`) salta o menu intermédio
+/// quando o caller já mostrou as opções (Hub web).
 Future<void> showFleaberUserModerationMenu({
   required BuildContext context,
   required String targetUserId,
   required RelativeRect position,
+  String? initialAction,
 }) async {
   final tid = targetUserId.trim();
   if (tid.isEmpty || tid == currentUserUid) return;
@@ -22,15 +26,18 @@ Future<void> showFleaberUserModerationMenu({
     return;
   }
 
-  final choice = await showMenu<String>(
-    context: context,
-    position: position,
-    items: const [
-      PopupMenuItem(value: 'block', child: Text('Bloquear')),
-      PopupMenuItem(value: 'unblock', child: Text('Desbloquear')),
-      PopupMenuItem(value: 'report', child: Text('Denunciar')),
-    ],
-  );
+  var choice = initialAction?.trim();
+  if (choice == null || choice.isEmpty) {
+    choice = await showMenu<String>(
+      context: context,
+      position: position,
+      items: const [
+        PopupMenuItem(value: 'block', child: Text('Bloquear')),
+        PopupMenuItem(value: 'unblock', child: Text('Desbloquear')),
+        PopupMenuItem(value: 'report', child: Text('Denunciar')),
+      ],
+    );
+  }
   if (!context.mounted || choice == null) return;
 
   switch (choice) {

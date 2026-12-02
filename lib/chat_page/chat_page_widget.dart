@@ -4758,7 +4758,10 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                   ),
                 ),
               ],
-              if (_buyerCanResolveDeliveredOrder(o)) ...[
+              // AVALIAR-VENDEDOR: CTA de avaliação não pode depender só do
+              // hold da carteira — se já está concluída e sem feedback, mostrar.
+              if (_buyerCanLeaveFeedbackOnly(o) ||
+                  _buyerCanResolveDeliveredOrder(o)) ...[
                 if (showPaymentCountdown) const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
@@ -4782,6 +4785,8 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                     ),
                   ),
                 ),
+              ],
+              if (_buyerCanResolveDeliveredOrder(o)) ...[
                 const SizedBox(height: kChatMessageItemSpacing),
                 SizedBox(
                   width: double.infinity,
@@ -5779,13 +5784,15 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
 
   bool _sellerCanLeaveFeedback(OrdersRow order) {
     if (order.sellerId != currentUserUid) return false;
-    if (normalizeOrderStatusKey(order.status) != 'concluido') return false;
+    final st = normalizeOrderStatusKey(order.status);
+    if (st != 'concluido' && st != 'entregue') return false;
     return !_sellerFeedbackDone;
   }
 
   bool _buyerCanLeaveFeedbackOnly(OrdersRow order) {
     if (order.buyerId != currentUserUid) return false;
-    if (normalizeOrderStatusKey(order.status) != 'concluido') return false;
+    final st = normalizeOrderStatusKey(order.status);
+    if (st != 'concluido' && st != 'entregue') return false;
     return !_buyerFeedbackDone;
   }
 
@@ -7889,21 +7896,30 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
   bool _buyerCanLeaveFeedbackForBundle() {
     final anchor = _bundleAnchorOrder();
     if (anchor == null || anchor.buyerId != currentUserUid) return false;
-    if (!_bundleAllHaveStatus('concluido')) return false;
+    final allDone = _bundleActivePaidOrders.every((o) {
+      final s = normalizeOrderStatusKey(o.status);
+      return s == 'concluido' || s == 'entregue';
+    });
+    if (!allDone || _bundleActivePaidOrders.length < 2) return false;
     return _buyerCanLeaveFeedbackOnly(anchor);
   }
 
   bool _sellerCanLeaveFeedbackForBundle() {
     final anchor = _bundleAnchorOrder();
     if (anchor == null || anchor.sellerId != currentUserUid) return false;
-    if (!_bundleAllHaveStatus('concluido')) return false;
+    final allDone = _bundleActivePaidOrders.every((o) {
+      final s = normalizeOrderStatusKey(o.status);
+      return s == 'concluido' || s == 'entregue';
+    });
+    if (!allDone || _bundleActivePaidOrders.length < 2) return false;
     return _sellerCanLeaveFeedback(anchor);
   }
 
   OrdersRow? _resolveFeedbackOrder() {
     final single = _orderForChat;
+    final singleSt = normalizeOrderStatusKey(single?.status);
     if (single != null &&
-        normalizeOrderStatusKey(single.status) == 'concluido' &&
+        (singleSt == 'concluido' || singleSt == 'entregue') &&
         (single.buyerId == currentUserUid || single.sellerId == currentUserUid)) {
       return single;
     }
@@ -8721,10 +8737,38 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
 
     setState(() => _reservationChatBusy = true);
     try {
-      await OrdersTable().update(
-        data: {'status': 'concluido'},
-        matchingRows: (rows) => rows.eqOrNull('bundle_id', bundleId),
-      );
+      // F-A3-3011-STATUS-CONCLUIDA-PREMATURA: só fechar linhas elegíveis
+      // (enviado, ou pago em entrega em mão) — nunca marcar Pago→Concluída
+      // em envio normal sem «enviado».
+      final hand = _bundleOrdersAreHandDelivery();
+      final eligibleIds = orders
+          .where((o) {
+            final s = normalizeOrderStatusKey(o.status);
+            if (s == 'enviado') return true;
+            if (hand && s == 'pago') return true;
+            return false;
+          })
+          .map((o) => o.id)
+          .whereType<String>()
+          .where((id) => id.isNotEmpty)
+          .toList();
+      if (eligibleIds.isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Só podes confirmar receção depois do envio (ou em entrega em mão).',
+            ),
+          ),
+        );
+        return;
+      }
+      for (final oid in eligibleIds) {
+        await OrdersTable().update(
+          data: {'status': 'concluido'},
+          matchingRows: (rows) => rows.eqOrNull('id', oid),
+        );
+      }
       await ChatMessagesTable().insert({
         'sender_id': currentUserUid,
         'receiver_id': sellerId,
@@ -8738,7 +8782,6 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         'chat_id': chatId,
         'is_reservation': true,
       });
-      final hand = _bundleOrdersAreHandDelivery();
       await _touchChatLastMessage(
         hand ? 'Receção em mão confirmada' : 'Receção do conjunto confirmada',
       );
@@ -8763,10 +8806,12 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
 
   Future<void> _onLeaveFeedback() async {
     final o = _resolveFeedbackOrder();
+    final st = normalizeOrderStatusKey(o?.status);
+    // AVALIAR-VENDEDOR: aceitar concluido/entregue (paridade sticky + cards).
     if (_feedbackBusy ||
         o == null ||
         o.id == null ||
-        normalizeOrderStatusKey(o.status) != 'concluido') {
+        (st != 'concluido' && st != 'entregue')) {
       return;
     }
     final isBuyer = o.buyerId == currentUserUid;

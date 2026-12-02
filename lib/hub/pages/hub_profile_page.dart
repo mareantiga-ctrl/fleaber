@@ -1424,86 +1424,117 @@ class _IdentityPanel extends StatelessWidget {
 
     final isOwnProfile =
         currentUserUid.isNotEmpty && currentUserUid.trim() == profile.id.trim();
-    final moreMenu = PopupMenuButton<String>(
-      tooltip: 'Mais opções',
-      onSelected: (v) async {
-        if (v == 'install') {
-          HubActions.openInstallApp();
-          return;
-        }
-        if (v == 'block' || v == 'unblock' || v == 'report') {
-          // Reusa o diálogo completo (confirmações).
-          final box = context.findRenderObject() as RenderBox?;
-          final overlay =
-              Overlay.of(context).context.findRenderObject() as RenderBox?;
-          if (box == null || overlay == null) return;
-          final topLeft =
-              box.localToGlobal(Offset.zero, ancestor: overlay);
-          await showFleaberUserModerationMenu(
-            context: context,
-            targetUserId: profile.id,
-            position: RelativeRect.fromLTRB(
-              topLeft.dx,
-              topLeft.dy + 40,
-              overlay.size.width - topLeft.dx - 40,
-              0,
-            ),
-          );
-        }
-      },
-      itemBuilder: (_) => [
-        if (!isOwnProfile) ...[
-          PopupMenuItem(
-            value: 'block',
-            child: Row(
-              children: [
-                const Icon(Icons.block, size: 18),
-                const SizedBox(width: 10),
-                Text(
-                  'Bloquear',
-                  style: GoogleFonts.inter(fontWeight: FontWeight.w600),
+    // C1-310.2 / SEGUIR-BLOQUEAR-DENUNCIAR: PopupMenuButton falha cliques no
+    // Flutter Web — mesmo padrão do app (Builder + showMenu).
+    final moreMenu = Builder(
+      builder: (btnContext) {
+        return Tooltip(
+          message: 'Mais opções',
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () async {
+                final box = btnContext.findRenderObject() as RenderBox?;
+                final overlay = Overlay.of(btnContext)
+                    .context
+                    .findRenderObject() as RenderBox?;
+                if (box == null || overlay == null) return;
+                final topLeft = box.localToGlobal(
+                  Offset.zero,
+                  ancestor: overlay,
+                );
+                final position = RelativeRect.fromLTRB(
+                  topLeft.dx,
+                  topLeft.dy + box.size.height,
+                  overlay.size.width - topLeft.dx - box.size.width,
+                  0,
+                );
+                final choice = await showMenu<String>(
+                  context: btnContext,
+                  position: position,
+                  items: [
+                    if (!isOwnProfile) ...[
+                      PopupMenuItem(
+                        value: 'block',
+                        child: Row(
+                          children: [
+                            const Icon(Icons.block, size: 18),
+                            const SizedBox(width: 10),
+                            Text(
+                              'Bloquear',
+                              style: GoogleFonts.inter(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'report',
+                        child: Row(
+                          children: [
+                            const Icon(Icons.flag_outlined, size: 18),
+                            const SizedBox(width: 10),
+                            Text(
+                              'Denunciar',
+                              style: GoogleFonts.inter(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    PopupMenuItem(
+                      value: 'install',
+                      child: Row(
+                        children: [
+                          const Icon(Icons.download_outlined, size: 18),
+                          const SizedBox(width: 10),
+                          Text(
+                            'Instalar Fleaber',
+                            style: GoogleFonts.inter(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+                if (!btnContext.mounted || choice == null) return;
+                if (choice == 'install') {
+                  HubActions.openInstallApp();
+                  return;
+                }
+                if (choice == 'block' || choice == 'report') {
+                  await showFleaberUserModerationMenu(
+                    context: btnContext,
+                    targetUserId: profile.id,
+                    position: position,
+                    initialAction: choice,
+                  );
+                }
+              },
+              child: Container(
+                height: desktop ? 40 : 36,
+                width: desktop ? 40 : 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  border: Border.all(color: FleaberColors.alternate),
+                  borderRadius: BorderRadius.circular(14),
                 ),
-              ],
-            ),
-          ),
-          PopupMenuItem(
-            value: 'report',
-            child: Row(
-              children: [
-                const Icon(Icons.flag_outlined, size: 18),
-                const SizedBox(width: 10),
-                Text(
-                  'Denunciar',
-                  style: GoogleFonts.inter(fontWeight: FontWeight.w600),
+                child: const Icon(
+                  Icons.more_horiz,
+                  size: 20,
+                  color: FleaberColors.text,
                 ),
-              ],
-            ),
-          ),
-        ],
-        PopupMenuItem(
-          value: 'install',
-          child: Row(
-            children: [
-              const Icon(Icons.download_outlined, size: 18),
-              const SizedBox(width: 10),
-              Text(
-                'Instalar Fleaber',
-                style: GoogleFonts.inter(fontWeight: FontWeight.w600),
               ),
-            ],
+            ),
           ),
-        ),
-      ],
-      child: Container(
-        height: desktop ? 40 : 36,
-        width: desktop ? 40 : 36,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          border: Border.all(color: FleaberColors.alternate),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: const Icon(Icons.more_horiz, size: 20, color: FleaberColors.text),
-      ),
+        );
+      },
     );
 
     return Container(

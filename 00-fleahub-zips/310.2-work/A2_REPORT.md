@@ -59,9 +59,16 @@ Provas: `00-fleahub-zips/310.2-work/A2/provas/` (+ mirror `tool/reports/mission-
 - `supabase/functions/stripe-webhook/index.ts` — liquidated/idempotent sets include `cancelado*`
 - Migrations + scripts + provas under `00-fleahub-zips/310.2-work/`
 
+### Edge deploy (A2, worktree) — DONE
+- **Confirmed NOT deployed before this ask** → deployed now from worktree
+- Preflight: PROD full tree (not stub) vs worktree delta = **only** liquidated `cancelado*` (+14/−1)
+- Command: `npx supabase functions deploy stripe-webhook --remote=bpmpkzwnrbmuqnhgdscf --no-verify-jwt --yes`
+- Post-download probe: PROD `LIQUIDATED_ORDER` includes `cancelado` / `cancelado_reembolsado` / `cancelled`; sha256 matches worktree `e303e17de239a060…`
+- Provas: `A2/provas/A2_3102_webhook_predeploy_compare.json`, `…_deploy_log2.txt`, `…_postdeploy_probe.json`, `…_deploy_bd_probe.json`
+- **No** orphan mass refunds
+
 ### Not done / holds
 - Mass Stripe TEST refund of 205.70 € — **owner/Master auth required**
-- Edge deploy of `stripe-webhook` liquidated-set patch — **C1 deploy gate** (do not overwrite PROD from stub; this tree is full function)
 - `STRIPE-RETURN-AUTH-CHAT` / `IBAN-CONNECT-TEST` — owner/device verify
 - DPD / tips / rifa / #60 / SSL — **HOLD** per A4
 

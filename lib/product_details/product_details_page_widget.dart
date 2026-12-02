@@ -2305,6 +2305,26 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
     }
   }
 
+  /// F-A3-303-HUB-PRODUCT-NOT-FOUND-ANON: se RLS de `products` falhar para
+  /// guest, ler a ficha via `hub_products_public` (mesma fonte das lojas).
+  Future<ProductsRow?> _loadProductViaHubPublic(String productId) async {
+    try {
+      final row = await SupaFlow.client
+          .from('hub_products_public')
+          .select()
+          .eq('id', productId)
+          .maybeSingle();
+      if (row == null) return null;
+      final map = Map<String, dynamic>.from(row);
+      // Garantir campos mínimos esperados pela PDP.
+      map.putIfAbsent('list_on_marketplace', () => true);
+      map.putIfAbsent('quantity', () => map['is_sold'] == true ? 0 : 1);
+      return ProductsRow(map);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _refreshProductFromDb() async {
     final productId = _effectiveProductId;
     if (productId == null || productId.isEmpty) {
@@ -2320,9 +2340,13 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
       return;
     }
     try {
-      final rows = await ProductsTable().querySingleRow(
+      var rows = await ProductsTable().querySingleRow(
         queryFn: (q) => q.eqOrNull('id', productId),
       );
+      if (rows.isEmpty) {
+        final hubRow = await _loadProductViaHubPublic(productId);
+        if (hubRow != null) rows = [hubRow];
+      }
       if (!mounted) return;
 
       var listingReserved = false;

@@ -152,6 +152,9 @@ String orderStatusDisplayPhrase(
     case 'recebido':
       return 'Entregue';
     case 'concluido':
+      // F-A3-3011-STATUS-CONCLUIDA-PREMATURA: entrega em mão pode ir
+      // pago→concluido sem «enviado» — label continua Concluída. Em envio
+      // normal o caller deve só marcar concluido após enviado/receção.
       return 'Concluída';
     case 'pedido_devolucao':
       return 'Pedido de Devolução';

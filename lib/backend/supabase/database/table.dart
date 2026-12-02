@@ -30,7 +30,13 @@ abstract class SupabaseTable<T extends SupabaseDataRow> {
     query = limit != null ? query.limit(limit) : query;
     // Do not call trailing `.select()` — that resets to SELECT * and breaks
     // column-whitelisted tables (lives 42501 on Home Diretos).
-    return query.then((rows) => rows.map(createRow).toList());
+    return query.then((rows) {
+      final list = rows as List;
+      return <T>[
+        for (final row in list)
+          createRow(Map<String, dynamic>.from(row as Map)),
+      ];
+    });
   }
 
   Future<List<T>> querySingleRow({
@@ -61,9 +67,11 @@ abstract class SupabaseTable<T extends SupabaseDataRow> {
       await update;
       return [];
     }
-    return update
-        .select(_returningSelect)
-        .then((rows) => rows.map(createRow).toList());
+    final rows = await update.select(_returningSelect);
+    return <T>[
+      for (final row in rows as List)
+        createRow(Map<String, dynamic>.from(row as Map)),
+    ];
   }
 
   Future<List<T>> delete({
@@ -76,9 +84,11 @@ abstract class SupabaseTable<T extends SupabaseDataRow> {
       await delete;
       return [];
     }
-    return delete
-        .select(_returningSelect)
-        .then((rows) => rows.map(createRow).toList());
+    final rows = await delete.select(_returningSelect);
+    return <T>[
+      for (final row in rows as List)
+        createRow(Map<String, dynamic>.from(row as Map)),
+    ];
   }
 }
 

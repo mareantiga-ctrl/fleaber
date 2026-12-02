@@ -14,7 +14,7 @@ Primary Phase 1 artifact: [`A4_INDEPENDENT_PASS.md`](./A4_INDEPENDENT_PASS.md)
 | Phase | State |
 |---|---|
 | **Phase 1** independent hunt | **COMPLETE** |
-| **Phase 2** peer review + fails table + FINAL zip help | **HOLD** — A2 formal report **intake noted**; still waiting formal `A1_REPORT.md` + `A3_REPORT.md` |
+| **Phase 2** peer review + fails table + FINAL zip help | **HOLD** — A1+A2 intake noted; waiting **A3 bake/report from A1 tip** (`cursor/a1-3101-test-isolation-31da`) |
 
 ---
 
@@ -33,7 +33,7 @@ Primary Phase 1 artifact: [`A4_INDEPENDENT_PASS.md`](./A4_INDEPENDENT_PASS.md)
 
 | Owner | Fail | Evidence |
 |---|---|---|
-| **A1** | TEST isolation incomplete — source tip + staging env + CLI ref + CredMan TEST Stripe + script/README bypasses | `A4_INDEPENDENT_PASS.md` §2 B1–B9, B12 |
+| **A1** | Intake only — claims fail-closed landed on mergeable branch; staging.env quarantined; CLI→PROD; NEG1–2/4–5 PASS; NEG3/6/7 → A3; Stripe TEST CredMan **kept** (PROD Stripe-TEST) | `A1_REPORT.md` + PR #16 — Phase 2 verify |
 | **A3** | Buyer not on APK 3100; local Hub cache stale vs live | Devices adb · buyer APK SHA `6A109D02…` · local JS size |
 | **A2** | Intake only (not accepted) — claims `48fbe3f2` sealed `cancelado_reembolsado` w/o confirm receipt; holds kept; cron 0→0→0 | `A2_REPORT.md` + provas — Phase 2 cross-check |
 | **C1** | No C3 PASS / no GO / no matrix rewrite / assemble FINAL only after Phase 2 | This report |
@@ -52,9 +52,9 @@ Primary Phase 1 artifact: [`A4_INDEPENDENT_PASS.md`](./A4_INDEPENDENT_PASS.md)
 
 | Agent | Artifact seen | Notes |
 |---|---|---|
-| A1 | `provas/A1_3101_TEST_REF_*.csv` only — **no** `A1_REPORT.md` | Still required for Phase 2 |
+| A1 | `A1_REPORT.md` + `provas/` · PR **#16** | **Ready — intake noted.** Claims: inventory+backup; staging.env quarantined; CLI `project-ref`→`bpmp…`; webhook README PROD-only; `supabase.dart` fail-closed on mergeable tip; unit NEG1–2 (+product) 8 PASS; NEG4–5 PASS; NEG3/6/7 **handoff A3 after bake from this tip**; TEST suspend evaluated not executed; Stripe TEST CredMan kept; PROD auth health 200; **NO-GO**. Phase 2 must re-probe vs Phase 1 bypass map (B1–B11). |
 | A2 | `A2_REPORT.md` + `A2/provas/*` · PR **#15** | **Ready — intake noted.** Claims: Stripe TEST CredMan restored; 37.50/52.98 release-safe; 205.70 Stripe orphans documented no BD invent; ledger `error=6` annotated (`0b76fb11` not refund); `48fbe3f2`+`0dd0e95e` → `cancelado_reembolsado` via official finalize **no confirm receipt**; cron real 0→0→0; holds 128.45/14.15 kept; **NO-GO**. Phase 2 must re-probe provas vs PROD. |
-| A3 | evidence under `A3/a3-evidence/` + `DEVICE_CLAIM_A3.txt` — **no** `A3_REPORT.md` | Partial WIP; formal report still required |
+| A3 | **no** `A3_REPORT.md` yet · prior `A3/a3-evidence/` WIP | **HOLD** — must bake/install from **A1 tip** (NEG3/6/7) then formal report before Phase 2 |
 
 ---
 
@@ -73,4 +73,4 @@ Primary Phase 1 artifact: [`A4_INDEPENDENT_PASS.md`](./A4_INDEPENDENT_PASS.md)
 
 ## Next A4 action
 
-**HOLD** until formal **A1_REPORT.md** + **A3_REPORT.md** join A2 → then Phase 2 integrated review → update this file + `HANDOFF_C3.md` + assist FINAL zip.
+**HOLD** until formal **A3_REPORT.md** (bake from A1 tip + dual-device/Hub proofs for NEG3/6/7) joins A1+A2 → then Phase 2 integrated review → update this file + `HANDOFF_C3.md` + assist FINAL zip.

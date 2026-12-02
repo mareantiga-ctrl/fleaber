@@ -1,5 +1,8 @@
 import '/auth/supabase_auth/auth_util.dart';
 import '/backend/supabase/supabase.dart';
+import '/order_cancel_eligibility.dart';
+import '/utils/fee_calculator.dart';
+import '/utils/fleaber_stripe_refund.dart';
 
 /// Encomenda com valor ainda retido na carteira (antes de libertação).
 class WalletRetainedOrder {
@@ -11,9 +14,26 @@ class WalletRetainedOrder {
   final OrdersRow order;
   final ProductsRow? product;
 
-  double get amountEur => order.priceTotal ?? 0;
+  /// C1-302 / F-A2-3011-004: pendente = líquido a receber (sem taxa Proteção),
+  /// alinhado à libertação em `batata_order_commission_amount`.
+  double get amountEur {
+    final gross = order.priceTotal ?? 0;
+    if (gross <= 0) return 0;
+    if (!orderIsSeguroFleaberPayment(order.paymentMethod)) {
+      return gross;
+    }
+    return sellerNetFromBuyerGrossTotal(gross);
+  }
 
-  String get statusLabel => _statusLabel(order.status);
+  String get statusLabel => _statusLabel(order);
+
+  /// Hold B2C / Proteção — data a partir da qual o saldo pode libertar-se.
+  DateTime? get fundsHoldUntil {
+    final raw = order.data['funds_hold_until'];
+    if (raw == null) return null;
+    if (raw is DateTime) return raw;
+    return DateTime.tryParse(raw.toString());
+  }
 
   String get productTitle =>
       product?.title?.trim().isNotEmpty == true ? product!.title! : 'Artigo';
@@ -23,8 +43,19 @@ class WalletRetainedOrder {
           ? product!.imageUrls.first
           : null;
 
-  static String _statusLabel(String? status) {
-    switch ((status ?? '').trim().toLowerCase()) {
+  static String _statusLabel(OrdersRow order) {
+    final holdRaw = order.data['funds_hold_until'];
+    final hold = holdRaw == null
+        ? null
+        : (holdRaw is DateTime
+            ? holdRaw
+            : DateTime.tryParse(holdRaw.toString()));
+    if (hold != null && hold.isAfter(DateTime.now())) {
+      final d =
+          '${hold.day.toString().padLeft(2, '0')}/${hold.month.toString().padLeft(2, '0')}/${hold.year}';
+      return 'Retenção Proteção até $d';
+    }
+    switch (normalizeOrderStatusKey(order.status)) {
       case 'pago':
         return 'Aguarda envio';
       case 'enviado':
@@ -32,7 +63,8 @@ class WalletRetainedOrder {
       case 'em_devolucao':
         return 'Disputa em curso';
       default:
-        return status ?? 'Em processamento';
+        // Nunca devolver chave BD crua (ex.: disputa_devolucao_vendedor).
+        return orderStatusDisplayPhrase(order.status);
     }
   }
 }
@@ -48,9 +80,27 @@ Future<List<WalletRetainedOrder>> loadWalletRetainedOrders() async {
     limit: 200,
   );
 
-  final retained = orders
-      .where((o) => o.data['wallet_release_processed_at'] == null)
-      .toList();
+  // C1-307.1 / F-A2-3011-004: excluir legado «fantasma» sem autoridade de
+  // pagamento (ex. 3×12,50 € = 37,50 com payment_method null, sem PI/cents).
+  // Não é force financeiro — só deixa de inflacionar «Saldo pendente».
+  final retained = orders.where((o) {
+    if (o.data['wallet_release_processed_at'] != null) return false;
+    if ((o.priceTotal ?? 0) <= 0) return false;
+    final paidCents = o.data['amount_paid_cents'];
+    final cents = paidCents is int
+        ? paidCents
+        : int.tryParse(paidCents?.toString() ?? '') ?? 0;
+    final pi = (o.stripePaymentIntentId ?? '').trim();
+    final pm = (o.paymentMethod ?? '').trim().toLowerCase();
+    // Sem método + sem PI/cents = fixture/legado sem autoridade → excluir.
+    if (pm.isEmpty && cents <= 0 && pi.isEmpty) return false;
+    // Seguro Fleaber: exige cents>0 ou PI.
+    if (orderIsSeguroFleaberPayment(o.paymentMethod)) {
+      return cents > 0 || pi.isNotEmpty;
+    }
+    // Mão / MB WAY / etc. com método explícito: price_total.
+    return pm.isNotEmpty;
+  }).toList();
   if (retained.isEmpty) return const [];
 
   final productIds = retained

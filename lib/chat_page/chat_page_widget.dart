@@ -8513,10 +8513,26 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         for (final bo in bundleOrders) {
           final oid = bo.id?.trim() ?? '';
           if (oid.isEmpty) continue;
-          await SupaFlow.client.rpc(
+          // C1-308 A2: não anunciar «entrega em mão» no chat se a BD recusou.
+          final rawBundle = await SupaFlow.client.rpc(
             'batata_seller_mark_hand_enviado',
             params: {'p_order_id': oid},
           );
+          final mapBundle = rawBundle is Map
+              ? Map<String, dynamic>.from(rawBundle)
+              : <String, dynamic>{};
+          if (mapBundle['ok'] != true) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Não foi possível marcar como enviado (${mapBundle['error'] ?? 'erro'}).',
+                  ),
+                ),
+              );
+            }
+            return;
+          }
         }
         await ChatMessagesTable().insert({
           'sender_id': currentUserUid,

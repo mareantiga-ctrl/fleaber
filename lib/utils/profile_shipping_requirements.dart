@@ -42,12 +42,18 @@ class ProfileShippingRequirements {
   static bool isComplete(ProfilesRow? profile) {
     if (profile == null) return false;
     if (!_legalNameOk(profile.legalFullName)) return false;
-    return _shippingFieldsOk(
+    if (!_shippingFieldsOk(
       line1: profile.shippingLine1,
       postal: profile.shippingPostalCode,
       city: profile.shippingCity,
       country: profile.shippingCountry,
-    );
+    )) {
+      return false;
+    }
+    // C1-294: SQL validate_delivery exige telefone em entrega casa.
+    final phone = (profile.phone ?? '').trim();
+    if (phone.length < 6) return false;
+    return true;
   }
 
   /// Validação com valores dos controladores (antes de gravar).
@@ -78,6 +84,9 @@ class ProfileShippingRequirements {
     }
     if ((profile.shippingLine1?.trim() ?? '').length < 4) {
       missing.add('morada (rua e número)');
+    }
+    if ((profile.phone?.trim() ?? '').length < 6) {
+      missing.add('telemóvel');
     }
     if ((profile.shippingPostalCode?.trim() ?? '').length < 4) {
       missing.add('código postal');
@@ -142,26 +151,36 @@ class ProfileShippingRequirements {
     final missing = missingFields(profile);
     final list = missing.join(', ');
 
+    final needsPhone = missing.contains('telemóvel');
     await showDialog<void>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        title: const Text('Completa o teu perfil'),
+        title: Text(
+          needsPhone ? 'Falta o telemóvel' : 'Completa o teu perfil',
+        ),
         content: Text(
-          'Para comprar com pagamento na app e envio com etiqueta, '
-          'precisas de nome completo legal e morada de entrega nas definições.\n\n'
-          'Em falta: $list.',
+          needsPhone
+              ? 'Para envio DPD a casa precisas de telemóvel (e morada completa) '
+                  'nas definições da conta.\n\nEm falta: $list.'
+              : 'Para comprar com pagamento na app e envio com etiqueta, '
+                  'precisas de nome completo legal e morada de entrega nas definições.\n\n'
+                  'Em falta: $list.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Mais tarde'),
+            child: const Text('OK'),
           ),
           FilledButton(
             onPressed: () {
               Navigator.pop(ctx);
-              HubAccountRoutes.openContaDefinicoes(ctx);
+              HubAccountRoutes.openContaDefinicoes(
+                ctx,
+                focusShippingAddress: true,
+              );
             },
-            child: const Text('Definições de conta'),
+            child: const Text('Ir colocar número'),
           ),
         ],
       ),

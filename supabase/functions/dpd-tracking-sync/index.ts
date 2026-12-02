@@ -78,7 +78,11 @@ Deno.serve(async (req) => {
       "id,status,dpd_tracking_code,dpd_accept_at,dpd_delivered_at,dpd_phase,dpd_transit_at,dpd_pickup_at",
     )
     .not("dpd_tracking_code", "is", null)
-    .not("status", "in", "(cancelado,cancelled,devolvida)")
+    // C1-308 A2: só encomendas em curso de transporte. Antes: qualquer status
+    // não-cancelado → (a) limit(40) enchia com já entregues e nunca chegava às novas;
+    // (b) 'delivered' podia repor 'entregue' sobre pedido_devolucao/em_devolucao.
+    .in("status", ["pago", "enviado"])
+    .order("created_at", { ascending: true })
     .limit(40);
 
   const phaseRank: Record<string, number> = {
@@ -152,7 +156,26 @@ Deno.serve(async (req) => {
       if (curRank < phaseRank.delivered) {
         patch.dpd_phase = "delivered";
       }
-      if (status !== "entregue" && status !== "concluido") {
+      // C1-308 A2: não saltar fases — pago → enviado (carimba shipped_at / notifica)
+      // → entregue. Nunca repor 'entregue' sobre outros estados (devolução, etc.).
+      if (status === "pago") {
+        const { error: preErr } = await admin
+          .from("orders")
+          .update({
+            status: "enviado",
+            ...(order.dpd_accept_at ? {} : { dpd_accept_at: nowIso }),
+          })
+          .eq("id", order.id)
+          .eq("status", "pago");
+        if (!preErr) {
+          updates.push({
+            id: order.id,
+            patch: { status: "enviado" },
+            best: "delivered_via_enviado",
+          });
+          patch.status = "entregue";
+        }
+      } else if (status === "enviado") {
         patch.status = "entregue";
       }
     }

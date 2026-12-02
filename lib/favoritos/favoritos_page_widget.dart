@@ -6,17 +6,24 @@ import '/backend/supabase/supabase.dart';
 import '/favorites_util.dart';
 import '/widgets/fleaber_primary_button.dart';
 import '/flutter_flow/flutter_flow_util.dart';
-import '/home_page/home_page_widget.dart';
+import '/hub/hub_navigation.dart';
+import '/hub/routing/hub_route_paths.dart';
 import '/product_details/product_details_page_widget.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import '/marketplace_feed_refresh.dart';
 import '/utils/fleaber_colors.dart';
+import '/utils/fleaber_commercial_display.dart';
 import '/utils/fleaber_typography.dart';
 import '/utils/fleaber_grid_spacing.dart';
+import '/utils/seller_professional.dart';
 import '/widgets/marketplace_product_card.dart';
 
 /// Artigos de outros vendedores guardados nos favoritos (estilo Vinted).
 class FavoritosPageWidget extends StatefulWidget {
-  const FavoritosPageWidget({super.key});
+  const FavoritosPageWidget({super.key, this.embedded = false});
+
+  /// H11 desktop shell: sem AppBar duplicada.
+  final bool embedded;
 
   static const String routeName = 'Favoritos';
   static const String routePath = '/favoritos';
@@ -61,6 +68,9 @@ class _FavoritosPageWidgetState extends State<FavoritosPageWidget> {
   }
 
   Future<List<ProductsRow>> _loadFavoriteProducts() async {
+    for (var i = 0; i < 25 && currentUserUid.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+    }
     if (currentUserUid.isEmpty) return [];
 
     final favRows = await FavoritesTable().queryRows(
@@ -82,11 +92,10 @@ class _FavoritosPageWidgetState extends State<FavoritosPageWidget> {
     });
     if (ids.isEmpty) return [];
 
+    // Mostra todos os favoritos legíveis (não exige marketplace activo —
+    // senão artigos privados / RLS de outros vendedores esvaziam a grelha).
     final products = await ProductsTable().queryRows(
-      queryFn: (q) => q
-          .inFilter('id', ids)
-          .eqOrNull('list_on_marketplace', true)
-          .eqOrNull('is_sold', false),
+      queryFn: (q) => q.inFilter('id', ids),
       limit: 200,
     );
     products.sort((a, b) {
@@ -94,6 +103,9 @@ class _FavoritosPageWidgetState extends State<FavoritosPageWidget> {
       final bi = ids.indexOf(b.id ?? '');
       return ai.compareTo(bi);
     });
+    await SellerProfessionalCache.warm(
+      products.map((p) => p.sellerId ?? '').where((id) => id.isNotEmpty),
+    );
     return products;
   }
 
@@ -150,22 +162,7 @@ class _FavoritosPageWidgetState extends State<FavoritosPageWidget> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _kBg,
-      appBar: AppBar(
-        elevation: 0,
-        backgroundColor: _kBg,
-        foregroundColor: _kText,
-        title: Text(
-          'Favoritos',
-          style: GoogleFonts.inter(
-            fontWeight: FontWeight.w700,
-            color: _kText,
-            fontSize: 18,
-          ),
-        ),
-      ),
-      body: FutureBuilder<List<ProductsRow>>(
+    final body = FutureBuilder<List<ProductsRow>>(
         future: _productsFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
@@ -214,8 +211,15 @@ class _FavoritosPageWidgetState extends State<FavoritosPageWidget> {
                         horizontal: 24,
                         vertical: 14,
                       ),
-                      onPressed: () =>
-                          context.pushNamed(HomePageWidget.routeName),
+                      onPressed: () {
+                        if (kIsWeb) {
+                          context.go(
+                            HubRoutePaths.landingExploreTab('marketplace'),
+                          );
+                          return;
+                        }
+                        HubNavigation.goAppHome(context, replace: false);
+                      },
                     ),
                   ],
                 ),
@@ -243,49 +247,89 @@ class _FavoritosPageWidgetState extends State<FavoritosPageWidget> {
                     ),
                   ),
                 ),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                  sliver: SliverGrid(
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: kFleaberTwoColumnGridGap,
-                      crossAxisSpacing: kFleaberTwoColumnGridGap,
-                      childAspectRatio: MarketplaceProductCard.gridChildAspectRatio,
-                    ),
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        final product = products[index];
-                        final id = product.id ?? '';
-                        final count =
-                            _favoriteCountsOverride[id] ?? product.favoritesCount;
-                        return MarketplaceProductCard(
-                          imageUrl: _firstImage(product),
-                          title: product.title ?? 'Artigo',
-                          stateLabel: product.state ?? '',
-                          priceLabel: _formatPrice(product),
-                          favoritesCount: count,
-                          isFavorited: _favoriteProductIds.contains(id),
-                          onTap: () {
-                            if (id.isEmpty) return;
-                            context.push(
-                              ProductDetailsPageWidget.routePath,
-                              extra: ProductDetailsPageWidget.routeExtraForProduct(
-                                product,
-                              ),
+                SliverLayoutBuilder(
+                  builder: (context, constraints) {
+                    final cols = widget.embedded
+                        ? ((constraints.crossAxisExtent +
+                                    kFleaberTwoColumnGridGap) /
+                                (200 + kFleaberTwoColumnGridGap))
+                            .floor()
+                            .clamp(2, 6)
+                        : 2;
+                    return SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                      sliver: SliverGrid(
+                        gridDelegate:
+                            SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: cols,
+                          mainAxisSpacing: kFleaberTwoColumnGridGap,
+                          crossAxisSpacing: kFleaberTwoColumnGridGap,
+                          childAspectRatio:
+                              MarketplaceProductCard.gridChildAspectRatio,
+                        ),
+                        delegate: SliverChildBuilderDelegate(
+                          (context, index) {
+                            final product = products[index];
+                            final id = product.id ?? '';
+                            final count = _favoriteCountsOverride[id] ??
+                                product.favoritesCount;
+                            final sellerId = product.sellerId ?? '';
+                            final pro =
+                                SellerProfessionalCache.peek(sellerId);
+                            return MarketplaceProductCard(
+                              imageUrl: _firstImage(product),
+                              title: fleaberCommercialTitle(product.title),
+                              stateLabel: product.state ?? '',
+                              priceLabel: _formatPrice(product),
+                              favoritesCount: count,
+                              isFavorited:
+                                  _favoriteProductIds.contains(id),
+                              showProfessionalBadge:
+                                  pro?.showProfessionalBadge == true,
+                              professionalVerified:
+                                  pro?.professionalVerified == true,
+                              onTap: () {
+                                if (id.isEmpty) return;
+                                context.push(
+                                  ProductDetailsPageWidget.routePath,
+                                  extra: ProductDetailsPageWidget
+                                      .routeExtraForProduct(product),
+                                );
+                              },
+                              onFavoriteTap: () =>
+                                  _toggleFavorite(product),
                             );
                           },
-                          onFavoriteTap: () => _toggleFavorite(product),
-                        );
-                      },
-                      childCount: products.length,
-                    ),
-                  ),
+                          childCount: products.length,
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),
           );
         },
+      );
+    if (widget.embedded) {
+      return ColoredBox(color: _kBg, child: body);
+    }
+    return Scaffold(
+      backgroundColor: _kBg,
+      appBar: AppBar(
+        elevation: 0,
+        backgroundColor: _kBg,
+        foregroundColor: _kText,
+        title: Text(
+          'Favoritos',
+          style: GoogleFonts.inter(
+            fontWeight: FontWeight.w700,
+            color: _kText,
+            fontSize: 18,
+          ),
+        ),
       ),
+      body: body,
     );
   }
 }

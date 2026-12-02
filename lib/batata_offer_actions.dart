@@ -77,23 +77,25 @@ Future<void> _supersedePendingOffers({
       .eq('status', 'pending');
 }
 
-/// Anula todas as propostas pendentes do artigo (ex.: após aceitar uma).
-Future<void> _supersedeAllPendingOffersForProduct(String productId) async {
-  if (productId.isEmpty) return;
-  await SupaFlow.client
-      .from('product_offers')
-      .update({
-        'status': 'superseded',
-        'responded_at': DateTime.now().toUtc().toIso8601String(),
-      })
-      .eq('product_id', productId)
-      .eq('status', 'pending');
-}
+/// Compra ao preço anunciado: anula propostas pendentes deste comprador no artigo
+/// (não fica à espera da resposta do vendedor).
+Future<void> supersedePendingOffersForBuyerProduct({
+  required String productId,
+  required String buyerId,
+}) =>
+    _supersedePendingOffers(productId: productId, buyerId: buyerId);
 
 Future<bool> _anotherBuyerBlocksOffers({
   required String productId,
   required String buyerId,
 }) async {
+  final productRows = await ProductsTable().querySingleRow(
+    queryFn: (q) => q.eqOrNull('id', productId),
+  );
+  final product = productRows.isEmpty ? null : productRows.first;
+  final stockLeft = product?.quantity ?? 0;
+  final listingSold = product?.isSold == true || stockLeft <= 0;
+
   final orders = await OrdersTable().queryRows(
     queryFn: (q) => q.eqOrNull('product_id', productId),
     limit: 80,
@@ -101,7 +103,13 @@ Future<bool> _anotherBuyerBlocksOffers({
   for (final o in orders) {
     if (orderIsCancelled(o.status)) continue;
     if (o.buyerId == buyerId) continue;
-    if (orderStatusBlocksOtherBuyers(o.status)) return true;
+    if (!orderStatusBlocksOtherBuyers(o.status)) continue;
+    if (!listingSold &&
+        stockLeft > 0 &&
+        orderStatusAlreadyConsumedStock(o.status)) {
+      continue;
+    }
+    return true;
   }
   return false;
 }
@@ -216,9 +224,12 @@ Future<ProductOffersRow> createBuyerPriceOffer({
     buyerId: currentUserUid,
   );
 
+  // C1-307 / F-A3-303-PROPOSTA-CHAT-ANTIGO: nova proposta → thread nova
+  // (CHAT-MULTI / Stripe return já usam forceNew; não reabrir lixo antigo).
   final chat = await ensureSellerChat(
     otherUserId: sellerId,
     productId: productId,
+    forceNew: true,
   );
   final chatId = chat.id;
   if (chatId == null || chatId.isEmpty) {
@@ -379,48 +390,49 @@ Future<OrdersRow> fulfillAcceptedPriceOffer(ProductOffersRow offer) async {
     }
   }
 
-  final expiresAt = DateTime.now().toUtc().add(const Duration(days: 5));
-  OrdersRow? buyerOrder;
-  for (final o in orderRows) {
-    if (orderIsCancelled(o.status)) continue;
-    if (o.buyerId != buyerId) continue;
-    final s = normalizeOrderStatusKey(o.status);
-    if (s == 'reserva_pendente' || s == 'reservado') {
-      buyerOrder = o;
-      break;
+  // F-A2-308-001: authenticated sem INSERT em orders → RPC servidor.
+  final raw = await SupaFlow.client.rpc(
+    'batata_fulfill_accepted_price_offer',
+    params: {'p_offer_id': offerId},
+  );
+  final map = raw is Map<String, dynamic>
+      ? raw
+      : (raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{});
+  if (map['ok'] != true) {
+    final err = (map['error']?.toString() ?? 'fulfill_failed').trim();
+    switch (err) {
+      case 'product_sold':
+      case 'product_unavailable':
+        throw Exception('Este artigo já não está disponível.');
+      case 'other_active_order':
+        throw Exception(
+          'Já existe outra encomenda activa neste artigo. '
+          'Não é possível aceitar esta proposta.',
+        );
+      case 'offer_not_accepted':
+        throw Exception('A proposta ainda não está aceite.');
+      case 'offer_expired':
+        throw Exception('Esta proposta expirou.');
+      case 'stock_unavailable':
+        throw Exception('Este artigo já não tem stock disponível.');
+      default:
+        throw Exception('Não foi possível reservar o artigo ($err).');
     }
   }
-
-  final orderPatch = <String, dynamic>{
-    'price_total': amount,
-    'status': 'reservado',
-    'reservation_expires_at': expiresAt.toIso8601String(),
-    'is_reservation': true,
-    'payment_method': 'Proposta de preço aceite',
-    'product_offer_id': offerId,
-  };
-
-  late final OrdersRow order;
-  if (buyerOrder?.id != null && buyerOrder!.id!.isNotEmpty) {
-    await OrdersTable().update(
-      data: orderPatch,
-      matchingRows: (rows) => rows.eqOrNull('id', buyerOrder!.id),
-    );
-    final refreshed = await OrdersTable().queryRows(
-      queryFn: (q) => q.eqOrNull('id', buyerOrder!.id),
-      limit: 1,
-    );
-    order = refreshed.isNotEmpty ? refreshed.first : buyerOrder;
-  } else {
-    order = await OrdersTable().insert({
-      'product_id': productId,
-      'buyer_id': buyerId,
-      'seller_id': sellerId,
-      ...orderPatch,
-    });
+  final orderId = (map['order_id']?.toString() ?? '').trim();
+  if (orderId.isEmpty) {
+    throw Exception('Não foi possível criar a encomenda da proposta.');
   }
-
-  await _supersedeAllPendingOffersForProduct(productId);
+  final refreshed = await OrdersTable().queryRows(
+    queryFn: (q) => q.eqOrNull('id', orderId),
+    limit: 1,
+  );
+  if (refreshed.isEmpty) {
+    throw Exception('Encomenda da proposta não encontrada.');
+  }
+  final order = refreshed.first;
+  final expiresAt =
+      order.reservationExpiresAt ?? DateTime.now().toUtc().add(const Duration(days: 5));
 
   final chatId = offer.chatId;
   if (chatId != null && chatId.isNotEmpty) {
@@ -473,15 +485,28 @@ Future<ProductOffersRow> acceptPriceOffer({
     throw Exception('Apenas o comprador pode aceitar esta proposta.');
   }
 
-  await ProductOffersTable().update(
-    data: {
-      'status': 'accepted',
-      'responded_at': DateTime.now().toUtc().toIso8601String(),
-    },
-    matchingRows: (rows) => rows.eqOrNull('id', offerId),
-  );
+  // Condicional: só pending → accepted (corrida / retry / segundo device).
+  // Atomicidade real: trigger BD batata_product_offers_accept_atomic.
+  await SupaFlow.client
+      .from('product_offers')
+      .update({
+        'status': 'accepted',
+        'responded_at': DateTime.now().toUtc().toIso8601String(),
+      })
+      .eq('id', offerId)
+      .eq('status', 'pending');
 
-  final updated = (await fetchProductOffer(offerId)) ?? offer;
+  final updated = await fetchProductOffer(offerId);
+  if (updated == null) {
+    throw Exception('Proposta não encontrada.');
+  }
+  if (updated.status != 'accepted') {
+    throw Exception(
+      'Não foi possível aceitar esta proposta '
+      '(já respondida ou artigo indisponível).',
+    );
+  }
+
   final senderId = currentUserUid;
   final receiverId = senderId == offer.buyerId
       ? (offer.sellerId ?? '')
@@ -525,17 +550,10 @@ Future<ProductOffersRow> rejectPriceOffer({
   );
 
   final updated = (await fetchProductOffer(offerId)) ?? offer;
-  final senderId = currentUserUid;
-  final receiverId = senderId == offer.buyerId
-      ? (offer.sellerId ?? '')
-      : (offer.buyerId ?? '');
-
-  await _insertOutcomeChatMessage(
-    offer: updated,
-    outcome: 'rejected',
-    senderId: senderId,
-    receiverId: receiverId,
-  );
+  final chatId = updated.chatId;
+  if (chatId != null && chatId.isNotEmpty) {
+    await touchChatLastMessage(chatId: chatId, preview: 'Proposta recusada');
+  }
 
   return updated;
 }

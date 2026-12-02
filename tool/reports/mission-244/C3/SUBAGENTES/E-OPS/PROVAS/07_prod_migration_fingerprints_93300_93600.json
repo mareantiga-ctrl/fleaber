@@ -1,0 +1,162 @@
+{
+  "claimed": [
+    "20261112093300",
+    "20261112093400",
+    "20261112093500",
+    "20261112093600"
+  ],
+  "schema_migrations": {
+    "supabase_migrations.schema_migrations": {
+      "ok": false,
+      "rows": [],
+      "err": "relation \"supabase_migrations.schema_migrations\" does not exist\nLINE 3:             from supabase_migrations.schema_migrations\n                         ^\n"
+    },
+    "supabase_migrations.schema_migrations_history": {
+      "ok": false,
+      "rows": [],
+      "err": "relation \"supabase_migrations.schema_migrations_history\" does not exist\nLINE 3:             from supabase_migrations.schema_migrations_histo...\n                         ^\n"
+    },
+    "auth.schema_migrations": {
+      "ok": false,
+      "rows": [],
+      "err": "column \"name\" does not exist\nLINE 2:             select version::text as version, name\n                                                     ^\n"
+    },
+    "public.schema_migrations": {
+      "ok": false,
+      "rows": [],
+      "err": "relation \"public.schema_migrations\" does not exist\nLINE 3:             from public.schema_migrations\n                         ^\n"
+    }
+  },
+  "migration_tables": {
+    "ok": true,
+    "rows": [
+      {
+        "nspname": "auth",
+        "relname": "schema_migrations"
+      }
+    ],
+    "err": null
+  },
+  "prod_function_fingerprints": {
+    "batata_commerce_seal_attempt_orders_shipping": {
+      "present": true,
+      "sha256": "95f39cd2f6481c396873ab57e32da41c090ee6e86a9668a38ddd0e10ce609304",
+      "len": 3850,
+      "has_dpd_service_null": true,
+      "has_cs_pct": false,
+      "has_orders_cs_evidence": false,
+      "has_postgres_gate": false,
+      "has_alias_reconcile_stale": false,
+      "has_catalog_subtotal": false,
+      "has_insert_coerce": false,
+      "snippet": "CREATE OR REPLACE FUNCTION public.batata_commerce_seal_attempt_orders_shipping(p_attempt_id uuid)\n RETURNS void\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_att record;\n  v_ship int;\n  v_total_k"
+    },
+    "batata_expire_stale_commerce_checkouts": {
+      "present": true,
+      "sha256": "2d04de6dccf2f55a24e7517cb6829fa89bd7c646abe735edebe4c540889d4c99",
+      "len": 3939,
+      "has_dpd_service_null": false,
+      "has_cs_pct": true,
+      "has_orders_cs_evidence": true,
+      "has_postgres_gate": true,
+      "has_alias_reconcile_stale": false,
+      "has_catalog_subtotal": false,
+      "has_insert_coerce": false,
+      "snippet": "CREATE OR REPLACE FUNCTION public.batata_expire_stale_commerce_checkouts(p_limit integer DEFAULT 100)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_role text := coalesce(auth.role("
+    },
+    "batata_product_bundles_guard_write": {
+      "present": true,
+      "sha256": "a231cf6fb5507641fd67a4c18cb0546490c77c1aa436107a3bd78de6be4e50b4",
+      "len": 8397,
+      "has_dpd_service_null": false,
+      "has_cs_pct": false,
+      "has_orders_cs_evidence": false,
+      "has_postgres_gate": false,
+      "has_alias_reconcile_stale": false,
+      "has_catalog_subtotal": true,
+      "has_insert_coerce": true,
+      "snippet": "CREATE OR REPLACE FUNCTION public.batata_product_bundles_guard_write()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_uid uuid := auth.uid();\n  v_role text := coalesce(auth.role()"
+    },
+    "batata_set_order_delivery_hand": {
+      "present": true,
+      "sha256": "df031b3dc03fb785e870595de244fb344bfff8df3b63db50ba0243115d0da5c0",
+      "len": 1275,
+      "has_dpd_service_null": true,
+      "has_cs_pct": false,
+      "has_orders_cs_evidence": false,
+      "has_postgres_gate": false,
+      "has_alias_reconcile_stale": false,
+      "has_catalog_subtotal": false,
+      "has_insert_coerce": false,
+      "snippet": "CREATE OR REPLACE FUNCTION public.batata_set_order_delivery_hand(p_order_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_order public.orders%rowtype;\n  v_uid uuid := auth.ui"
+    },
+    "batata_verify_cron_jobs": {
+      "present": true,
+      "sha256": "9a8a277ea954cbe9555d44e84859af1a5161b1558f99be1d343c5dbf778f789d",
+      "len": 4391,
+      "has_dpd_service_null": false,
+      "has_cs_pct": false,
+      "has_orders_cs_evidence": false,
+      "has_postgres_gate": false,
+      "has_alias_reconcile_stale": true,
+      "has_catalog_subtotal": false,
+      "has_insert_coerce": false,
+      "snippet": "CREATE OR REPLACE FUNCTION public.batata_verify_cron_jobs()\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_ext boolean;\n  -- logical name → acceptable cron.job.jobname aliases\n  v_e"
+    }
+  },
+  "orders_dpd_constraints": {
+    "ok": true,
+    "rows": [
+      {
+        "conname": "orders_dpd_service_chk",
+        "def": "CHECK (((dpd_service IS NULL) OR (dpd_service = ANY (ARRAY['shop_to_shop'::text, 'shop_to_home'::text]))))"
+      },
+      {
+        "conname": "orders_ops_dpd_mode_chk",
+        "def": "CHECK ((ops_dpd_mode = ANY (ARRAY['qa'::text, 'commercial'::text])))"
+      }
+    ],
+    "err": null
+  },
+  "batata_cron_install_status": {
+    "ok": true,
+    "rows": [
+      {
+        "job_name": "batata_expire_stale_commerce_checkouts",
+        "cron_jobid": 7,
+        "verify_ok": true,
+        "verify_detail": "present_in_cron_job",
+        "verified_at": "2026-11-12 15:42:42.671948+00"
+      },
+      {
+        "job_name": "batata_invoke_reconcile_pending_payouts",
+        "cron_jobid": 9,
+        "verify_ok": false,
+        "verify_detail": "job_not_in_cron_job",
+        "verified_at": "2026-11-12 12:55:14.507688+00"
+      },
+      {
+        "job_name": "batata_invoke_reconcile_stale_checkouts",
+        "cron_jobid": 8,
+        "verify_ok": false,
+        "verify_detail": "job_not_in_cron_job",
+        "verified_at": "2026-11-12 12:55:14.507688+00"
+      },
+      {
+        "job_name": "reconcile_pending_payouts",
+        "cron_jobid": 11,
+        "verify_ok": true,
+        "verify_detail": "present_in_cron_job",
+        "verified_at": "2026-11-12 15:42:42.671948+00"
+      },
+      {
+        "job_name": "reconcile_stale_checkouts",
+        "cron_jobid": 10,
+        "verify_ok": true,
+        "verify_detail": "present_in_cron_job",
+        "verified_at": "2026-11-12 15:42:42.671948+00"
+      }
+    ],
+    "err": null
+  }
+}

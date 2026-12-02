@@ -1,0 +1,23 @@
+id,origem,componente,sev,teste,resultado,classe_hist,evidencia,nota
+C3-243-BASE-APK,coord+D,baseline,P0,adb,PASS,mantém,PROVAS/apk_version.txt;D 01,2047
+C3-243-BASE-HUB,coord+D,baseline,P0,HTTP,PASS,mantém,hub_stamp;D 02,237
+C3-243-BASE-1325,coord+B+D,compra mao,P0,SQL+Stripe+UI,PASS,CORRIGIDO vs 239 mão,baseline;B02;D 43-comprado,d896fe22 pago + lista Comprado Android
+C3-243-HAND-BEGIN,A+B+C+E,begin mao,P0,RPC,PASS,CORRIGIDO,hand_begin;B03;C3;E05,dpd_service null; begin com p_payment_rail
+C3-243-CARRIER-E2E,B,stripe,P0,CPI+pay+wh,PASS,mantém/adenda,B04_carrier_e2e.json,7e308b1d pago 1271
+C3-243-WEBHOOK-REPLAY,B,idempotencia,P0,replay,PASS,mantém/adenda,B08_webhook_replay_proof.json,same event
+C3-243-REFUND,B,refund,P0,Edge x2,PASS,mantém,B05_refund.json,idempotent
+C3-243-C4-BUNDLE-QUOTE,C,conjuntos,P0,confirm-quote,FAIL,NOVO residual pós-242,C PROVAS/04_bundle_conjunto.json,RPC ok BD cents null CPI 400
+C3-243-NOTIF-PAID,coord,notificacoes,P1,SQL,FAIL,NOVO,baseline_order_1325_notifs.json,sem order_paid_* na janela order
+C3-243-STRIPE-SUCCESS,B,UX return,P2,hosted title,FAIL,CONHECIDO ABERTO,B04/B08,fleaber.pt/stripe-success 404
+C3-243-A-GOTRUE,A,auth,P2,recover,FAIL,CONHECIDO ABERTO,A PROVAS/07,500 vs 200
+C3-243-D-ENCOMENDAS,D,android,P1,uiautomator,PASS,adenda pós-freeze,D 43-comprado,13.25 Pago na lista
+C3-243-D-A5-STRIPE,D,android,P0,jornada UI,PARTIAL,CONHECIDO ABERTO,D RELATORIO;PEDIDO_HUMANO,aguarda João Stripe TEST
+C3-243-D-NOTIF-CHAT,D,android,P2,notif tap,PARTIAL,CONHECIDO/parcial,D RELATORIO,abriu artigo não chat
+C3-243-E-EDGE-HEALTH,E,edge,P1,HTTP,PASS,adenda (reclass),E 05;11,refund 404 app not platform
+C3-243-E-BEGIN-RAIL,E,postgrest,P1,RPC,PASS,adenda (reclass),E 12;14,exige p_payment_rail
+C3-243-VERIFY-CRON,E,cron,P2,verify,PASS,CORRIGIDO,E01,ok=true
+C3-243-MIG-FP,E+C,migrations,P1,fingerprint,PASS COM AVISO,CONHECIDO ledger,E04;C8,93300-93600 match
+C3-243-STOCK-RACE,C,stock,P0,hold+expire,PASS,mantém,C5,race_blocked
+C3-243-PICKUP,C,quote,P1,failclosed,PASS,mantém,C2,pickup_point_required
+C3-243-RLS-IDOR,A,security,P0,REST,PASS,mantém,A 01-08,PASS
+C3-243-EXPIRE-QUEUE,E,ops,P2,counts,PASS COM AVISO,observabilidade,E06,expire_queue_open=35 sem PP stale

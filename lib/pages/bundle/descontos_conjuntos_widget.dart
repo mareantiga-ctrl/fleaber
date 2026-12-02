@@ -9,7 +9,9 @@ import '/utils/fleaber_radius.dart';
 import '/widgets/fleaber_primary_button.dart';
 
 class DescontosConjuntosWidget extends StatefulWidget {
-  const DescontosConjuntosWidget({super.key});
+  const DescontosConjuntosWidget({super.key, this.embedded = false});
+
+  final bool embedded;
 
   static String routeName = 'DescontosConjuntos';
   static String routePath = '/descontosConjuntos';
@@ -178,47 +180,57 @@ class _DescontosConjuntosWidgetState extends State<DescontosConjuntosWidget> {
   Widget _presetTierRow(
     String label,
     double? value,
-    ValueChanged<double?> onChanged,
-  ) {
+    ValueChanged<double?> onChanged, {
+    bool compact = false,
+  }) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
+      padding: EdgeInsets.only(bottom: compact ? 0 : 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            flex: 2,
-            child: Text(
-              label,
-              style: GoogleFonts.inter(
-                fontSize: 15,
-                fontWeight: FontWeight.w500,
-                color: const Color(0xFF101518),
-              ),
+          Text(
+            label,
+            style: GoogleFonts.inter(
+              fontSize: compact ? 13 : 14,
+              fontWeight: FontWeight.w600,
+              color: const Color(0xFF101518),
             ),
           ),
-          Expanded(
-            flex: 3,
-            child: DropdownButtonFormField<double>(
-              value: _pctOptions.contains(value) ? value : 0.0,
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: Colors.white,
-                border: UnderlineInputBorder(
-                  borderSide: BorderSide(color: Colors.grey.shade300),
-                ),
+          const SizedBox(height: 6),
+          DropdownButtonFormField<double>(
+            value: _pctOptions.contains(value) ? value : 0.0,
+            menuMaxHeight: 280,
+            isDense: true,
+            isExpanded: true,
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: Colors.white,
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: compact ? 10 : 12,
+                vertical: compact ? 8 : 10,
               ),
-              items: _pctOptions
-                  .map(
-                    (p) => DropdownMenuItem(
-                      value: p,
-                      child: Text(
-                        p == 0 ? 'Ignorar' : '${p.toStringAsFixed(0)}%',
-                        style: GoogleFonts.inter(fontSize: 15),
-                      ),
-                    ),
-                  )
-                  .toList(),
-              onChanged: _enabled ? onChanged : null,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: Colors.grey.shade300),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: Colors.grey.shade300),
+              ),
             ),
+            items: _pctOptions
+                .map(
+                  (p) => DropdownMenuItem(
+                    value: p,
+                    child: Text(
+                      p == 0 ? 'Ignorar' : '${p.toStringAsFixed(0)}%',
+                      style: GoogleFonts.inter(fontSize: 15),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                )
+                .toList(),
+            onChanged: _enabled ? onChanged : null,
           ),
         ],
       ),
@@ -228,12 +240,12 @@ class _DescontosConjuntosWidgetState extends State<DescontosConjuntosWidget> {
   Widget _customTierRow(int index) {
     final draft = _customDrafts[index];
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Expanded(
-            flex: 2,
+          SizedBox(
+            width: widget.embedded ? 110 : 120,
             child: TextFormField(
               controller: draft.minItemsCtrl,
               enabled: _enabled,
@@ -241,9 +253,17 @@ class _DescontosConjuntosWidgetState extends State<DescontosConjuntosWidget> {
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: InputDecoration(
                 labelText: 'Mín. artigos',
+                isDense: true,
                 filled: true,
                 fillColor: Colors.white,
-                border: UnderlineInputBorder(
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: Colors.grey.shade300),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide(color: Colors.grey.shade300),
                 ),
               ),
@@ -252,22 +272,31 @@ class _DescontosConjuntosWidgetState extends State<DescontosConjuntosWidget> {
           ),
           const SizedBox(width: 8),
           Expanded(
-            flex: 3,
             child: DropdownButtonFormField<double>(
               value: draft.pct != null && _pctOptions.contains(draft.pct)
                   ? draft.pct
                   : null,
+              menuMaxHeight: 280,
+              isDense: true,
+              isExpanded: true,
               hint: Text(
                 'Desconto %',
                 style: GoogleFonts.inter(
-                  fontSize: 15,
+                  fontSize: 14,
                   color: const Color(0xFF57636C),
                 ),
               ),
               decoration: InputDecoration(
                 filled: true,
                 fillColor: Colors.white,
-                border: UnderlineInputBorder(
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: Colors.grey.shade300),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide(color: Colors.grey.shade300),
                 ),
               ),
@@ -290,6 +319,8 @@ class _DescontosConjuntosWidgetState extends State<DescontosConjuntosWidget> {
           ),
           IconButton(
             tooltip: 'Remover regra',
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
             onPressed: _enabled ? () => _removeCustomRow(index) : null,
             icon: const Icon(Icons.close_rounded, color: Color(0xFF57636C)),
           ),
@@ -298,12 +329,187 @@ class _DescontosConjuntosWidgetState extends State<DescontosConjuntosWidget> {
     );
   }
 
+  List<Widget> _presetTierWidgets({required bool compact}) {
+    return [
+      _presetTierRow(
+        '2 artigos',
+        _tier2 ?? 0,
+        (v) => setState(() => _tier2 = v == 0 ? null : v),
+        compact: compact,
+      ),
+      _presetTierRow(
+        '3 artigos',
+        _tier3 ?? 0,
+        (v) => setState(() => _tier3 = v == 0 ? null : v),
+        compact: compact,
+      ),
+      _presetTierRow(
+        '5+ artigos',
+        _tier5 ?? 0,
+        (v) => setState(() => _tier5 = v == 0 ? null : v),
+        compact: compact,
+      ),
+    ];
+  }
+
+  Widget _presetTiersBlock() {
+    if (!widget.embedded) {
+      return Column(children: _presetTierWidgets(compact: false));
+    }
+    return LayoutBuilder(
+      builder: (context, c) {
+        final compact = true;
+        // Conteúdo H11 em tablet (~768−sidebar) fica <700 — empilhar evita
+        // três dropdowns esmagados sem mudar o desktop largo já aprovado.
+        if (c.maxWidth < 700) {
+          return Column(children: _presetTierWidgets(compact: compact));
+        }
+        final rows = _presetTierWidgets(compact: compact);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: rows[0]),
+            const SizedBox(width: 12),
+            Expanded(child: rows[1]),
+            const SizedBox(width: 12),
+            Expanded(child: rows[2]),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    const bg = Colors.white;
+    final form = _loading
+        ? const Center(
+            child: CircularProgressIndicator(color: FleaberColors.teal),
+          )
+        : ListView(
+            padding: EdgeInsets.fromLTRB(
+              widget.embedded ? 4 : 16,
+              8,
+              widget.embedded ? 4 : 16,
+              24,
+            ),
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  'Ativar descontos em conjuntos',
+                  style: GoogleFonts.inter(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                    color: const Color(0xFF101518),
+                  ),
+                ),
+                activeColor: FleaberColors.teal,
+                value: _enabled,
+                onChanged: (v) => setState(() => _enabled = v),
+              ),
+              const Divider(height: 24),
+              Text(
+                'Sugestões da app (opcional)',
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: const Color(0xFF57636C),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Podes ignorar estas linhas e usar só regras personalizadas.',
+                style: GoogleFonts.inter(
+                  fontSize: 12,
+                  height: 1.35,
+                  color: const Color(0xFF57636C),
+                ),
+              ),
+              const SizedBox(height: 12),
+              _presetTiersBlock(),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Regras personalizadas',
+                      style: GoogleFonts.inter(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: const Color(0xFF57636C),
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: _enabled ? _addCustomRow : null,
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Adicionar'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: FleaberColors.teal,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                ],
+              ),
+              if (_customDrafts.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: FleaberColors.bgTint,
+                    borderRadius: FleaberRadius.circularMd,
+                  ),
+                  child: Text(
+                    'Ex.: 4 artigos com 12% — toca em Adicionar para criar a tua regra.',
+                    style: GoogleFonts.inter(
+                      fontSize: 13,
+                      height: 1.45,
+                      color: const Color(0xFF57636C),
+                    ),
+                  ),
+                )
+              else
+                ...List.generate(
+                  _customDrafts.length,
+                  (i) => _customTierRow(i),
+                ),
+              const SizedBox(height: 24),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: widget.embedded ? 200 : double.infinity,
+                    minWidth: widget.embedded ? 140 : 0,
+                  ),
+                  child: FleaberPrimaryButton(
+                    width: widget.embedded ? null : double.infinity,
+                    label: 'Guardar',
+                    loading: _saving,
+                    onPressed: _saving ? null : _save,
+                  ),
+                ),
+              ),
+            ],
+          );
+
+    final body = widget.embedded
+        ? Align(
+            alignment: Alignment.topLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 920),
+              child: form,
+            ),
+          )
+        : form;
+
+    if (widget.embedded) {
+      return ColoredBox(color: bg, child: body);
+    }
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: bg,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: bg,
         elevation: 0,
         iconTheme: const IconThemeData(color: Color(0xFF101518)),
         title: Text(
@@ -315,115 +521,7 @@ class _DescontosConjuntosWidgetState extends State<DescontosConjuntosWidget> {
           ),
         ),
       ),
-      body: _loading
-          ? const Center(
-              child: CircularProgressIndicator(color: FleaberColors.teal),
-            )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              children: [
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    'Ativar descontos em conjuntos',
-                    style: GoogleFonts.inter(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
-                      color: const Color(0xFF101518),
-                    ),
-                  ),
-                  activeColor: FleaberColors.teal,
-                  value: _enabled,
-                  onChanged: (v) => setState(() => _enabled = v),
-                ),
-                const Divider(height: 24),
-                Text(
-                  'Sugestões da app (opcional)',
-                  style: GoogleFonts.inter(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: const Color(0xFF57636C),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Podes ignorar estas linhas e usar só regras personalizadas.',
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    height: 1.35,
-                    color: const Color(0xFF57636C),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _presetTierRow(
-                  '2 artigos',
-                  _tier2 ?? 0,
-                  (v) => setState(() => _tier2 = v == 0 ? null : v),
-                ),
-                _presetTierRow(
-                  '3 artigos',
-                  _tier3 ?? 0,
-                  (v) => setState(() => _tier3 = v == 0 ? null : v),
-                ),
-                _presetTierRow(
-                  '5+ artigos',
-                  _tier5 ?? 0,
-                  (v) => setState(() => _tier5 = v == 0 ? null : v),
-                ),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Regras personalizadas',
-                        style: GoogleFonts.inter(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: const Color(0xFF57636C),
-                        ),
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: _enabled ? _addCustomRow : null,
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Adicionar'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: FleaberColors.teal,
-                      ),
-                    ),
-                  ],
-                ),
-                if (_customDrafts.isEmpty)
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: FleaberColors.bgTint,
-                      borderRadius: FleaberRadius.circularMd,
-                    ),
-                    child: Text(
-                      'Ex.: 4 artigos com 12% — toca em Adicionar para criar a tua regra.',
-                      style: GoogleFonts.inter(
-                        fontSize: 13,
-                        height: 1.45,
-                        color: const Color(0xFF57636C),
-                      ),
-                    ),
-                  )
-                else
-                  ...List.generate(
-                    _customDrafts.length,
-                    (i) => _customTierRow(i),
-                  ),
-                const SizedBox(height: 24),
-                FleaberPrimaryButton(
-                  width: double.infinity,
-                  label: 'Guardar',
-                  loading: _saving,
-                  onPressed: _saving ? null : _save,
-                ),
-              ],
-            ),
+      body: body,
     );
   }
 }

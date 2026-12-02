@@ -1,0 +1,93 @@
+{
+  "domain": "E",
+  "host": "db.bpmpkzwnrbmuqnhgdscf.supabase.co:5432",
+  "fn_batata_product_checkout_available": {
+    "grants": [
+      "PUBLIC",
+      "anon",
+      "authenticated",
+      "postgres",
+      "service_role"
+    ],
+    "len": 1613,
+    "for_update": true,
+    "expires": false
+  },
+  "fn_batata_product_held_qty": {
+    "grants": [
+      "PUBLIC",
+      "anon",
+      "authenticated",
+      "postgres",
+      "service_role"
+    ],
+    "len": 3244,
+    "for_update": false,
+    "expires": true
+  },
+  "fn_batata_reserve_with_policy": {
+    "grants": [
+      "authenticated",
+      "postgres",
+      "service_role"
+    ],
+    "len": 7309,
+    "for_update": false,
+    "expires": true
+  },
+  "fn_batata_orders_guard_lrr_capacity": {
+    "grants": [
+      "PUBLIC",
+      "postgres"
+    ],
+    "len": 2016,
+    "for_update": false,
+    "expires": false
+  },
+  "fn_batata_expire_stale_commerce_checkouts": {
+    "grants": [
+      "postgres",
+      "service_role"
+    ],
+    "len": 3939,
+    "for_update": true,
+    "expires": true
+  },
+  "holds": [
+    {
+      "status": "released",
+      "n": 74,
+      "expired": 73,
+      "openish": 20
+    },
+    {
+      "status": "consumed",
+      "n": 10,
+      "expired": 10,
+      "openish": 0
+    },
+    {
+      "status": "active",
+      "n": 4,
+      "expired": 0,
+      "openish": 4
+    }
+  ],
+  "expired_active_vs_avail": [],
+  "reserve_vacation": true,
+  "lrr": {
+    "exists": true,
+    "for_update": false,
+    "snip": "CREATE OR REPLACE FUNCTION public.batata_orders_guard_lrr_capacity()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_uid uuid := auth.uid();\n  v_role text := coalesce(auth.role(), '');\n  v_cap int := 0;\n  v_used int := 0;\n  v_need int := 0;\n  v_st text;\nbegin\n  if v_role = 'service_role'\n     or coalesce(current_setting('batata.commerce_engine', true), '') = '1'\n     or coalesce(current_setting('batata.allow_internal_order_cols', true),"
+  },
+  "bundle_mark_grants": [
+    "postgres",
+    "service_role"
+  ],
+  "guest_create_grants": [
+    "anon",
+    "authenticated",
+    "postgres",
+    "service_role"
+  ]
+}

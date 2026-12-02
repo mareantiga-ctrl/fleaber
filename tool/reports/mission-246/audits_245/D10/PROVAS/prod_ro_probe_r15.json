@@ -1,0 +1,87 @@
+{
+  "connected": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "batata_commerce_checkout_release": {
+    "len": 2404,
+    "markers": [
+      "SET search_path TO 'public', 'extensions'",
+      "v_status text;",
+      "if v_att.status = 'payment_succeeded' then",
+      "update public.commerce_checkout_holds",
+      "set status = 'released', released_at = timezone('utc', now())",
+      "where attempt_id = p_attempt_id and status = 'active';",
+      "v_status := 'timed_out';",
+      "v_status := 'payment_failed_technical';",
+      "v_status := 'payment_abandoned';",
+      "set status = v_status, updated_at = timezone('utc', now())",
+      "and status is distinct from 'payment_succeeded';",
+      "set status = 'cancelado',",
+      "when v_status = 'timed_out' then 'payment_processing'",
+      "when v_status = 'payment_failed_technical' then 'payment_provider_technical_failure'",
+      "and lower(trim(coalesce(o.status, ''))) in (",
+      "'status', v_status,"
+    ]
+  },
+  "batata_expire_commerce_attempt_after_stripe": {
+    "len": 5256,
+    "markers": [
+      "CREATE OR REPLACE FUNCTION public.batata_expire_commerce_attempt_after_stripe(p_attempt_id uuid, p_stripe_status text DEFAULT NULL::text)",
+      "SET search_path TO 'public'",
+      "v_st text := lower(trim(coalesce(p_stripe_status, '')));",
+      "raise exception 'forbidden' using errcode = '42501';",
+      "set processed_at = timezone('utc', now()),",
+      "stripe_status = v_st,",
+      "if not public.batata_stripe_expire_status_is_terminal_safe(v_st) then",
+      "'ok', false, 'error', 'stripe_status_not_terminal_safe', 'status', v_st",
+      "and lower(trim(coalesce(v.payload->>'stripe_status', ''))) = v_st",
+      "return jsonb_build_object('ok', false, 'error', 'expire_proof_status_mismatch');",
+      "select lower(trim(coalesce(v.payload->>'pi_status', '')))",
+      "and lower(trim(coalesce(v.payload->>'stripe_status', ''))) = v_st",
+      "'pi_status', v_proof_pi",
+      "if v_att.status = 'payment_succeeded' then",
+      "update public.commerce_checkout_holds",
+      "set status = 'released', released_at = timezone('utc', now())",
+      "where attempt_id = p_attempt_id and status = 'active';",
+      "set status = 'timed_out', updated_at = timezone('utc', now())",
+      "and status is distinct from 'payment_succeeded';",
+      "set status = 'cancelado', expiry_reason = 'payment_processing'",
+      "and lower(trim(coalesce(o.status, ''))) in (",
+      "set processed_at = timezone('utc', now()),",
+      "stripe_status = v_st,",
+      "'ok', true, 'holds_released', v_h, 'orders_cancelled', v_o, 'status', 'timed_out'"
+    ]
+  },
+  "batata_lrr_payment_in_progress": {
+    "len": 6305,
+    "markers": [
+      "SET search_path TO 'public'",
+      "v_status text;",
+      "and h.status = 'active'",
+      "and a.status in ('payment_started_valid', 'payment_processing')",
+      "'reason', 'commerce_checkout_attempt_active',",
+      "and a.status in ('payment_started_valid', 'payment_processing', 'payment_succeeded')",
+      "if v_att.id is not null and v_att.status = 'payment_succeeded' then",
+      "and v_att.status in ('payment_started_valid', 'payment_processing') then",
+      "'reason', 'commerce_checkout_attempt_active',",
+      "and lower(trim(coalesce(o.status, ''))) in (",
+      "v_status := lower(trim(coalesce(v_ord.status, '')));",
+      "if public.batata_order_status_is_sold_fulfilled(v_ord.status)",
+      "or v_status in ('pago', 'enviado', 'entregue', 'concluido') then",
+      "if v_status in ('reserva_pendente', 'aguarda_pagamento', 'aguarda_confirmacao', 'pendente', 'reservado') then"
+    ]
+  },
+  "zombies_affecting_held_qty_now": {
+    "n": 1,
+    "qty": 1
+  },
+  "zombie_in_ttl_rows": [
+    {
+      "id": "3ed6108c-fa60-4898-985d-89feb3141557",
+      "product_id": "bd82c61c-a384-4f35-9325-d5351ab6953f",
+      "quantity": 1,
+      "expires_at": "2026-11-12 19:27:51.451619+00",
+      "released_at": "2026-11-12 18:57:51.68489+00",
+      "attempt_id": "ff6c5c90-2dc7-45b3-af77-da2072a0dffb"
+    }
+  ],
+  "zombie_active_released_total": 7
+}

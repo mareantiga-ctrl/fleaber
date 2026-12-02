@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FleaHub — Fleaber</title>
+  <meta name="description" content="Explora FleaHubs, directos e lojas dos vendedores Fleaber — no browser, sem instalar a app." />
+  <meta name="robots" content="index, follow" />
+  <link rel="icon" href="assets/logo.png" type="image/png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body class="hub-page">
+  <header class="site-header">
+    <div class="container inner">
+      <a href="index.html" class="logo-link" aria-label="Fleaber — início">
+        <img src="assets/logo.png" alt="Fleaber" width="130" height="38" />
+      </a>
+      <button class="nav-toggle" type="button" aria-label="Abrir menu">☰</button>
+      <nav class="nav" aria-label="Principal">
+        <a href="index.html">Início</a>
+        <a href="hub.html" class="active" aria-current="page">FleaHub</a>
+        <a href="index.html#como-funciona">Como funciona</a>
+        <a href="index.html#faq">FAQ</a>
+        <a href="index.html#contacto">Contacto</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="hub-toolbar">
+    <div class="container hub-toolbar-inner">
+      <div class="hub-toolbar-links">
+        <button type="button" class="hub-tab is-active" data-route="/fleahub" data-tab="explore">Explorar FleaHubs</button>
+        <button type="button" class="hub-tab" data-route="/fleahub" id="hub-tab-live" data-tab="live" hidden>Directo</button>
+        <button type="button" class="hub-tab" data-route="/fleahub" id="hub-tab-profile" data-tab="profile" hidden>Perfil</button>
+      </div>
+      <form class="hub-handle-form" id="hub-handle-form" autocomplete="off">
+        <label for="hub-handle" class="sr-only">Handle do vendedor</label>
+        <span class="hub-handle-prefix">fleaber.pt/</span>
+        <input
+          id="hub-handle"
+          name="handle"
+          type="text"
+          placeholder="handle-do-vendedor"
+          spellcheck="false"
+          autocapitalize="off"
+        />
+        <button type="submit" class="btn btn-primary btn-sm">Abrir perfil</button>
+        <button type="button" class="btn btn-outline btn-sm" id="hub-open-live">Directo</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="hub-frame-wrap">
+    <iframe
+      id="hub-frame"
+      title="FleaHub Fleaber"
+      src="/fleahub/index.html#/fleahub"
+      loading="lazy"
+      referrerpolicy="strict-origin-when-cross-origin"
+    ></iframe>
+    <div id="hub-frame-fallback" class="hub-frame-fallback" hidden>
+      <p><strong>A redireccionar para o FleaHub…</strong></p>
+      <p>
+        Se não avancares automaticamente,
+        <a id="hub-fallback-link" href="/fleahub/">abre fleaber.pt/fleahub/</a>.
+      </p>
+    </div>
+    <script>
+      // 244.1: se o iframe falhar, ir directo ao Hub (sem mensagem FTP técnica).
+      (function () {
+        var frame = document.getElementById("hub-frame");
+        var fb = document.getElementById("hub-frame-fallback");
+        if (!frame) return;
+        var gone = false;
+        function goHub() {
+          if (gone) return;
+          gone = true;
+          window.location.replace("/fleahub/");
+        }
+        frame.addEventListener("error", goHub);
+        setTimeout(function () {
+          try {
+            if (!frame.contentWindow) {
+              if (fb) fb.hidden = false;
+              goHub();
+            }
+          } catch (_) {
+            /* cross-origin OK = loaded */
+          }
+        }, 8000);
+      })();
+    </script>
+  </div>
+
+  <script src="js/main.js"></script>
+  <script src="js/hub.js"></script>
+</body>
+</html>

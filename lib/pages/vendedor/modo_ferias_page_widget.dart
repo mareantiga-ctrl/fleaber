@@ -22,7 +22,9 @@ import '/widgets/fleaber_primary_button.dart';
 
 class ModoFeriasPageWidget extends StatefulWidget {
 
-  const ModoFeriasPageWidget({super.key});
+  const ModoFeriasPageWidget({super.key, this.embedded = false});
+
+  final bool embedded;
 
 
 
@@ -65,13 +67,19 @@ class _ModoFeriasPageWidgetState extends State<ModoFeriasPageWidget> {
 
 
   Future<void> _load() async {
+    // Web/shell: UID pode chegar depois do mount.
+    for (var i = 0; i < 30 && currentUserUid.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
 
     if (currentUserUid.isEmpty) {
-
-      setState(() => _loading = false);
-
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadError =
+            'Sessão em falta. Volta a iniciar sessão para gerir o modo de férias.';
+      });
       return;
-
     }
 
     try {
@@ -118,88 +126,81 @@ class _ModoFeriasPageWidgetState extends State<ModoFeriasPageWidget> {
 
 
 
-  Future<void> _saveVacation(bool value) async {
+  String? _saveError;
 
-    if (currentUserUid.isEmpty) return;
+  void _showToast(String message) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        margin: widget.embedded
+            ? const EdgeInsets.only(left: 24, right: 24, bottom: 24)
+            : const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        width: widget.embedded ? 420 : null,
+        duration: const Duration(seconds: 4),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+  }
+
+  Future<void> _saveVacation(bool value) async {
+    if (currentUserUid.isEmpty) {
+      setState(() {
+        _saveError = 'Sessão em falta. Volta a iniciar sessão e tenta outra vez.';
+      });
+      return;
+    }
 
     setState(() {
-
       _saving = true;
-
       _vacationMode = value;
-
+      _saveError = null;
     });
 
     try {
-
       final updated = await ProfilePatchService.patchOwnProfile(
         {'vacation_mode': value},
         select: 'vacation_mode',
       );
 
       if (updated == null) {
-
         throw Exception(
-          'Não foi possível guardar. Executa supabase/sql/profiles_rls_batata.sql '
-          'e profiles_vacation_mode_batata.sql no Supabase.',
+          'Não foi possível guardar o modo de férias. Tenta outra vez.',
         );
-
       }
 
-      final persisted = updated['vacation_mode'] == true;
-
+      // Confirmação efectiva na BD (não confiar só no eco do patch).
+      final verify = await SupaFlow.client
+          .from('profiles')
+          .select('vacation_mode')
+          .eq('id', currentUserUid)
+          .maybeSingle();
+      final persisted = verify != null && verify['vacation_mode'] == true;
       if (persisted != value) {
-
         throw Exception(
-
-          'O modo de férias não ficou guardado. Executa profiles_vacation_mode_batata.sql no SQL Editor.',
-
+          'O modo de férias não ficou guardado. Tenta outra vez daqui a um momento.',
         );
-
       }
 
-
-
       if (!mounted) return;
-
       setState(() => _vacationMode = persisted);
-
-      ScaffoldMessenger.of(context).showSnackBar(
-
-        SnackBar(
-
-          content: Text(
-
-            persisted
-
-                ? 'Modo de férias ligado. Os teus anúncios e diretos deixam de aparecer no marketplace.'
-
-                : 'Modo de férias desligado. Voltaste a estar disponível para novas compras.',
-
-          ),
-
-        ),
-
+      _showToast(
+        persisted
+            ? 'Modo de férias ligado. Os teus anúncios e diretos deixam de aparecer no marketplace.'
+            : 'Modo de férias desligado. Voltaste a estar disponível para novas compras.',
       );
-
     } catch (e) {
-
       if (!mounted) return;
-
-      setState(() => _vacationMode = !value);
-
-      ScaffoldMessenger.of(context).showSnackBar(
-
-        SnackBar(content: Text(ProfilePatchService.friendlyError(e))),
-
-      );
-
+      setState(() {
+        _vacationMode = !value;
+        _saveError = ProfilePatchService.friendlyError(e);
+      });
+      _showToast(_saveError!);
     } finally {
-
       if (mounted) setState(() => _saving = false);
-
     }
-
   }
 
 
@@ -208,43 +209,20 @@ class _ModoFeriasPageWidgetState extends State<ModoFeriasPageWidget> {
 
   Widget build(BuildContext context) {
 
-    return Scaffold(
+    const bg = FleaberColors.bgTint;
 
-      backgroundColor: FleaberColors.bgTint,
-
-      appBar: AppBar(
-
-        backgroundColor: Colors.white,
-
-        elevation: 0,
-
-        iconTheme: const IconThemeData(color: Color(0xFF101518)),
-
-        title: Text(
-
-          'Modo de férias',
-
-          style: GoogleFonts.inter(
-
-            fontWeight: FontWeight.w700,
-
-            fontSize: 18,
-
-            color: const Color(0xFF101518),
-
-          ),
-
-        ),
-
-      ),
-
-      body: _loading
+    final body = _loading
 
           ? const Center(child: CircularProgressIndicator(color: FleaberColors.teal))
 
           : ListView(
 
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+              padding: EdgeInsets.fromLTRB(
+                widget.embedded ? 4 : 16,
+                12,
+                widget.embedded ? 4 : 16,
+                28,
+              ),
 
               children: [
 
@@ -280,7 +258,13 @@ class _ModoFeriasPageWidgetState extends State<ModoFeriasPageWidget> {
 
                 ],
 
-                _infoCard(
+                Align(
+                  alignment: Alignment.topLeft,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: widget.embedded ? 720 : double.infinity,
+                    ),
+                    child: _infoCard(
 
                   icon: Icons.beach_access_rounded,
 
@@ -308,89 +292,132 @@ class _ModoFeriasPageWidgetState extends State<ModoFeriasPageWidget> {
 
                     const SizedBox(height: 16),
 
-                    Container(
-
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-
-                      decoration: BoxDecoration(
-
-                        color: Colors.white,
-
+                    Material(
+                      color: Colors.white,
+                      borderRadius: FleaberRadius.circularMd,
+                      child: InkWell(
                         borderRadius: FleaberRadius.circularMd,
-
-                        border: Border.all(color: const Color(0xFFE0E3E7)),
-
-                      ),
-
-                      child: SwitchListTile(
-
-                        contentPadding: EdgeInsets.zero,
-
-                        title: Text(
-
-                          _vacationMode ? 'Ligado' : 'Desligado',
-
-                          style: GoogleFonts.inter(
-
-                            fontWeight: FontWeight.w700,
-
-                            fontSize: 15,
-
-                            color: const Color(0xFF101518),
-
+                        onTap: _saving
+                            ? null
+                            : () => _saveVacation(!_vacationMode),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
                           ),
-
-                        ),
-
-                        subtitle: Text(
-
-                          _vacationMode
-
-                              ? 'Estas de ferias'
-
-                              : 'Disponível para vender',
-
-                          style: GoogleFonts.inter(
-
-                            fontSize: 13,
-
-                            color: const Color(0xFF57636C),
-
+                          decoration: BoxDecoration(
+                            borderRadius: FleaberRadius.circularMd,
+                            border: Border.all(
+                              color: const Color(0xFFE0E3E7),
+                            ),
                           ),
-
+                          child: SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              _vacationMode ? 'Ligado' : 'Desligado',
+                              style: GoogleFonts.inter(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                                color: const Color(0xFF101518),
+                              ),
+                            ),
+                            subtitle: Text(
+                              _vacationMode
+                                  ? 'Estás de férias — anúncios e diretos ocultos no marketplace'
+                                  : 'Disponível para vender',
+                              style: GoogleFonts.inter(
+                                fontSize: 13,
+                                color: const Color(0xFF57636C),
+                              ),
+                            ),
+                            value: _vacationMode,
+                            activeTrackColor:
+                                FleaberColors.teal.withValues(alpha: 0.4),
+                            activeThumbColor: FleaberColors.teal,
+                            onChanged: _saving ? null : _saveVacation,
+                          ),
                         ),
-
-                        value: _vacationMode,
-
-                        activeTrackColor: FleaberColors.teal.withValues(alpha: 0.4),
-
-                        activeThumbColor: FleaberColors.teal,
-
-                        onChanged: _saving ? null : _saveVacation,
-
                       ),
-
                     ),
+                    if (_saving) ...[
+                      const SizedBox(height: 12),
+                      const LinearProgressIndicator(
+                        color: FleaberColors.teal,
+                        minHeight: 2,
+                      ),
+                    ],
+                    if (_saveError != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        _saveError!,
+                        style: GoogleFonts.inter(
+                          fontSize: 13,
+                          color: const Color(0xFFB00020),
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
 
                   ],
 
                 ),
+                  ),
+                ),
 
                 const SizedBox(height: 20),
 
-                FleaberPrimaryButton(
+                if (!widget.embedded)
+                  FleaberPrimaryButton(
 
-                  width: double.infinity,
+                    width: double.infinity,
 
-                  label: 'Voltar',
+                    label: 'Voltar',
 
-                  onPressed: () => context.safePop(),
+                    onPressed: () => context.safePop(),
 
-                ),
+                  ),
 
               ],
 
-            ),
+            );
+
+    if (widget.embedded) {
+
+      return ColoredBox(color: bg, child: body);
+
+    }
+
+    return Scaffold(
+
+      backgroundColor: bg,
+
+      appBar: AppBar(
+
+        backgroundColor: Colors.white,
+
+        elevation: 0,
+
+        iconTheme: const IconThemeData(color: Color(0xFF101518)),
+
+        title: Text(
+
+          'Modo de férias',
+
+          style: GoogleFonts.inter(
+
+            fontWeight: FontWeight.w700,
+
+            fontSize: 18,
+
+            color: const Color(0xFF101518),
+
+          ),
+
+        ),
+
+      ),
+
+      body: body,
 
     );
 
@@ -399,13 +426,9 @@ class _ModoFeriasPageWidgetState extends State<ModoFeriasPageWidget> {
 
 
   TextStyle get _bodyStyle => GoogleFonts.inter(
-
-        fontSize: 14,
-
-        height: 1.45,
-
+        fontSize: 14.5,
+        height: 1.55,
         color: const Color(0xFF57636C),
-
       );
 
 

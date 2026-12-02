@@ -16,7 +16,9 @@ import '/widgets/seller_staff_gate.dart';
 
 /// Gestão de colaboradores (dono da loja).
 class SellerHelpersPageWidget extends StatefulWidget {
-  const SellerHelpersPageWidget({super.key});
+  const SellerHelpersPageWidget({super.key, this.embedded = false});
+
+  final bool embedded;
 
   static String routeName = 'SellerHelpers';
   static String routePath = '/equipaColaboradores';
@@ -34,6 +36,13 @@ class _SellerHelpersPageWidgetState extends State<SellerHelpersPageWidget> {
   List<SellerHelpersRow> _helpers = [];
   List<StaffActionLogsRow> _recentLogs = [];
 
+  bool _inviteOpen = false;
+  TextEditingController? _inviteEmailCtrl;
+  TextEditingController? _inviteNameCtrl;
+  Map<String, bool> _invitePerms =
+      SellerStaffPermissions.defaultHelperPermissions();
+  bool _inviteSubmitting = false;
+
   @override
   void initState() {
     super.initState();
@@ -46,7 +55,73 @@ class _SellerHelpersPageWidgetState extends State<SellerHelpersPageWidget> {
   @override
   void dispose() {
     _searchController.dispose();
+    _inviteEmailCtrl?.dispose();
+    _inviteNameCtrl?.dispose();
     super.dispose();
+  }
+
+  void _openInvite() {
+    if (widget.embedded) {
+      _inviteEmailCtrl?.dispose();
+      _inviteNameCtrl?.dispose();
+      _inviteEmailCtrl = TextEditingController();
+      _inviteNameCtrl = TextEditingController();
+      setState(() {
+        _inviteOpen = true;
+        _invitePerms = SellerStaffPermissions.defaultHelperPermissions();
+        _inviteSubmitting = false;
+      });
+      return;
+    }
+    unawaited(_showInviteSheet());
+  }
+
+  void _closeInvitePane() {
+    setState(() => _inviteOpen = false);
+    _inviteEmailCtrl?.dispose();
+    _inviteNameCtrl?.dispose();
+    _inviteEmailCtrl = null;
+    _inviteNameCtrl = null;
+  }
+
+  Future<void> _submitInvitePane() async {
+    final email = _inviteEmailCtrl?.text.trim() ?? '';
+    final displayName = _inviteNameCtrl?.text.trim() ?? '';
+    if (email.isEmpty || displayName.isEmpty) {
+      _snack('Preenche e-mail e nome na equipa.');
+      return;
+    }
+    setState(() => _inviteSubmitting = true);
+    try {
+      await _repo.inviteHelperByEmail(
+        helperEmail: email,
+        displayName: displayName,
+        permissions: _invitePerms,
+      );
+      await _load();
+      if (!mounted) return;
+      _closeInvitePane();
+      _snack(
+        'Se existir conta Fleaber com esse e-mail, o convite foi enviado. '
+        'A pessoa tem de aceitar na app.',
+      );
+    } catch (e, st) {
+      await FleaberLogger.instance.logStaffHelper(
+        'invite.ui_fail',
+        sellerId: currentUserUid,
+        data: {'email': email, 'display_name': displayName},
+        error: e,
+        stackTrace: st,
+      );
+      if (mounted) {
+        setState(() => _inviteSubmitting = false);
+        _snack(
+          e is Exception
+              ? e.toString().replaceFirst('Exception: ', '')
+              : 'Não foi possível adicionar o colaborador.',
+        );
+      }
+    }
   }
 
   Future<void> _load() async {
@@ -95,7 +170,11 @@ class _SellerHelpersPageWidgetState extends State<SellerHelpersPageWidget> {
               padding: EdgeInsets.only(
                 bottom: MediaQuery.viewInsetsOf(ctx).bottom,
               ),
-              child: SafeArea(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(ctx).height * 0.92,
+                ),
+                child: SafeArea(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -137,6 +216,7 @@ class _SellerHelpersPageWidgetState extends State<SellerHelpersPageWidget> {
                       _PermissionEditor(
                         permissions: perms,
                         onChanged: (p) => setModal(() => perms = p),
+                        lightChrome: false,
                       ),
                       const SizedBox(height: 16),
                       FilledButton(
@@ -148,6 +228,7 @@ class _SellerHelpersPageWidgetState extends State<SellerHelpersPageWidget> {
                       ),
                     ],
                   ),
+                ),
                 ),
               ),
             );
@@ -168,23 +249,8 @@ class _SellerHelpersPageWidgetState extends State<SellerHelpersPageWidget> {
       return;
     }
 
-    final helperId = await SellerStaffContext.findUserIdByEmail(email);
-    if (helperId == null || helperId.isEmpty) {
-      _snack(
-        'Não encontrámos conta com esse e-mail. '
-        'A pessoa deve registar-se primeiro (ou confirma que o SQL helper está aplicado no Supabase).',
-      );
-      return;
-    }
-    if (helperId == currentUserUid) {
-      _snack('Não podes adicionar-te a ti próprio como colaborador.');
-      return;
-    }
-
     try {
-      await _repo.inviteHelper(
-        sellerId: currentUserUid,
-        helperUserId: helperId,
+      await _repo.inviteHelperByEmail(
         helperEmail: email,
         displayName: displayName,
         permissions: perms,
@@ -192,14 +258,14 @@ class _SellerHelpersPageWidgetState extends State<SellerHelpersPageWidget> {
       await _load();
       if (mounted) {
         _snack(
-          'Colaborador adicionado. Convite pendente até aceitação na app.',
+          'Se existir conta Fleaber com esse e-mail, o convite foi enviado. '
+          'A pessoa tem de aceitar na app.',
         );
       }
     } catch (e, st) {
       await FleaberLogger.instance.logStaffHelper(
         'invite.ui_fail',
         sellerId: currentUserUid,
-        helperUserId: helperId,
         data: {'email': email, 'display_name': displayName},
         error: e,
         stackTrace: st,
@@ -242,7 +308,11 @@ class _SellerHelpersPageWidgetState extends State<SellerHelpersPageWidget> {
               padding: EdgeInsets.only(
                 bottom: MediaQuery.viewInsetsOf(ctx).bottom,
               ),
-              child: SafeArea(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(ctx).height * 0.92,
+                ),
+                child: SafeArea(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -281,6 +351,7 @@ class _SellerHelpersPageWidgetState extends State<SellerHelpersPageWidget> {
                       _PermissionEditor(
                         permissions: perms,
                         onChanged: (p) => setModal(() => perms = p),
+                        lightChrome: false,
                       ),
                       const SizedBox(height: 12),
                       FilledButton(
@@ -334,6 +405,7 @@ class _SellerHelpersPageWidgetState extends State<SellerHelpersPageWidget> {
                     ],
                   ),
                 ),
+                ),
               ),
             );
           },
@@ -366,7 +438,7 @@ class _SellerHelpersPageWidgetState extends State<SellerHelpersPageWidget> {
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: Text(
-                    'Actividade — ${row.displayName}',
+                    'Atividade — ${row.displayName}',
                     style: GoogleFonts.inter(
                       color: Colors.white,
                       fontWeight: FontWeight.w800,
@@ -433,43 +505,176 @@ class _SellerHelpersPageWidgetState extends State<SellerHelpersPageWidget> {
     );
   }
 
-  Widget _buildPage(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF3F6F7),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        title: Text(
-          'Equipa e colaboradores',
-          style: GoogleFonts.inter(
-            fontWeight: FontWeight.w700,
-            color: const Color(0xFF101518),
-            fontSize: 17,
+  Widget _buildInvitePane() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 24),
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _inviteSubmitting ? null : _closeInvitePane,
+            icon: const Icon(Icons.arrow_back_rounded, size: 18),
+            label: const Text('Voltar à equipa'),
+            style: TextButton.styleFrom(foregroundColor: FleaberColors.teal),
           ),
         ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _showInviteSheet,
-        backgroundColor: FleaberColors.teal,
-        icon: const Icon(Icons.person_add_outlined),
-        label: const Text('Convidar'),
-      ),
-      body: _loading
+        Text(
+          'Convidar colaborador',
+          style: GoogleFonts.inter(
+            fontWeight: FontWeight.w800,
+            fontSize: 18,
+            color: const Color(0xFF101518),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'A pessoa precisa de conta Fleaber com este e-mail. '
+          'Terá login e sessão próprios.',
+          style: GoogleFonts.inter(
+            color: const Color(0xFF57636C),
+            fontSize: 13,
+            height: 1.35,
+          ),
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _inviteEmailCtrl,
+          keyboardType: TextInputType.emailAddress,
+          decoration: InputDecoration(
+            labelText: 'E-mail da conta Fleaber',
+            filled: true,
+            fillColor: Colors.white,
+            border: OutlineInputBorder(
+              borderRadius: FleaberRadius.circularMd,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _inviteNameCtrl,
+          decoration: InputDecoration(
+            labelText: 'Nome na equipa (ex.: Maria — chat)',
+            filled: true,
+            fillColor: Colors.white,
+            border: OutlineInputBorder(
+              borderRadius: FleaberRadius.circularMd,
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        _PermissionEditor(
+          permissions: _invitePerms,
+          onChanged: (p) => setState(() => _invitePerms = p),
+          lightChrome: true,
+        ),
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton(
+            onPressed: _inviteSubmitting ? null : _submitInvitePane,
+            style: FilledButton.styleFrom(
+              backgroundColor: FleaberColors.teal,
+              minimumSize: const Size(220, 48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            child: _inviteSubmitting
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Text('Adicionar colaborador'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPage(BuildContext context) {
+    const bg = Color(0xFFF3F6F7);
+    if (widget.embedded && _inviteOpen) {
+      return ColoredBox(color: bg, child: _buildInvitePane());
+    }
+    final inviteFab = FloatingActionButton.extended(
+      onPressed: _openInvite,
+      backgroundColor: FleaberColors.teal,
+      icon: const Icon(Icons.person_add_outlined),
+      label: const Text('Convidar'),
+    );
+    final body = _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: _load,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  8,
+                  16,
+                  widget.embedded ? 24 : 88,
+                ),
                 children: [
                   const AccountContextBadge(),
                   const SizedBox(height: 12),
-                  Text(
-                    'Cada colaborador tem login próprio. Define o que podem fazer na tua loja.',
-                    style: GoogleFonts.inter(
-                      color: const Color(0xFF57636C),
-                      fontSize: 13,
-                      height: 1.35,
-                    ),
+                  LayoutBuilder(
+                    builder: (context, c) {
+                      final inviteBtn = widget.embedded
+                          ? FilledButton.icon(
+                              onPressed: _openInvite,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: FleaberColors.teal,
+                                minimumSize: const Size(0, 40),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.person_add_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('Convidar'),
+                            )
+                          : const SizedBox.shrink();
+                      final blurb = Text(
+                        'Cada colaborador tem login próprio. Define o que podem fazer na tua loja.',
+                        style: GoogleFonts.inter(
+                          color: const Color(0xFF57636C),
+                          fontSize: 13,
+                          height: 1.35,
+                        ),
+                      );
+                      if (!widget.embedded || c.maxWidth < 420) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            blurb,
+                            if (widget.embedded) ...[
+                              const SizedBox(height: 10),
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: inviteBtn,
+                              ),
+                            ],
+                          ],
+                        );
+                      }
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: blurb),
+                          const SizedBox(width: 12),
+                          inviteBtn,
+                        ],
+                      );
+                    },
                   ),
                   const SizedBox(height: 12),
                   TextField(
@@ -492,7 +697,7 @@ class _SellerHelpersPageWidgetState extends State<SellerHelpersPageWidget> {
                     ..._filtered.map(_helperCard),
                   const SizedBox(height: 20),
                   Text(
-                    'Actividade recente da equipa',
+                    'Atividade recente da equipa',
                     style: GoogleFonts.inter(
                       fontWeight: FontWeight.w800,
                       fontSize: 15,
@@ -500,10 +705,38 @@ class _SellerHelpersPageWidgetState extends State<SellerHelpersPageWidget> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  ..._recentLogs.take(12).map(_logTile),
+                  if (_recentLogs.isEmpty)
+                    Text(
+                      'Ainda não há atividade registada.',
+                      style: GoogleFonts.inter(
+                        color: const Color(0xFF57636C),
+                        fontSize: 13,
+                      ),
+                    )
+                  else
+                    ..._recentLogs.take(12).map(_logTile),
                 ],
               ),
-            ),
+            );
+    if (widget.embedded) {
+      return ColoredBox(color: bg, child: body);
+    }
+    return Scaffold(
+      backgroundColor: bg,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        title: Text(
+          'Equipa e colaboradores',
+          style: GoogleFonts.inter(
+            fontWeight: FontWeight.w700,
+            color: const Color(0xFF101518),
+            fontSize: 17,
+          ),
+        ),
+      ),
+      floatingActionButton: inviteFab,
+      body: body,
     );
   }
 
@@ -569,7 +802,7 @@ class _SellerHelpersPageWidgetState extends State<SellerHelpersPageWidget> {
           },
           itemBuilder: (_) => [
             const PopupMenuItem(value: 'edit', child: Text('Permissões')),
-            const PopupMenuItem(value: 'activity', child: Text('Actividade')),
+            const PopupMenuItem(value: 'activity', child: Text('Atividade')),
           ],
         ),
         onTap: () => _editHelper(row),
@@ -613,13 +846,25 @@ class _PermissionEditor extends StatelessWidget {
   const _PermissionEditor({
     required this.permissions,
     required this.onChanged,
+    this.lightChrome = false,
   });
 
   final Map<String, bool> permissions;
   final ValueChanged<Map<String, bool>> onChanged;
+  final bool lightChrome;
 
   @override
   Widget build(BuildContext context) {
+    final titleColor = lightChrome ? const Color(0xFF101518) : Colors.white;
+    final subColor = lightChrome ? const Color(0xFF57636C) : Colors.white54;
+    final descColor = lightChrome ? const Color(0xFF8A9399) : Colors.white38;
+    final sensitive = {
+      SellerStaffPermissions.canManagePayouts,
+      SellerStaffPermissions.canIssueRefunds,
+      SellerStaffPermissions.canManageHelpers,
+      SellerStaffPermissions.canEditStoreProfile,
+    };
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -627,33 +872,47 @@ class _PermissionEditor extends StatelessWidget {
           Text(
             cat.title,
             style: GoogleFonts.inter(
-              color: Colors.white,
+              color: titleColor,
               fontWeight: FontWeight.w800,
               fontSize: 13,
             ),
           ),
           Text(
             cat.subtitle,
-            style: GoogleFonts.inter(color: Colors.white54, fontSize: 10),
+            style: GoogleFonts.inter(color: subColor, fontSize: 10),
           ),
           const SizedBox(height: 6),
           for (final key in cat.keys)
-            SwitchListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              value: permissions[key] == true,
-              onChanged: (v) {
-                final next = Map<String, bool>.from(permissions);
-                next[key] = v;
-                onChanged(next);
-              },
-              title: Text(
-                SellerStaffPermissions.label(key),
-                style: GoogleFonts.inter(color: Colors.white, fontSize: 12),
-              ),
-              subtitle: Text(
-                SellerStaffPermissions.description(key),
-                style: GoogleFonts.inter(color: Colors.white38, fontSize: 10),
+            Container(
+              margin: const EdgeInsets.only(bottom: 4),
+              decoration: sensitive.contains(key) && lightChrome
+                  ? BoxDecoration(
+                      color: const Color(0xFFFFF8E8),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFFFE0A3)),
+                    )
+                  : null,
+              padding: sensitive.contains(key) && lightChrome
+                  ? const EdgeInsets.symmetric(horizontal: 8, vertical: 2)
+                  : EdgeInsets.zero,
+              child: SwitchListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                activeThumbColor: FleaberColors.teal,
+                value: permissions[key] == true,
+                onChanged: (v) {
+                  final next = Map<String, bool>.from(permissions);
+                  next[key] = v;
+                  onChanged(next);
+                },
+                title: Text(
+                  SellerStaffPermissions.label(key),
+                  style: GoogleFonts.inter(color: titleColor, fontSize: 12),
+                ),
+                subtitle: Text(
+                  SellerStaffPermissions.description(key),
+                  style: GoogleFonts.inter(color: descColor, fontSize: 10),
+                ),
               ),
             ),
           const SizedBox(height: 8),

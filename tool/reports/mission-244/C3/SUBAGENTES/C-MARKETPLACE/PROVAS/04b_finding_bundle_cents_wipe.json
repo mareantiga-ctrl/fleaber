@@ -1,0 +1,31 @@
+{
+  "id": "C3-243-C-F001",
+  "severity": "P0",
+  "title": "batata_bundle_seller_confirm_quote não persiste articles/shipping cents",
+  "evidence": {
+    "rpc_returns": {
+      "ok": true,
+      "articles_cents": 900,
+      "shipping_cents": 299,
+      "protection_cents": 125,
+      "grand_total_cents": 1324,
+      "status": "awaiting_payment"
+    },
+    "db_after_rpc": {
+      "status": "awaiting_payment",
+      "articles_cents": null,
+      "shipping_cents": null,
+      "protection_cents": null,
+      "grand_total_cents": null,
+      "quote_fingerprint": null
+    },
+    "prod_function_sets_guc": {
+      "batata.commerce_confirm": false,
+      "batata.allow_internal_order_cols": false
+    },
+    "mechanism": "batata_product_bundles_guard_write em UPDATE, com auth.role=authenticated e sem GUC internal, força NEW.articles_cents:=OLD.articles_cents (null) — RPC devolve valores calculados no JSON mas a linha não fica selada."
+  },
+  "impact": "Conjunto fica awaiting_payment sem selo monetário; fluxo até pay bloqueado/inconsistente (payBundleNow / validate_quote dependem dos cents).",
+  "bundle_id_sample": "a3be6356-1aa1-4c55-aafb-584185add95b",
+  "tag": "TESTE-C3-243-C"
+}

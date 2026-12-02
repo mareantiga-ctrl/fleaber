@@ -303,10 +303,24 @@ class LiveOpsStagingClient {
 }
 
 Map<String, String> loadLiveOpsStagingEnv([String? path]) {
+  final forceProd = Platform.environment['FLEABER_FORCE_PROD'] == '1';
+  final allowStagingOps =
+      Platform.environment['FLEABER_ALLOW_STAGING_OPS'] == '1';
+  if (forceProd && !allowStagingOps) {
+    throw StateError(
+      'Mission 310.1: FLEABER_FORCE_PROD=1 — recusado carregar '
+      'live_ops_staging.env (Supabase TEST). Use tool/live_ops_production.env. '
+      'Stripe TEST ≠ Supabase TEST.',
+    );
+  }
+
   final file = File(path ?? 'tool/live_ops_staging.env');
   if (!file.existsSync()) {
     throw StateError(
-      'Ficheiro ${file.path} em falta. Copia tool/live_ops_staging_env.example',
+      'Ficheiro ${file.path} em falta. Mission 310.1: staging ops file was '
+      'quarantined. Delivery uses PROD only. Archaeology requires '
+      'FLEABER_ALLOW_STAGING_OPS=1 and a restored offline copy — never commit '
+      'service_role. See tool/live_ops_staging_env.example.',
     );
   }
   final out = <String, String>{};
@@ -316,6 +330,17 @@ Map<String, String> loadLiveOpsStagingEnv([String? path]) {
     final i = t.indexOf('=');
     if (i < 1) continue;
     out[t.substring(0, i).trim()] = t.substring(i + 1).trim();
+  }
+
+  final url = out['SUPABASE_URL'] ?? '';
+  const forbidden = 'fxdknzrqjenzqcvnwqqq';
+  if (url.toLowerCase().contains(forbidden) && !allowStagingOps) {
+    throw StateError(
+      'Mission 310.1 fail-closed: $path aponta para Supabase TEST ($forbidden). '
+      'Definir FLEABER_ALLOW_STAGING_OPS=1 só para arqueologia explícita. '
+      'Delivery / FLEABER_FORCE_PROD → tool/live_ops_production.env '
+      '(bpmpkzwnrbmuqnhgdscf).',
+    );
   }
   return out;
 }

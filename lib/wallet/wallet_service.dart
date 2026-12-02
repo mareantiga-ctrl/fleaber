@@ -196,6 +196,27 @@ class WalletService {
     );
   }
 
+  /// Após voltar do onboarding Stripe: sincroniza KYC/capabilities (sem URL).
+  static Future<void> syncConnectAccountBestEffort({
+    required String userId,
+  }) async {
+    final id = userId.trim();
+    if (id.isEmpty) return;
+    try {
+      await SupaFlow.client.functions.invoke(
+        'create-connect-account',
+        body: {
+          'user_id': id,
+          'sync_only': true,
+          ...fleaberStripeWebReturnFields(),
+        },
+      );
+    } catch (e) {
+      // Best-effort: o refresh local da carteira continua mesmo se sync falhar.
+      print('WALLET_CONNECT_SYNC_ERR $e');
+    }
+  }
+
   /// Abre o onboarding Stripe Connect Express (sem levantamento).
   static Future<Uri> startConnectOnboarding({required String userId}) async {
     final id = userId.trim();

@@ -1,0 +1,144 @@
+{
+  "at_utc": "2026-12-02T20:00:09.784365+00:00",
+  "policy": "NO-GO",
+  "OM-A2-3102-LEDGER6": {
+    "error_n": 0,
+    "verdict": "FIXED",
+    "note": "historical closed to ignored/processed; webhook liquidated set includes cancelado*"
+  },
+  "OM-A2-3102-ORPHAN-20570": {
+    "registry_n": 30,
+    "unrefunded_cents": 20570,
+    "mass_refund": false,
+    "verdict": "FIXED_PREVENTION_REGISTRY",
+    "note": "cause=deleted meta orders; registry seeded; await owner for TEST refund"
+  },
+  "OM-A2-3102-HOLDS": {
+    "kept": true,
+    "verdict": "KEEP"
+  },
+  "past_48fbe3f2": {
+    "status": "cancelado_reembolsado",
+    "has_refund": true
+  },
+  "past_0dd0e95e": {
+    "status": "cancelado_reembolsado",
+    "has_refund": true
+  },
+  "OM-A2-3102-AUTO-REFUND": {
+    "webhook_charge_refunded": true,
+    "webhook_finalize_rpc": true,
+    "liquidated_includes_cancelado": true,
+    "past_48_sealed": true,
+    "past_0dd_sealed": true,
+    "verdict": "FIXED_PATH",
+    "note": "future path = charge.refunded/refund.updated → verified_op + finalize; edge deploy needed for liquidated set"
+  },
+  "F-A4-301-003": {
+    "broadcast_var": true,
+    "hub_bypass_when_broadcast": true,
+    "verdict": "FIXED"
+  },
+  "F-A4-301-004": {
+    "engine_bypass_present": true,
+    "verdict": "FIXED",
+    "note": "FORCE RLS opacity bypass for engine/service; visitor opacity preserved outside broadcast"
+  },
+  "F-A1-301-CPI-DEFAULT-QTY": {
+    "no_default_1_invent": true,
+    "fail_closed_comment": true,
+    "verdict": "FIXED_IN_REPO"
+  },
+  "F-A2-3011-002-ORPHAN-PAY": {
+    "expire_action": true,
+    "cancel_expire_client": true,
+    "cancel_apply_calls_expire": true,
+    "settle_refunds_cancelado_pay": true,
+    "verdict": "FIXED_IN_REPO",
+    "note": "cancel unpaid → RPC+expire; pay-after-cancel → refundOversold"
+  },
+  "RT-A2-295-002-RESUME-PAY": {
+    "openretry_key": true,
+    "verdict": "FIXED_IN_REPO",
+    "note": "expired session → clear + retry with fresh idempotency key"
+  },
+  "RT-SESSION-EXPIRE-RESUME": {
+    "same_as_resume": true,
+    "verdict": "FIXED_IN_REPO"
+  },
+  "RT-HAND-ENVIADO": {
+    "seller_jwt_ok": true,
+    "result": {
+      "ok": true,
+      "status": "enviado",
+      "order_id": "65a3bde8-222c-4440-b845-6dedffed9686",
+      "shipped_at": "2026-12-02T20:00:10.435102+00:00"
+    },
+    "verdict": "FIXED_VERIFIED"
+  },
+  "F-A2-299-002": {
+    "dpd_pickup_rejected": false,
+    "hand_ok": true,
+    "verdict": "FIXED_VERIFIED"
+  },
+  "F-A1-303-HAND-CHAT-PREVIEW": {
+    "forged_false": true,
+    "verdict": "FIXED_VERIFIED"
+  },
+  "F-A2-3011-005-DISPUTE-EVIDENCE": {
+    "sel_d": true,
+    "ins_d": true,
+    "sel_e": true,
+    "ins_e": true,
+    "verdict": "FIXED_GRANTS",
+    "note": "grants present; edge still 404 if dispute row absent (no invent)"
+  },
+  "RT-A2-297-002-STRIPE-SUCCESS-404": {
+    "probe": {
+      "url": "https://fleaber.pt/stripe-success?session_id=cs_test_probe3102",
+      "status": 200,
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://fleaber.pt/fleahub/stripe-success?session_id=cs_test_probe3102",
+      "body_head": "<!DOCTYPE html>\r\n<html>\r\n<head>\r\n  <!--\r\n    If you are serving your web app in a path other than the root, change the\r\n"
+    },
+    "verdict": "PASS_PROBE"
+  },
+  "RT-SUCCESS-URL": {
+    "probe": {
+      "url": "https://fleaber.pt/stripe-success?session_id=cs_test_probe3102",
+      "status": 200,
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://fleaber.pt/fleahub/stripe-success?session_id=cs_test_probe3102",
+      "body_head": "<!DOCTYPE html>\r\n<html>\r\n<head>\r\n  <!--\r\n    If you are serving your web app in a path other than the root, change the\r\n"
+    },
+    "verdict": "PASS_PROBE"
+  },
+  "RT-C3-297-002-CHECKOUT-RETURN-CT": {
+    "success_ct": "text/html; charset=utf-8",
+    "cancel": {
+      "url": "https://fleaber.pt/stripe-cancel?session_id=cs_test_probe3102",
+      "status": 200,
+      "content_type": "text/html; charset=utf-8",
+      "final_url": "https://fleaber.pt/fleahub/stripe-cancel?session_id=cs_test_probe3102",
+      "body_head": "<!DOCTYPE html>\r\n<html>\r\n<head>\r\n  <!--\r\n    If you are serving your web app in a path other than the root, change the\r\n"
+    },
+    "verdict": "PASS_PROBE"
+  },
+  "F-A4-301-009": {
+    "note": "/g/pay apex soft-404 residual is A3 surface; success/cancel probed",
+    "verdict": "PARTIAL_A2_A3"
+  },
+  "STRIPE-RETURN-AUTH-CHAT": {
+    "verdict": "VERIFY_NEEDED",
+    "note": "needs authenticated Stripe TEST return cycle; path present in CPI success_url"
+  },
+  "RT-A2-2973-CONNECT-SYNC-AFTER-ONBOARD": {
+    "webhook_account_updated": true,
+    "verdict": "FIXED_PATH_PRIOR",
+    "note": "301.1 PASS_COM_AVISO sync_only; onboarding needs owner — not blocked for code"
+  },
+  "IBAN-CONNECT-TEST": {
+    "verdict": "VERIFY_OWNER",
+    "note": "POR_TESTAR — Connect IBAN needs owner Stripe TEST onboard; code path present"
+  }
+}

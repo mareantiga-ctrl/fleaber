@@ -19,6 +19,7 @@ import '/utils/fleaber_commerce_checkout.dart';
 import '/utils/fleaber_logger.dart';
 import '/utils/fleaber_radius.dart';
 import '/utils/fleaber_stripe_checkout_context.dart';
+import '/utils/fleaber_stripe_expire_session.dart';
 import '/utils/fleaber_stripe_launch.dart';
 import '/utils/live_catalog_stock_service.dart';
 import '/utils/live_item_price_gate.dart';
@@ -1408,6 +1409,7 @@ abstract final class LiveInStreamCheckout {
     if (shippingMethodTrim.isEmpty) return false;
     final sid = liveSellerId?.trim() ?? lines.first.product.sellerId?.trim() ?? '';
     final createdOrderIds = <String>[];
+    String? launchedCheckoutSessionId;
 
     try {
       // keep allowlist fail-closed before RPC (ZIP 140: exige peso/escalão)
@@ -1709,6 +1711,7 @@ abstract final class LiveInStreamCheckout {
         },
         logContext: {'source': 'live_bag_checkout'},
       );
+      launchedCheckoutSessionId = result.checkoutSessionId;
 
       HubBagPayDiag.log('pay_bag_invoke_ok', {
         'session_id': result.checkoutSessionId,
@@ -1769,14 +1772,35 @@ abstract final class LiveInStreamCheckout {
         'uid': currentUserUid,
         'created_order_ids': createdOrderIds,
       });
-      // Não deixar holds fantasma a bloquear o próximo Pagar.
+      // Não deixar holds fantasma / CS órfãs a bloquear o próximo Pagar.
+      final expireCs = <String>{};
+      final launched = (launchedCheckoutSessionId ?? '').trim();
+      if (launched.startsWith('cs_')) expireCs.add(launched);
       for (final oid in createdOrderIds) {
         try {
-          await OrdersTable().update(
-            data: {'status': 'cancelado'},
-            matchingRows: (q) => q.eqOrNull('id', oid),
+          String priorCs = '';
+          final rows = await OrdersTable().querySingleRow(
+            queryFn: (q) => q.eqOrNull('id', oid),
           );
+          if (rows.isNotEmpty) {
+            priorCs = rows.first.stripeCheckoutSessionId?.trim() ?? '';
+          }
+          if (priorCs.startsWith('cs_')) expireCs.add(priorCs);
+          try {
+            await SupaFlow.client.rpc(
+              'batata_commerce_cancel_unpaid_order',
+              params: {'p_order_id': oid},
+            );
+          } catch (_) {
+            await OrdersTable().update(
+              data: {'status': 'cancelado'},
+              matchingRows: (q) => q.eqOrNull('id', oid),
+            );
+          }
         } catch (_) {}
+      }
+      for (final cs in expireCs) {
+        unawaited(expireStripeCheckoutSessionBestEffort(cs));
       }
       unawaited(
         FleaberLogger.instance.logStripe(

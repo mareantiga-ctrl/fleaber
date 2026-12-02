@@ -143,12 +143,17 @@ function hintOrderIdFromEvent(event: Stripe.Event): string | null {
   return oid || null;
 }
 
+/** A2-310.2: include cancelado* so settle http_500 after cancel does not
+ *  stick forever as ledger error (historical ×6). Money-safe terminals only. */
 const LIQUIDATED_ORDER = new Set([
   "pago",
   "enviado",
   "entregue",
   "concluido",
   "concluído",
+  "cancelado",
+  "cancelado_reembolsado",
+  "cancelled",
 ]);
 
 async function handlePaymentIntentSucceeded(
@@ -891,7 +896,11 @@ async function handleCheckoutSettle(
             st === "pago" ||
             st === "enviado" ||
             st === "entregue" ||
-            st === "concluido"
+            st === "concluido" ||
+            st === "concluído" ||
+            st === "cancelado" ||
+            st === "cancelado_reembolsado" ||
+            st === "cancelled"
           ) {
             settleOk = true;
           }
@@ -975,12 +984,16 @@ async function handleCheckoutSettle(
           .from("orders")
           .select("id, status")
           .in("id", ids);
+        // A2-310.2: cancelado* = settle already N/A (refund path owns money).
         const liquidated = new Set([
           "pago",
           "enviado",
           "entregue",
           "concluido",
           "concluído",
+          "cancelado",
+          "cancelado_reembolsado",
+          "cancelled",
         ]);
         if (
           (rows ?? []).length === ids.length &&

@@ -1,12 +1,18 @@
 /// Resolução fail-safe de URL/anon Supabase (testável sem dart-defines reais).
 ///
+/// Mission 310.1 — **SUPABASE PROD ONLY** for delivery (`bpmpkzwnrbmuqnhgdscf`).
+/// The client entrypoint is `supabase.dart` (`fleaberResolveSupabaseUrl`);
+/// keep this helper aligned (refuse TEST ref in production / release).
+///
 /// Regras:
-/// - `production` → exige URL + anon; recusa staging ref na URL.
+/// - `production` → exige URL + anon; recusa staging/TEST ref na URL.
 /// - release (`isReleaseBuild`) → exige `production` **ou**
 ///   `allowStagingRelease` com `fleaberEnv == staging` (QA intencional).
-/// - debug/profile sem defines → staging hardcoded (dev OK).
+/// - debug/profile sem defines → staging hardcoded (dev only; never delivery).
+/// Stripe TEST ≠ Supabase TEST.
 library;
 
+const String kFleaberProdProjectRef = 'bpmpkzwnrbmuqnhgdscf';
 const String kFleaberStagingProjectRef = 'fxdknzrqjenzqcvnwqqq';
 const String kFleaberStagingSupabaseUrl =
     'https://fxdknzrqjenzqcvnwqqq.supabase.co';

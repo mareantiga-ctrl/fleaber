@@ -1,10 +1,11 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-  Recusa deploy de Edge Functions destrutivas/staging-only para o projecto Prod.
+  Recusa deploy de Edge Functions destrutivas / TEST-project por omissão (Mission 310.1).
 
 .EXAMPLE
   powershell -File tool/deploy_edge_functions_safe.ps1 -ProjectRef bpmpkzwnrbmuqnhgdscf -Functions create-payment-intent,stripe-webhook
+  # Archaeology only (requires explicit allow):
   powershell -File tool/deploy_edge_functions_safe.ps1 -ProjectRef fxdknzrqjenzqcvnwqqq -Functions delete-test-account -AllowDestructiveStaging
 #>
 param(
@@ -16,6 +17,18 @@ param(
 $ErrorActionPreference = 'Stop'
 $prodRef = 'bpmpkzwnrbmuqnhgdscf'
 $stagingRef = 'fxdknzrqjenzqcvnwqqq'
+
+# Mission 310 / 310.1: never silently default to the test project.
+if ([string]::IsNullOrWhiteSpace($ProjectRef)) {
+  throw 'RECUSADO 310.1: -ProjectRef obrigatorio — sem fallback silencioso para Supabase TEST.'
+}
+if ($ProjectRef -ne $prodRef -and $ProjectRef -ne $stagingRef) {
+  throw "RECUSADO 310.1: ProjectRef '$ProjectRef' nao e producao ($prodRef) nem testes isolados ($stagingRef)."
+}
+# Fail-closed: TEST project deploys require explicit archaeology flag.
+if ($ProjectRef -eq $stagingRef -and -not $AllowDestructiveStaging) {
+  throw "RECUSADO 310.1: deploy para Supabase TEST ($stagingRef) bloqueado. Use -AllowDestructiveStaging so para arqueologia (nunca delivery). SUPABASE PROD ONLY=$prodRef."
+}
 
 $denyEverywhere = @(
   'zip1442-secret-probe',

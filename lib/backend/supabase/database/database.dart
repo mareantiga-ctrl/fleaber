@@ -23,6 +23,7 @@ export 'tables/product_offers.dart';
 export 'tables/profiles.dart';
 export 'tables/user_notifications.dart';
 export 'tables/reviews.dart';
+export 'tables/reviews_public_ratings.dart';
 export 'tables/reviews_gerais.dart';
 export 'tables/seller_helpers.dart';
 export 'tables/staff_action_logs.dart';

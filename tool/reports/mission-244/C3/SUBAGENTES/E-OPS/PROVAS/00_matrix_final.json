@@ -1,0 +1,57 @@
+{
+  "auditor": "E-OPS",
+  "mission": "C3-243",
+  "at": "2026-11-12T15:46:00+00:00",
+  "project": "bpmpkzwnrbmuqnhgdscf",
+  "overall": "PASS COM AVISO",
+  "counts": {
+    "PASS": 5,
+    "PASS COM AVISO": 2,
+    "FAIL": 0,
+    "BLOCKED": 0
+  },
+  "matrix": [
+    {
+      "id": "E01",
+      "status": "PASS",
+      "check": "cron.job list + batata_verify_cron_jobs"
+    },
+    {
+      "id": "E02",
+      "status": "PASS",
+      "check": "invoke controlado expire/stale/payouts"
+    },
+    {
+      "id": "E03",
+      "status": "PASS",
+      "check": "edge health ≠ platform 404",
+      "note": "refund-order 404 is app-level order-not-found, not platform NOT_FOUND"
+    },
+    {
+      "id": "E04",
+      "status": "PASS COM AVISO",
+      "check": "migrations 93300-93600",
+      "note": "PROD fingerprints match; schema_migrations app ledger missing"
+    },
+    {
+      "id": "E05",
+      "status": "PASS",
+      "check": "buyer quote/begin post-REVOKE",
+      "note": "requires p_payment_rail=stripe; cleaned up"
+    },
+    {
+      "id": "E06",
+      "status": "PASS",
+      "check": "observability counts",
+      "note": "expire_queue_open=35 observed"
+    },
+    {
+      "id": "E07",
+      "status": "PASS COM AVISO",
+      "check": "backups readonly",
+      "note": "PITR/schedule not observable"
+    }
+  ],
+  "cron_job_mutations": false,
+  "blind": true
+}

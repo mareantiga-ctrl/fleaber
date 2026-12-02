@@ -1,0 +1,18 @@
+id,origem,componente,sev,resultado,evidencia,impacto,regressao_c1,recomendacao,estado
+C3-239-BASE-HUB,C3,Hub stamp,P0,PASS,237-mission-hub-basehref-fix-20261112,Hub OK,nao,manter,PASS
+C3-239-BASE-APK,C3,APK,P0,PASS,versionCode=2047 device JRK7AINR9DIJEQ8P,APK OK,nao,confirmar hardware,PASS
+C3-239-HAND-BEGIN,B+C,begin mao,P0,FAIL,orders_dpd_service_chk dpd_service=hand,checkout mao impossivel,M-C-010 incompleto,dpd_service NULL em hand,FAIL
+C3-239-CARRIER-E2E,B,Stripe carrier,P0,PASS,order 9c08edb4 pago+refund cancelado,nucleo TEST OK,melhoria vs 235,manter,PASS
+C3-239-PICKUP,B+C,quote pickup,P1,PASS,pickup_point_required,F-043 fechado,corrigido vs 235,manter,PASS
+C3-239-A5-UI,SubD,checkout UI,P0,PARTIAL,android_12 sheet + android_14 Stripe TEST parado antes Pagar,A5 incompleto,ainda PARTIAL,completar Pagar TEST,PARTIAL
+C3-239-SEC-P0,SubA,security,P0,PASS,13 PASS 0 FAIL; PARTIAL mig+raffle; F085 BLOCKED,grants/RLS OK,nao,raffle P2,PASS
+C3-239-SEEK,SubD,gravados seek,P1,FAIL,android_08/09 sem slider,UX,dono report,expor seek UI,FAIL
+
+C3-239-F085,A+C3,GoTrue,P3,BLOCKED,500/200 SMTP,recover infra,BLK aberto,SMTP dashboard,BLOCKED
+C3-239-CRON,E,unsched 8/9,P2,PASS,so jobs 10/11,dup closed,M-B-004 OK,alinhar verify_cron,PASS
+C3-239-VERIFY-CRON,E,verify_cron,P2,PARTIAL,ok=false naming,oracle drift,pos-unsched,fix jobnames,PARTIAL
+C3-239-MIG-LEDGER,E+C,schema_migrations,P2,PARTIAL,tabela ausente helpers presentes,prova formal fraca,claim 93200,ledger ou fingerprint,PARTIAL
+C3-239-LEGACY,B,pago sem PI,P2,CONFIRMADO,710f89da,historico,LEGACY,aceite sem delete,PARTIAL
+C3-239-STRIPE-SUCCESS,B,return URL,P2,FAIL,hosted title 404,UX pos-pay,nao,publicar rota,FAIL
+C3-239-GRAVADO-SEEK,D,player,P1,PARTIAL,android_09 sem seek,UX,dono report,seek bar,PARTIAL
+C3-239-TIP-PAYOUT,B,tip/payout,P2,PARTIAL,sem live/saldo,E2E incompleto,nao,opcional,PARTIAL

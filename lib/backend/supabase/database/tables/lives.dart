@@ -4,6 +4,14 @@ class LivesTable extends SupabaseTable<LivesRow> {
   @override
   String get tableName => 'lives';
 
+  /// SEC-003: stream keys revoked — never `select=*` (PostgREST 401).
+  @override
+  String? get selectColumns =>
+      'id,created_at,vendedor_id,playback_id,is_active,title,status,'
+      'seller_id,mux_playback_id,publish_backend,livekit_room_name,'
+      'mux_asset_id,mux_vod_playback_id,viewer_count,went_live_at,ended_at,'
+      'cover_id';
+
   @override
   LivesRow createRow(Map<String, dynamic> data) => LivesRow(data);
 }
@@ -86,4 +94,8 @@ class LivesRow extends SupabaseDataRow {
 
   DateTime? get wentLiveAt => getField<DateTime>('went_live_at');
   set wentLiveAt(DateTime? value) => setField<DateTime>('went_live_at', value);
+
+  /// Capa Fleaber estável (`fleaber_capa_NN`). Null se coluna ainda não migrada.
+  String? get coverId => getField<String>('cover_id');
+  set coverId(String? value) => setField<String>('cover_id', value);
 }

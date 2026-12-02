@@ -34,8 +34,11 @@ class SellerStaffContext extends ChangeNotifier {
     return currentUserUid;
   }
 
-  bool get isOwnerContext =>
-      !actingAsHelper || effectiveSellerId == currentUserUid;
+  bool get isOwnerContext {
+    // Sem UID (race web / sessão a restaurar) → não assumir dono.
+    if (currentUserUid.isEmpty) return false;
+    return !actingAsHelper || effectiveSellerId == currentUserUid;
+  }
 
   String get contextLabel {
     if (isOwnerContext) return 'Modo pessoal';
@@ -108,15 +111,20 @@ class SellerStaffContext extends ChangeNotifier {
 
       final persisted = await _readPersistedSellerId();
       SellerHelpersRow? pick;
-      if (persisted != null) {
-        for (final h in links) {
+
+      // Persistido = loja pessoal → não voltar a auto-seleccionar loja assistida.
+      if (persisted != null && persisted == uid) {
+        pick = null;
+      } else if (persisted != null) {
+        for (final h in myHelperLinks) {
           if (h.sellerId == persisted) {
             pick = h;
             break;
           }
         }
+      } else if (myHelperLinks.isNotEmpty) {
+        pick = myHelperLinks.first;
       }
-      pick ??= myHelperLinks.isNotEmpty ? myHelperLinks.first : null;
 
       if (pick != null && pick.sellerId != uid) {
         actingAsHelper = true;
@@ -202,6 +210,8 @@ class SellerStaffContext extends ChangeNotifier {
     }
   }
 
+  /// Legado: RPC já não devolve UUID a JWT (anti-oracle D1931).
+  /// Convites: [SellerStaffRepository.inviteHelperByEmail].
   static Future<String?> findUserIdByEmail(String email) async {
     final e = email.trim();
     if (e.isEmpty) return null;
@@ -336,6 +346,60 @@ abstract final class StaffActionLog {
 
 /// Gestão de colaboradores (dono da loja).
 class SellerStaffRepository {
+  /// Convite por e-mail no servidor.
+  /// Resposta uniforme `{ok:true}` (com ou sem conta) — anti-enumeração.
+  /// Devolve a linha pendente se existir após o RPC; senão `null` (sucesso genérico).
+  Future<SellerHelpersRow?> inviteHelperByEmail({
+    required String helperEmail,
+    required String displayName,
+    required Map<String, bool> permissions,
+  }) async {
+    final email = helperEmail.trim();
+    final name = displayName.trim();
+    if (email.isEmpty || name.isEmpty) {
+      throw Exception('Preenche e-mail e nome na equipa.');
+    }
+    try {
+      await SupaFlow.client.rpc(
+        'batata_staff_invite_helper_by_email',
+        params: {
+          'p_email': email,
+          'p_display_name': name,
+          'p_permissions': SellerStaffPermissions.toJson(permissions),
+        },
+      );
+      // Pode não haver linha (e-mail sem conta) — UI usa mensagem uniforme.
+      final rows = await SellerHelpersTable().queryRows(
+        queryFn: (q) => q
+            .eqOrNull('seller_id', currentUserUid)
+            .eqOrNull('invited_email', email.toLowerCase()),
+        limit: 1,
+      );
+      return rows.isEmpty ? null : rows.first;
+    } catch (e) {
+      final msg = e.toString();
+      if (msg.contains('already_member')) {
+        throw Exception('Esta pessoa já faz parte da equipa.');
+      }
+      if (msg.contains('invite_pending')) {
+        throw Exception('Já existe um convite pendente para este e-mail.');
+      }
+      if (msg.contains('cannot_invite_self')) {
+        throw Exception('Não podes adicionar-te a ti próprio como colaborador.');
+      }
+      if (msg.contains('rate_limited')) {
+        throw Exception('Demasiados convites. Tenta mais tarde.');
+      }
+      if (msg.contains('not_allowed')) {
+        throw Exception('Sem permissão para convidar colaboradores.');
+      }
+      if (msg.contains('invalid_email')) {
+        throw Exception('E-mail inválido.');
+      }
+      rethrow;
+    }
+  }
+
   Future<SellerHelpersRow?> inviteHelper({
     required String sellerId,
     required String helperUserId,

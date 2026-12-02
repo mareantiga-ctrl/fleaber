@@ -1,0 +1,106 @@
+{
+  "begin1": {
+    "http": 200,
+    "body": {
+      "ok": true,
+      "mode": "authenticated",
+      "status": "payment_processing",
+      "order_ids": [
+        "02560212-98dc-4bac-a4ce-520f9d02bfe7"
+      ],
+      "expires_at": "2026-11-12T16:16:38.38564+00:00",
+      "items_cents": 550,
+      "total_cents": 643,
+      "payment_rail": "stripe",
+      "shipping_cents": 0,
+      "checkout_attempt_id": "312c4968-21ce-47dc-9c1d-945858de8402",
+      "protection_fee_cents": 93
+    }
+  },
+  "hold_columns": [
+    "attempt_id",
+    "buyer_id",
+    "consumed_at",
+    "covers_guaranteed",
+    "created_at",
+    "expires_at",
+    "guest_session_id",
+    "id",
+    "live_item_id",
+    "product_id",
+    "quantity",
+    "released_at",
+    "reservation_request_id",
+    "seller_id",
+    "status"
+  ],
+  "holds_after_begin1": [
+    {
+      "id": "7c6fedd7-5280-4757-8ecf-d8dc29e41082",
+      "status": "active",
+      "quantity": 1,
+      "product_id": "2067803a-2790-4511-9122-c0ee8fb8136a",
+      "attempt_id": "312c4968-21ce-47dc-9c1d-945858de8402"
+    }
+  ],
+  "available_after_hold": {
+    "ok": false,
+    "held": 1,
+    "need": 1,
+    "stock": 1,
+    "available": 0
+  },
+  "begin2_race": {
+    "http": 200,
+    "body": {
+      "ok": false,
+      "error": "all_unavailable",
+      "revalidation": {
+        "ok": true,
+        "mode": "authenticated",
+        "quote": {
+          "items_cents": 0,
+          "total_cents": 0,
+          "shipping_cents": 0,
+          "protection_fee_cents": 0
+        },
+        "seller_id": "ee7dbdb2-d2e1-4538-800f-7546d72f064a",
+        "bag_changed": true,
+        "all_unavailable": true,
+        "available_lines": [],
+        "unavailable_lines": [
+          {
+            "index": 0,
+            "reason": "stock_insufficient",
+            "quantity": 1,
+            "product_id": "2067803a-2790-4511-9122-c0ee8fb8136a",
+            "live_item_id": null,
+            "reservation_request_id": null
+          }
+        ]
+      }
+    }
+  },
+  "expire_result": {
+    "ok": true,
+    "scanned": 1,
+    "expired_direct_no_stripe": 1,
+    "queued_for_stripe_reconcile": 0
+  },
+  "holds_after_expire": [
+    {
+      "status": "released",
+      "released": true
+    }
+  ],
+  "attempt_after_expire": {
+    "status": "timed_out"
+  },
+  "available_after_expire": {
+    "ok": true,
+    "held": 0,
+    "need": 1,
+    "stock": 1,
+    "available": 1
+  }
+}

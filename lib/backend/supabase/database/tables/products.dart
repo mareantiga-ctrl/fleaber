@@ -78,6 +78,10 @@ class ProductsRow extends SupabaseDataRow {
   bool? get availableForLive => getField<bool>('available_for_live');
   set availableForLive(bool? value) => setField<bool>('available_for_live', value);
 
+  /// Rascunho: não aparece no Marketplace / Live públicos.
+  bool get isDraft => getField<bool>('is_draft') == true;
+  set isDraft(bool? value) => setField<bool>('is_draft', value);
+
   int get quantity {
     final v = data['quantity'];
     if (v == null) return 1;
@@ -87,6 +91,29 @@ class ProductsRow extends SupabaseDataRow {
     return parsed < 1 ? 1 : parsed;
   }
   set quantity(int? value) => data['quantity'] = value;
+
+  /// Peso aproximado kg (opcional) — ZIP 135/140.
+  double? get shippingWeightKg {
+    final v = data['shipping_weight_kg'];
+    if (v == null) return null;
+    if (v is num) return v.toDouble();
+    if (v is String) return double.tryParse(v.replaceAll(',', '.'));
+    return null;
+  }
+
+  set shippingWeightKg(double? value) =>
+      setField<double>('shipping_weight_kg', value);
+
+  /// Escalão 0_3 | 3_6 | 6_10 quando não há kg exacto.
+  String? get shippingWeightBand {
+    final v = data['shipping_weight_band'];
+    if (v == null) return null;
+    final s = v.toString().trim();
+    return s.isEmpty ? null : s;
+  }
+
+  set shippingWeightBand(String? value) =>
+      data['shipping_weight_band'] = value;
 
   DateTime? get createdAt => getField<DateTime>('created_at');
   set createdAt(DateTime? value) => setField<DateTime>('created_at', value);

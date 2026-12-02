@@ -1,0 +1,123 @@
+{
+  "at": "2026-11-13T07:26:50.120171+00:00",
+  "stripe_access": {
+    "sk_available": false,
+    "sk_prefix": null,
+    "source": "missing_sk_test_credman_and_env"
+  },
+  "rows": [
+    {
+      "case": "C8-N01",
+      "order_masked": "a10eae79…",
+      "discrepancy": "status=pago + stripe_refund_id set; stripe_refunded_at null; wallet_release null",
+      "db_status": "pago",
+      "db_amount": 1061,
+      "stripe_evidence": "BLOCKED_EXTERNAL_EVIDENCE: missing sk_test (CredMan/env); DB truth only",
+      "proposed_heal": "IF Stripe refund succeeded: set status=cancelado_reembolsado, stripe_refunded_at=refund.created; reverse stock if needed; NO double wallet credit",
+      "risk": "HIGH — may ship refunded order / seller expects funds",
+      "state": "BLOCKED_EXTERNAL_EVIDENCE",
+      "code_fix": "94604 guard (FIXED_CODE pending FIXED_TESTED in isolated)"
+    },
+    {
+      "case": "C8-N02",
+      "order_masked": "a10eae79…",
+      "attempt_masked": "47940651…",
+      "discrepancy": "attempt timed_out with null PI/CS while linked order has PI/CS/refund",
+      "db_attempt_status": "timed_out",
+      "db_order_status": "pago",
+      "stripe_evidence": "BLOCKED_EXTERNAL_EVIDENCE: sk_test missing",
+      "proposed_heal": "Mirror order.stripe_* onto attempt when order already paid/refunded; set attempt status paid/refunded_terminal; never re-expire holds",
+      "risk": "MED — cron/report blind to real money",
+      "state": "BLOCKED_EXTERNAL_EVIDENCE",
+      "code_fix": "prepare idempotent mirror script; STOP PROD apply"
+    },
+    {
+      "case": "C8-N03",
+      "order_masked": "44bed8e6…",
+      "discrepancy": "shop_to_home pago with delivery_line1/city/country null",
+      "db_status": "pago",
+      "db_amount": 641,
+      "modality": "shop_to_home",
+      "stripe_evidence": "BLOCKED_EXTERNAL_EVIDENCE: sk_test missing",
+      "proposed_heal": "Do NOT invent address. Ops: contact buyer OR refund. Code: 94601 blocks post-pay modality mutation; begin seals snapshot",
+      "risk": "HIGH ops — cannot ship; money collected",
+      "state": "BLOCKED_HUMAN_ACTION",
+      "code_fix": "94601 delivery gate FIXED_CODE"
+    },
+    {
+      "case": "C8-N04",
+      "order_masked": "e4af68b6…",
+      "discrepancy": "pago with amount_paid_cents NULL",
+      "db_status": "pago",
+      "payment_method": "Pagamento na App",
+      "pi": "",
+      "attempt_status": "timed_out",
+      "attempt_total": 1271,
+      "stripe_evidence": "needs sk_test per-PI amount",
+      "proposed_heal": "Classify: Pagamento na App / hand → set amount from attempt.total_cents; stripe → set from PI.amount_received; else leave OPEN",
+      "risk": "MED — ledger incomplete",
+      "state": "BLOCKED_EXTERNAL_EVIDENCE",
+      "code_fix": "constraint/guard future pagos; heal STOP"
+    },
+    {
+      "case": "C8-N04",
+      "order_masked": "df9e422c…",
+      "discrepancy": "pago with amount_paid_cents NULL",
+      "db_status": "pago",
+      "payment_method": null,
+      "pi": "",
+      "attempt_status": null,
+      "attempt_total": null,
+      "stripe_evidence": "needs sk_test per-PI amount",
+      "proposed_heal": "Classify: Pagamento na App / hand → set amount from attempt.total_cents; stripe → set from PI.amount_received; else leave OPEN",
+      "risk": "MED — ledger incomplete",
+      "state": "BLOCKED_EXTERNAL_EVIDENCE",
+      "code_fix": "constraint/guard future pagos; heal STOP"
+    },
+    {
+      "case": "C8-N04",
+      "order_masked": "70652ca0…",
+      "discrepancy": "pago with amount_paid_cents NULL",
+      "db_status": "pago",
+      "payment_method": null,
+      "pi": "",
+      "attempt_status": null,
+      "attempt_total": null,
+      "stripe_evidence": "needs sk_test per-PI amount",
+      "proposed_heal": "Classify: Pagamento na App / hand → set amount from attempt.total_cents; stripe → set from PI.amount_received; else leave OPEN",
+      "risk": "MED — ledger incomplete",
+      "state": "BLOCKED_EXTERNAL_EVIDENCE",
+      "code_fix": "constraint/guard future pagos; heal STOP"
+    },
+    {
+      "case": "C8-N04",
+      "order_masked": "733e160b…",
+      "discrepancy": "pago with amount_paid_cents NULL",
+      "db_status": "pago",
+      "payment_method": null,
+      "pi": "",
+      "attempt_status": null,
+      "attempt_total": null,
+      "stripe_evidence": "needs sk_test per-PI amount",
+      "proposed_heal": "Classify: Pagamento na App / hand → set amount from attempt.total_cents; stripe → set from PI.amount_received; else leave OPEN",
+      "risk": "MED — ledger incomplete",
+      "state": "BLOCKED_EXTERNAL_EVIDENCE",
+      "code_fix": "constraint/guard future pagos; heal STOP"
+    },
+    {
+      "case": "C8-N04",
+      "order_masked": "a3463c27…",
+      "discrepancy": "pago with amount_paid_cents NULL",
+      "db_status": "pago",
+      "payment_method": null,
+      "pi": "",
+      "attempt_status": null,
+      "attempt_total": null,
+      "stripe_evidence": "needs sk_test per-PI amount",
+      "proposed_heal": "Classify: Pagamento na App / hand → set amount from attempt.total_cents; stripe → set from PI.amount_received; else leave OPEN",
+      "risk": "MED — ledger incomplete",
+      "state": "BLOCKED_EXTERNAL_EVIDENCE",
+      "code_fix": "constraint/guard future pagos; heal STOP"
+    }
+  ]
+}

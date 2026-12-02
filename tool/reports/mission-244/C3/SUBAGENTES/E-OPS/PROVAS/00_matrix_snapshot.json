@@ -1,0 +1,252 @@
+{
+  "at": "2026-11-12T15:42:36.439316+00:00",
+  "matrix": [
+    {
+      "id": "E01",
+      "area": "cron",
+      "check": "cron.job list + batata_verify_cron_jobs",
+      "status": "PASS",
+      "evidence": "01_cron_jobs.json;02_batata_verify_cron_jobs.json",
+      "note": "jobs_n=6 verify_ok=True"
+    },
+    {
+      "id": "E02",
+      "area": "cron",
+      "check": "invoke controlado expire/stale/payouts (sem alterar cron.job)",
+      "status": "PASS",
+      "evidence": "04_controlled_invokes.json",
+      "note": "{\"expire\": true, \"stale\": true, \"payouts\": true}"
+    },
+    {
+      "id": "E03",
+      "area": "edge",
+      "check": "edge health stripe-webhook/cpi/refund/reconcile-* ≠404",
+      "status": "FAIL",
+      "evidence": "05_edge_health.json",
+      "note": "{\"stripe-webhook\": 400, \"create-payment-intent\": 400, \"refund-order\": 404, \"reconcile-stale-checkouts\": 401, \"reconcile-pending-payouts\": 401}"
+    },
+    {
+      "id": "E04",
+      "area": "migrations",
+      "check": "migrações 93300–93600 local + fingerprint PROD",
+      "status": "PASS COM AVISO",
+      "evidence": "06_local_migrations_93300_93600.json;07_prod_migration_fingerprints_93300_93600.json;DRIFT.md",
+      "note": "PROD fingerprints match 93300–93600; schema_migrations inaccessible/failed; ledger not proven via schema_migrations"
+    },
+    {
+      "id": "E05",
+      "area": "post_revoke",
+      "check": "buyer quote/begin OK pós-REVOKE",
+      "status": "FAIL",
+      "evidence": "08_buyer_quote_begin_post_revoke.json",
+      "note": "{\"quote_hand_http\": 200, \"begin_hand_http\": 404, \"begin_ok\": false, \"begin_err\": \"Could not find the function public.batata_commerce_checkout_begin(p_delivery, p_lines, p_shipping_method) in the schema cache\"}"
+    },
+    {
+      "id": "E06",
+      "area": "observability",
+      "check": "counts holds/lives/pp zombies",
+      "status": "PASS",
+      "evidence": "09_observability_counts.json",
+      "note": "{\"holds_active\": 4, \"holds_active_expired\": 0, \"attempts_payment_processing_stale\": 0, \"pp_zombies_no_stripe\": 0, \"expire_queue_open\": 35, \"lives_active_or_live\": 0}"
+    },
+    {
+      "id": "E07",
+      "area": "backups",
+      "check": "backups/recuperação observável read-only sem secrets",
+      "status": "PASS COM AVISO",
+      "evidence": "10_backups_readonly_observables.json",
+      "note": "SQL observables only (recovery flag, size, extensions); PITR/backup schedule NOT proven via available APIs"
+    }
+  ],
+  "drift": {
+    "at": "2026-11-12T15:42:36.439316+00:00",
+    "project": "bpmpkzwnrbmuqnhgdscf",
+    "claimed_migrations": [
+      "20261112093300",
+      "20261112093400",
+      "20261112093500",
+      "20261112093600"
+    ],
+    "local_files": [
+      {
+        "version": "20261112093300",
+        "found": true,
+        "file": "20261112093300_c1_242_hand_dpd_service_null_batata.sql",
+        "sha256": "34542d50a1b81d46426c746cf1e8c83ab8e1c61e5b10df21308d924aba60c602",
+        "bytes": 5726,
+        "markers": {
+          "batata_set_order_delivery_hand": true,
+          "dpd_service = null": true,
+          "batata_product_bundles_guard_write": false,
+          "batata_product_bundles_catalog_subtotal": false,
+          "orders.stripe_checkout_session_id": false,
+          "cs_%": false,
+          "batata_expire_stale_commerce_checkouts": false,
+          "current_user is distinct from 'postgres'": false,
+          "batata_verify_cron_jobs": false,
+          "reconcile_stale_checkouts": false,
+          "batata_invoke_reconcile_stale_checkouts": false
+        },
+        "create_or_replace_functions": [
+          "batata_set_order_delivery_hand",
+          "batata_commerce_seal_attempt_orders_shipping"
+        ]
+      },
+      {
+        "version": "20261112093400",
+        "found": true,
+        "file": "20261112093400_c1_242_bundle_insert_catalog_coerce_batata.sql",
+        "sha256": "465ee0ea05dec68ab9801bdf6e0fa9178c54e3e30b7b08f658a851fc7c041e4a",
+        "bytes": 15539,
+        "markers": {
+          "batata_set_order_delivery_hand": false,
+          "dpd_service = null": false,
+          "batata_product_bundles_guard_write": true,
+          "batata_product_bundles_catalog_subtotal": true,
+          "orders.stripe_checkout_session_id": false,
+          "cs_%": false,
+          "batata_expire_stale_commerce_checkouts": false,
+          "current_user is distinct from 'postgres'": false,
+          "batata_verify_cron_jobs": false,
+          "reconcile_stale_checkouts": false,
+          "batata_invoke_reconcile_stale_checkouts": false
+        },
+        "create_or_replace_functions": [
+          "batata_product_bundles_guard_write",
+          "batata_bundle_seller_confirm_quote"
+        ]
+      },
+      {
+        "version": "20261112093500",
+        "found": true,
+        "file": "20261112093500_c1_242_expire_orders_cs_evidence_batata.sql",
+        "sha256": "daa482dde51390ae0c97f27e03660a0be1c39e37ca34212dedbdd307754291d1",
+        "bytes": 4349,
+        "markers": {
+          "batata_set_order_delivery_hand": false,
+          "dpd_service = null": false,
+          "batata_product_bundles_guard_write": false,
+          "batata_product_bundles_catalog_subtotal": false,
+          "orders.stripe_checkout_session_id": true,
+          "cs_%": true,
+          "batata_expire_stale_commerce_checkouts": true,
+          "current_user is distinct from 'postgres'": true,
+          "batata_verify_cron_jobs": false,
+          "reconcile_stale_checkouts": false,
+          "batata_invoke_reconcile_stale_checkouts": false
+        },
+        "create_or_replace_functions": [
+          "batata_expire_stale_commerce_checkouts"
+        ]
+      },
+      {
+        "version": "20261112093600",
+        "found": true,
+        "file": "20261112093600_c1_242_verify_cron_jobname_aliases_batata.sql",
+        "sha256": "5f0dbd749cb9a5267a166ea4a226cc886e0c7ba4630a2a0d6bc5143665942175",
+        "bytes": 4705,
+        "markers": {
+          "batata_set_order_delivery_hand": false,
+          "dpd_service = null": false,
+          "batata_product_bundles_guard_write": false,
+          "batata_product_bundles_catalog_subtotal": false,
+          "orders.stripe_checkout_session_id": false,
+          "cs_%": false,
+          "batata_expire_stale_commerce_checkouts": true,
+          "current_user is distinct from 'postgres'": false,
+          "batata_verify_cron_jobs": true,
+          "reconcile_stale_checkouts": true,
+          "batata_invoke_reconcile_stale_checkouts": true
+        },
+        "create_or_replace_functions": [
+          "batata_verify_cron_jobs"
+        ]
+      }
+    ],
+    "schema_migrations_readable": false,
+    "schema_migrations_note": "schema_migrations may be inaccessible or empty — fingerprint via functions/constraints",
+    "prod_vs_local": {
+      "20261112093300": {
+        "local_present": true,
+        "prod_fingerprint_match": true,
+        "signals": {
+          "batata_set_order_delivery_hand": {
+            "present": true,
+            "sha256": "df031b3dc03fb785e870595de244fb344bfff8df3b63db50ba0243115d0da5c0",
+            "len": 1275,
+            "has_dpd_service_null": true,
+            "has_cs_pct": false,
+            "has_orders_cs_evidence": false,
+            "has_postgres_gate": false,
+            "has_alias_reconcile_stale": false,
+            "has_catalog_subtotal": false,
+            "has_insert_coerce": false,
+            "snippet": "CREATE OR REPLACE FUNCTION public.batata_set_order_delivery_hand(p_order_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_order public.orders%rowtype;\n  v_uid uuid := auth.ui"
+          },
+          "seal_has_dpd_null": true,
+          "orders_dpd_constraints": [
+            {
+              "conname": "orders_dpd_service_chk",
+              "def": "CHECK (((dpd_service IS NULL) OR (dpd_service = ANY (ARRAY['shop_to_shop'::text, 'shop_to_home'::text]))))"
+            },
+            {
+              "conname": "orders_ops_dpd_mode_chk",
+              "def": "CHECK ((ops_dpd_mode = ANY (ARRAY['qa'::text, 'commercial'::text])))"
+            }
+          ]
+        }
+      },
+      "20261112093400": {
+        "local_present": true,
+        "prod_fingerprint_match": true,
+        "signals": {
+          "present": true,
+          "sha256": "a231cf6fb5507641fd67a4c18cb0546490c77c1aa436107a3bd78de6be4e50b4",
+          "len": 8397,
+          "has_dpd_service_null": false,
+          "has_cs_pct": false,
+          "has_orders_cs_evidence": false,
+          "has_postgres_gate": false,
+          "has_alias_reconcile_stale": false,
+          "has_catalog_subtotal": true,
+          "has_insert_coerce": true,
+          "snippet": "CREATE OR REPLACE FUNCTION public.batata_product_bundles_guard_write()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_uid uuid := auth.uid();\n  v_role text := coalesce(auth.role()"
+        }
+      },
+      "20261112093500": {
+        "local_present": true,
+        "prod_fingerprint_match": true,
+        "signals": {
+          "present": true,
+          "sha256": "2d04de6dccf2f55a24e7517cb6829fa89bd7c646abe735edebe4c540889d4c99",
+          "len": 3939,
+          "has_dpd_service_null": false,
+          "has_cs_pct": true,
+          "has_orders_cs_evidence": true,
+          "has_postgres_gate": true,
+          "has_alias_reconcile_stale": false,
+          "has_catalog_subtotal": false,
+          "has_insert_coerce": false,
+          "snippet": "CREATE OR REPLACE FUNCTION public.batata_expire_stale_commerce_checkouts(p_limit integer DEFAULT 100)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_role text := coalesce(auth.role("
+        }
+      },
+      "20261112093600": {
+        "local_present": true,
+        "prod_fingerprint_match": true,
+        "signals": {
+          "present": true,
+          "sha256": "9a8a277ea954cbe9555d44e84859af1a5161b1558f99be1d343c5dbf778f789d",
+          "len": 4391,
+          "has_dpd_service_null": false,
+          "has_cs_pct": false,
+          "has_orders_cs_evidence": false,
+          "has_postgres_gate": false,
+          "has_alias_reconcile_stale": true,
+          "has_catalog_subtotal": false,
+          "has_insert_coerce": false,
+          "snippet": "CREATE OR REPLACE FUNCTION public.batata_verify_cron_jobs()\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_ext boolean;\n  -- logical name → acceptable cron.job.jobname aliases\n  v_e"
+        }
+      }
+    }
+  }
+}

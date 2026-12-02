@@ -1,0 +1,51 @@
+﻿/**
+ * Hub SEO bootstrap — corre **antes** do Flutter carregar.
+ * Fonte: views hub_* + RPC batata_resolve_handle (anon, público).
+ * Staging/localhost: sempre noindex. Produção fleaber.pt + Supabase prod: index,follow se publicado.
+ *
+ * PROD fleaber.pt — projeto bpmpkzwnrbmuqnhgdscf. stagingProjectRef mantém-se para hostAllowsIndex.
+ */
+(function () {
+  'use strict';
+
+  var CONFIG = window.FLEABER_HUB_SEO || {
+    supabaseUrl: 'https://bpmpkzwnrbmuqnhgdscf.supabase.co',
+    supabaseAnonKey:
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJwbXBrenducmJtdXFuaGdkc2NmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzNjg2NjQsImV4cCI6MjEwNDk0NDY2NH0.8HBa82bp2VboaGA1IAlY5zr5Fl8CdtRgOMj8LJtNF68',
+    productionHosts: ['fleaber.pt', 'www.fleaber.pt'],
+    stagingProjectRef: 'fxdknzrqjenzqcvnwqqq',
+    canonicalHost: 'https://fleaber.pt',
+    defaultOgImage:
+      'https://storage.googleapis.com/flutterflow-prod-hosting/og_splash_gradient.png',
+    appTitle: 'Fleaber',
+  };
+
+  var RESERVED_FIRST_SEGMENTS = {
+    login: 1,
+    registo: 1,
+    homepage: 1,
+    admin: 1,
+    productdetails: 1,
+    fleaberliveplayer: 1,
+    perfil: 1,
+    chatpage: 1,
+    wallet: 1,
+    legalhub: 1,
+    fleahub: 1,
+    'stripe-success': 1,
+  };
+
+  function hostAllowsIndex(host) {
+    host = (host || '').toLowerCase();
+    if (CONFIG.productionHosts.indexOf(host) === -1) return false;
+    if ((CONFIG.supabaseUrl || '').indexOf(CONFIG.stagingProjectRef) !== -1) {
+      return false;
+    }
+    return true;
+  }
+
+  function parseHubPath(pathname) {
+    var parts = (pathname || '/').replace(/^\/+|\/+$/g, '').split('/');
+    if (!parts[0]) return null;
+    // Pastas de deploy (/fleahub/, /fleahub-*-preview/, …) não são handles.
+    // Sem isto, previews em subpasta disparam «Página não enc

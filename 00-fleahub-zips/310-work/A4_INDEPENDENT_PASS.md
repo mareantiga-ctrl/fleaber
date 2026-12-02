@@ -87,7 +87,7 @@ From 309 A4 addenda — **20** controls: “reteste adiado até a base coincidir
 
 **Stamp drift (309, still true as product fact):** Hub live stamp **3081**; git history for deploy stamps was already divergent in 309 (HEAD stamps vs published). This worker’s shared tree currently has untracked `deploy/fleaber_pt/**` (local Hub copy ≠ live size). A4 did **not** commit/publish stamps.
 
-**This agent workspace note:** concurrent A1/A2/A3 branches touch the same machine (`cursor/a3-310-build-gate-2228` observed during probes). Phase 1 report only; no product code edit by A4.
+**This agent workspace note:** concurrent A1/A2/A3 branches share this machine. During probes A3 had **local WIP** toward `String.fromEnvironment` / fail-closed prod in `supabase.dart` — **not** live Hub/APK; **not** accepted here. Phase 2 reviews that correction against this map. A4 made **no** product code edit.
 
 ---
 

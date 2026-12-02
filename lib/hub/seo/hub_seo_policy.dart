@@ -7,8 +7,12 @@ abstract final class HubSeoPolicy {
   /// Host canónico Hub produção (sem scheme).
   static const productionHosts = {'fleaber.pt', 'www.fleaber.pt'};
 
-  /// Project ref staging — **nunca** indexar enquanto a app aponta aqui.
-  static const stagingSupabaseProjectRef = 'fxdknzrqjenzqcvnwqqq';
+  /// Forbidden Supabase TEST ref — keep named so SEO never indexes if miswired.
+  static const forbiddenTestSupabaseProjectRef = 'fxdknzrqjenzqcvnwqqq';
+
+  /// Historical alias (Mission 310.2: TEST isolated; do not use as default).
+  @Deprecated('Use forbiddenTestSupabaseProjectRef')
+  static const stagingSupabaseProjectRef = forbiddenTestSupabaseProjectRef;
 
   static bool isProductionHubHost(String host) {
     final h = host.trim().toLowerCase();
@@ -25,17 +29,21 @@ abstract final class HubSeoPolicy {
         h.startsWith('192.168.');
   }
 
-  static bool isStagingSupabaseProject([String? supabaseUrl]) {
+  static bool isForbiddenTestSupabaseProject([String? supabaseUrl]) {
     final url = (supabaseUrl ?? SupaFlow.supabaseUrl).toLowerCase();
-    return url.contains(stagingSupabaseProjectRef);
+    return url.contains(forbiddenTestSupabaseProjectRef);
   }
 
-  /// `index,follow` só quando **ambos**: host produção **e** backend não-staging.
+  @Deprecated('Use isForbiddenTestSupabaseProject')
+  static bool isStagingSupabaseProject([String? supabaseUrl]) =>
+      isForbiddenTestSupabaseProject(supabaseUrl);
+
+  /// `index,follow` só quando **ambos**: host produção **e** backend ≠ TEST.
   static bool allowHubIndexing({String? host, String? supabaseUrl}) {
     if (!kIsWeb) return false;
     final resolvedHost = (host ?? _currentHost()).toLowerCase();
     if (!isProductionHubHost(resolvedHost)) return false;
-    if (isStagingSupabaseProject(supabaseUrl)) return false;
+    if (isForbiddenTestSupabaseProject(supabaseUrl)) return false;
     return true;
   }
 

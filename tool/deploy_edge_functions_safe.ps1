@@ -1,28 +1,34 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-  Recusa deploy de Edge Functions destrutivas/staging-only para o projecto Prod.
+  Recusa deploy para Supabase TEST e funções destrutivas (Mission 310.2).
 
 .EXAMPLE
   powershell -File tool/deploy_edge_functions_safe.ps1 -ProjectRef bpmpkzwnrbmuqnhgdscf -Functions create-payment-intent,stripe-webhook
-  powershell -File tool/deploy_edge_functions_safe.ps1 -ProjectRef fxdknzrqjenzqcvnwqqq -Functions delete-test-account -AllowDestructiveStaging
 #>
 param(
   [Parameter(Mandatory = $true)][string]$ProjectRef,
-  [Parameter(Mandatory = $true)][string]$Functions,
-  [switch]$AllowDestructiveStaging
+  [Parameter(Mandatory = $true)][string]$Functions
 )
 
 $ErrorActionPreference = 'Stop'
 $prodRef = 'bpmpkzwnrbmuqnhgdscf'
-$stagingRef = 'fxdknzrqjenzqcvnwqqq'
+$forbiddenTestRef = 'fxdknzrqjenzqcvnwqqq'
+
+# Mission 310.2: PROD only — AllowDestructiveStaging removed entirely.
+if ([string]::IsNullOrWhiteSpace($ProjectRef)) {
+  throw 'RECUSADO 310.2: -ProjectRef obrigatorio — sem fallback silencioso para Supabase TEST.'
+}
+if ($ProjectRef -eq $forbiddenTestRef) {
+  throw "RECUSADO 310.2: deploy para Supabase TEST ($forbiddenTestRef) bloqueado permanentemente. SUPABASE PROD ONLY=$prodRef. (AllowDestructiveStaging removido.)"
+}
+if ($ProjectRef -ne $prodRef) {
+  throw "RECUSADO 310.2: ProjectRef '$ProjectRef' nao e producao ($prodRef)."
+}
 
 $denyEverywhere = @(
   'zip1442-secret-probe',
-  '_zip143_secret_probe'
-)
-
-$denyOnProd = @(
+  '_zip143_secret_probe',
   'delete-test-account',
   'sec-fase2-e2e-oversell'
 )
@@ -30,23 +36,9 @@ $denyOnProd = @(
 $names = @($Functions.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($names.Count -eq 0) { throw 'Lista -Functions vazia.' }
 
-$isProd = $ProjectRef -eq $prodRef
-$isStaging = $ProjectRef -eq $stagingRef
-
 foreach ($fn in $names) {
   if ($denyEverywhere -contains $fn) {
-    throw "RECUSADO (Mission 253): '$fn' permanently retired — never redeploy."
-  }
-  if ($denyOnProd -contains $fn) {
-    if ($isProd) {
-      throw "RECUSADO: nao fazer deploy de '$fn' para PRODUCAO ($prodRef)."
-    }
-    if (-not $isStaging) {
-      throw "RECUSADO: '$fn' so pode ir para staging ($stagingRef), nao para '$ProjectRef'."
-    }
-    if (-not $AllowDestructiveStaging) {
-      throw "RECUSADO: deploy de '$fn' exige -AllowDestructiveStaging (staging apenas)."
-    }
+    throw "RECUSADO 310.2: '$fn' permanently denied — never deploy (PROD-only lane)."
   }
 }
 
@@ -79,4 +71,3 @@ foreach ($fn in $names) {
   if ($LASTEXITCODE -ne 0) { throw "Deploy falhou: $fn" }
 }
 Write-Host 'OK' -ForegroundColor Green
-

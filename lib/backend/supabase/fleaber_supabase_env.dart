@@ -1,17 +1,27 @@
 /// Resolução fail-safe de URL/anon Supabase (testável sem dart-defines reais).
 ///
-/// Regras:
-/// - `production` → exige URL + anon; recusa staging ref na URL.
-/// - release (`isReleaseBuild`) → exige `production` **ou**
-///   `allowStagingRelease` com `fleaberEnv == staging` (QA intencional).
-/// - debug/profile sem defines → staging hardcoded (dev OK).
+/// Mission 310.2 — **SUPABASE PROD ONLY** (`bpmpkzwnrbmuqnhgdscf`), including debug.
+/// Supabase TEST (`fxdknzrqjenzqcvnwqqq`) is refused in every path.
+/// Stripe TEST ≠ Supabase TEST.
 library;
 
-const String kFleaberStagingProjectRef = 'fxdknzrqjenzqcvnwqqq';
+const String kFleaberProdProjectRef = 'bpmpkzwnrbmuqnhgdscf';
+const String kFleaberProductionProjectRef = kFleaberProdProjectRef;
+const String kFleaberForbiddenTestProjectRef = 'fxdknzrqjenzqcvnwqqq';
+
+/// Historical alias — kept so greps still find the TEST ref constant, but
+/// resolvers must never *use* it as a default.
+@Deprecated('Mission 310.2: Supabase TEST isolated — do not use as default')
+const String kFleaberStagingProjectRef = kFleaberForbiddenTestProjectRef;
+
+@Deprecated('Mission 310.2: Supabase TEST isolated — do not use as default')
 const String kFleaberStagingSupabaseUrl =
     'https://fxdknzrqjenzqcvnwqqq.supabase.co';
 
-/// Resultado resolvido ou erro legível (nunca fallback silencioso a staging em release).
+const String kFleaberProdSupabaseUrl =
+    'https://bpmpkzwnrbmuqnhgdscf.supabase.co';
+
+/// Resultado resolvido ou erro legível (nunca fallback silencioso a TEST).
 class FleaberSupabaseEnvResolved {
   const FleaberSupabaseEnvResolved({
     required this.envLabel,
@@ -31,40 +41,70 @@ class FleaberSupabaseEnvError implements Exception {
   String toString() => 'FleaberSupabaseEnvError: $message';
 }
 
-/// Resolve URL + anon. [stagingAnonKey] só usado quando o ambiente efectivo é staging.
+/// Resolve URL + anon. Fail-closed PROD only (Mission 310.2).
 FleaberSupabaseEnvResolved resolveFleaberSupabaseEnv({
   required String fleaberEnv,
   required String envUrl,
   required String envAnon,
   required bool isReleaseBuild,
-  required bool allowStagingRelease,
-  required String stagingUrl,
-  required String stagingAnonKey,
-  String stagingProjectRef = kFleaberStagingProjectRef,
+  @Deprecated('Removed 310.2 — staging/TEST release path deleted')
+  bool allowStagingRelease = false,
+  String prodUrl = kFleaberProdSupabaseUrl,
+  String prodAnonKey = '',
+  String prodProjectRef = kFleaberProdProjectRef,
+  String forbiddenTestRef = kFleaberForbiddenTestProjectRef,
+  // Legacy params kept for call-site compile; ignored / refused.
+  @Deprecated('Removed 310.2') String stagingUrl = '',
+  @Deprecated('Removed 310.2') String stagingAnonKey = '',
+  @Deprecated('Removed 310.2') String stagingProjectRef = '',
 }) {
   final env = fleaberEnv.trim().toLowerCase();
   final urlOverride = envUrl.trim();
   final anonOverride = envAnon.trim();
 
-  if (isReleaseBuild) {
-    final stagingReleaseOk =
-        env == 'staging' && allowStagingRelease;
-    final productionOk = env == 'production';
-    if (!productionOk && !stagingReleaseOk) {
-      throw FleaberSupabaseEnvError(
-        'Release build exige --dart-define=FLEABER_ENV=production '
-        '(com FLEABER_SUPABASE_URL + FLEABER_SUPABASE_ANON_KEY) '
-        'ou FLEABER_ALLOW_STAGING_RELEASE=true com FLEABER_ENV=staging. '
-        'Default silencioso para staging em release está bloqueado.',
-      );
-    }
+  if (allowStagingRelease) {
+    throw FleaberSupabaseEnvError(
+      'FLEABER_ALLOW_STAGING_RELEASE removido (Mission 310.2). '
+      'Supabase TEST isolado — use production / $prodProjectRef.',
+    );
   }
 
-  if (env == 'production') {
+  if (env == 'staging') {
+    throw FleaberSupabaseEnvError(
+      'FLEABER_ENV=staging recusado (Mission 310.2). '
+      'Supabase TEST ($forbiddenTestRef) isolado.',
+    );
+  }
+
+  if (isReleaseBuild && env != 'production') {
+    throw FleaberSupabaseEnvError(
+      'Release build exige --dart-define=FLEABER_ENV=production '
+      '(com FLEABER_SUPABASE_URL + FLEABER_SUPABASE_ANON_KEY). '
+      'Default / staging / TEST bloqueados.',
+    );
+  }
+
+  if (env.isNotEmpty && env != 'production') {
+    throw FleaberSupabaseEnvError(
+      'FLEABER_ENV inválido "$fleaberEnv". Use production only (Mission 310.2).',
+    );
+  }
+
+  final url = urlOverride.isNotEmpty ? urlOverride : prodUrl;
+  final anon = anonOverride.isNotEmpty ? anonOverride : prodAnonKey;
+
+  if (url.toLowerCase().contains(forbiddenTestRef)) {
+    throw FleaberSupabaseEnvError(
+      'Recusado: URL aponta para Supabase TEST ($forbiddenTestRef). '
+      'Fail-closed PROD only ($prodProjectRef).',
+    );
+  }
+
+  if (env == 'production' || isReleaseBuild) {
     if (urlOverride.isEmpty) {
       throw FleaberSupabaseEnvError(
         'FLEABER_ENV=production exige FLEABER_SUPABASE_URL '
-        '(não usar staging por omissão).',
+        '(não usar TEST por omissão).',
       );
     }
     if (anonOverride.isEmpty) {
@@ -72,35 +112,21 @@ FleaberSupabaseEnvResolved resolveFleaberSupabaseEnv({
         'FLEABER_ENV=production exige FLEABER_SUPABASE_ANON_KEY.',
       );
     }
-    if (urlOverride.toLowerCase().contains(stagingProjectRef)) {
-      throw FleaberSupabaseEnvError(
-        'Recusado: FLEABER_ENV=production mas URL aponta para staging '
-        '($stagingProjectRef).',
-      );
-    }
-    return FleaberSupabaseEnvResolved(
-      envLabel: 'production',
-      url: urlOverride,
-      anonKey: anonOverride,
+  }
+
+  if (!url.toLowerCase().contains(prodProjectRef)) {
+    throw FleaberSupabaseEnvError(
+      'URL must contain authorized PROD ref $prodProjectRef.',
+    );
+  }
+  if (anon.isEmpty) {
+    throw FleaberSupabaseEnvError(
+      'Anon key em falta — silent TEST anon recusado (Mission 310.2).',
     );
   }
 
-  // staging (ou label desconhecido tratado como staging só em non-release)
-  if (env != 'staging' && env.isNotEmpty && env != 'production') {
-    throw FleaberSupabaseEnvError(
-      'FLEABER_ENV inválido "$fleaberEnv". Use staging ou production.',
-    );
-  }
-
-  final url = urlOverride.isNotEmpty ? urlOverride : stagingUrl;
-  final anon = anonOverride.isNotEmpty ? anonOverride : stagingAnonKey;
-  if (url.isEmpty || anon.isEmpty) {
-    throw FleaberSupabaseEnvError(
-      'Staging URL/anon em falta na configuração do cliente.',
-    );
-  }
   return FleaberSupabaseEnvResolved(
-    envLabel: 'staging',
+    envLabel: 'production',
     url: url,
     anonKey: anon,
   );

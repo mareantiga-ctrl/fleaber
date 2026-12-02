@@ -1,0 +1,62 @@
+name: Supabase PROD-only gate (310.2)
+
+on:
+  push:
+    branches: [master, main, 'cursor/**']
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  refuse-test-project:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Refuse hardcoded Supabase TEST defaults in client
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Client entry must not hardcode TEST URL as a live default.
+          if grep -nE "https://fxdknzrqjenzqcvnwqqq\.supabase\.co" lib/backend/supabase/supabase.dart \
+            | grep -vE "forbidden|FORBIDDEN|refuse|Recusado|isolated|TEST"; then
+            echo "::error::supabase.dart still wires TEST URL as an active default"
+            exit 1
+          fi
+          # Gate helpers must still name the forbidden ref (for refuse checks).
+          grep -q "fxdknzrqjenzqcvnwqqq" lib/backend/supabase/supabase.dart
+          grep -q "bpmpkzwnrbmuqnhgdscf" lib/backend/supabase/supabase.dart
+
+      - name: Refuse AllowDestructiveStaging / FLEABER_ALLOW_STAGING_OPS
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -nR "AllowDestructiveStaging" --include='*.ps1' tool/; then
+            echo "::error::AllowDestructiveStaging must be removed (Mission 310.2)"
+            exit 1
+          fi
+          if grep -nR "FLEABER_ALLOW_STAGING_OPS" --include='*.dart' --include='*.ps1' --include='*.example' tool/ lib/; then
+            # Comments documenting removal are OK only if paired with "removed"
+            if grep -nR "FLEABER_ALLOW_STAGING_OPS" --include='*.dart' --include='*.ps1' tool/ lib/ \
+              | grep -viE "removed|removido|permanently refused|REMOVED"; then
+              echo "::error::FLEABER_ALLOW_STAGING_OPS still active"
+              exit 1
+            fi
+          fi
+
+      - name: Deploy script PROD-only
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q "bpmpkzwnrbmuqnhgdscf" tool/deploy_edge_functions_safe.ps1
+          grep -q "bloqueado permanentemente" tool/deploy_edge_functions_safe.ps1
+          ! grep -q "AllowDestructiveStaging" tool/deploy_edge_functions_safe.ps1
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Unit gate tests
+        run: |
+          flutter pub get
+          flutter test test/fleaber_supabase_env_gate_test.dart test/fleaber_supabase_env_test.dart

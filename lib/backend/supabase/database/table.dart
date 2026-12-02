@@ -4,7 +4,22 @@ abstract class SupabaseTable<T extends SupabaseDataRow> {
   String get tableName;
   T createRow(Map<String, dynamic> data);
 
-  PostgrestFilterBuilder _select() => SupaFlow.client.from(tableName).select();
+  /// Optional column whitelist. Required for tables with column-level REVOKE
+  /// (e.g. `lives` stream keys — SEC-003). Bare `select()` = SELECT * → 42501.
+  String? get selectColumns => null;
+
+  PostgrestFilterBuilder _select() {
+    final cols = selectColumns?.trim();
+    if (cols == null || cols.isEmpty) {
+      return SupaFlow.client.from(tableName).select();
+    }
+    return SupaFlow.client.from(tableName).select(cols);
+  }
+
+  String get _returningSelect {
+    final cols = selectColumns?.trim();
+    return (cols == null || cols.isEmpty) ? '*' : cols;
+  }
 
   Future<List<T>> queryRows({
     required PostgrestTransformBuilder Function(PostgrestFilterBuilder) queryFn,
@@ -13,7 +28,9 @@ abstract class SupabaseTable<T extends SupabaseDataRow> {
     final select = _select();
     var query = queryFn(select);
     query = limit != null ? query.limit(limit) : query;
-    return query.select().then((rows) => rows.map(createRow).toList());
+    // Do not call trailing `.select()` — that resets to SELECT * and breaks
+    // column-whitelisted tables (lives 42501 on Home Diretos).
+    return query.then((rows) => rows.map(createRow).toList());
   }
 
   Future<List<T>> querySingleRow({
@@ -21,7 +38,6 @@ abstract class SupabaseTable<T extends SupabaseDataRow> {
   }) =>
       queryFn(_select())
           .limit(1)
-          .select()
           .maybeSingle()
           .catchError((e) => print('Error querying row: $e'))
           .then((r) => [if (r != null) createRow(r)]);
@@ -29,7 +45,7 @@ abstract class SupabaseTable<T extends SupabaseDataRow> {
   Future<T> insert(Map<String, dynamic> data) => SupaFlow.client
       .from(tableName)
       .insert(data)
-      .select()
+      .select(_returningSelect)
       .limit(1)
       .single()
       .then(createRow);
@@ -45,7 +61,9 @@ abstract class SupabaseTable<T extends SupabaseDataRow> {
       await update;
       return [];
     }
-    return update.select().then((rows) => rows.map(createRow).toList());
+    return update
+        .select(_returningSelect)
+        .then((rows) => rows.map(createRow).toList());
   }
 
   Future<List<T>> delete({
@@ -58,7 +76,9 @@ abstract class SupabaseTable<T extends SupabaseDataRow> {
       await delete;
       return [];
     }
-    return delete.select().then((rows) => rows.map(createRow).toList());
+    return delete
+        .select(_returningSelect)
+        .then((rows) => rows.map(createRow).toList());
   }
 }
 

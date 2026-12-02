@@ -6,7 +6,8 @@
 **Authorized BD:** PRODUCTION `bpmpkzwnrbmuqnhgdscf` (CredMan `FleaberProdPostgres`)  
 **Stripe:** TEST inside PROD (CredMan `FleaberStripeSecretTest`) · **no LIVE money moves**  
 **Policy:** **NO-GO** · no C3 · no #60 · keep holds 128.45 / 14.15 · no fake money · no invent ledger  
-**Primary checkout:** NOT used (A1 exclusive). All edits/commits from this worktree only.
+**Primary checkout:** NOT used (A1 exclusive). All edits/commits from this worktree only.  
+**GO CONDICIONADO:** orphan TEST refunds authorized + executed this round.
 
 Provas: `00-fleahub-zips/310.2-work/A2/provas/` (+ mirror `tool/reports/mission-310.2/A2/provas/`).
 
@@ -16,84 +17,76 @@ Provas: `00-fleahub-zips/310.2-work/A2/provas/` (+ mirror `tool/reports/mission-
 
 | ID | Result | Evidence / note |
 |---|---|---|
-| `OM-A2-3102-LEDGER6` | **FIXED** | 6/6 historical settle `http_500` closed (`ignored`×4 cancelado* · `processed`×2 `0b76fb11` enviado). `error_n=0`. Repro gap fixed in webhook liquidated sets (+`cancelado*`). |
-| `OM-A2-3102-ORPHAN-20570` | **FIXED_PREVENTION_REGISTRY** | Root cause: 25/30 PIs have `order_id` meta pointing to **deleted** BD orders; sum still **205.70 €** unrefunded TEST. Registry `stripe_orphan_payment_intents` seeded (30). **No** mass refund / **no** wallet invent. Awaiting owner auth for TEST refunds. |
-| `OM-A2-3102-AUTO-REFUND` | **FIXED_PATH** | `charge.refunded` / `refund.updated` → `verified_op` + `batata_finalize_stripe_order_refund`. Past `48fbe3f2` / `0dd0e95e` remain sealed from 310.1 (no confirm receipt). Liquidated set now covers cancelado* for future settle races. |
-| `OM-A2-3102-HOLDS` | **KEEP** | 128.45 + 14.15 still `under_review` before/after ops. |
-| `F-A4-301-003` | **FIXED** | Stock: hub_published no longer hides items **during broadcast**. PROD fn applied. |
-| `F-A4-301-004` | **FIXED** | Engine/service_role bypass already live (C1-308); visitor opacity preserved outside broadcast. |
-| `F-A1-301-CPI-DEFAULT-QTY` | **FIXED_IN_REPO** | CPI no longer invents `available_qty ?? 1`; fail-closed sold after pay when stock opaque. |
-| `F-A2-3011-002-ORPHAN-PAY` | **FIXED_IN_REPO** | Cancel unpaid → RPC + `expire_checkout_session`; chat seller-cancel + live bag catch now expire CS (residual hole closed). |
-| `RT-A2-295-002-RESUME-PAY` | **FIXED_IN_REPO** | Expired CS → clear + `openretry` fresh idempotency key. |
-| `RT-SESSION-EXPIRE-RESUME` | **FIXED_IN_REPO** | Same path as resume. |
-| `RT-HAND-ENVIADO` | **FIXED_VERIFIED** | Seller JWT ROLLBACK: `batata_seller_mark_hand_enviado` → `ok` + `enviado` on hand order `65a3bde8`. |
-| `F-A2-299-002` | **FIXED_VERIFIED** | Hand path OK; `dpd_pickup` explicitly **rejected** (`not_hand_delivery`). |
-| `F-A1-303-HAND-CHAT-PREVIEW` | **FIXED_VERIFIED** | Client hand/raffle previews → allowlisted tokens; PROD allowlist +`entrega em mão confirmada` / `reserva cancelada*` (mig `20261202201000`). `forged=false`. |
-| `F-A2-3011-005-DISPUTE-EVIDENCE` | **FIXED_GRANTS** | `service_role` SELECT/INSERT/UPDATE on `stripe_disputes` + `stripe_dispute_evidence_uploads`. No dispute row invent. |
-| `RT-A2-297-002-STRIPE-SUCCESS-404` | **PASS_PROBE** | `fleaber.pt/stripe-success` HTTP 200/302/303 (not hard 404). |
+| `OM-A2-3102-LEDGER6` | **FIXED** | 6/6 historical settle `http_500` closed. PROD webhook liquidated set includes `cancelado*`. |
+| `OM-A2-3102-ORPHAN-20570` | **FIXED_REFUNDED_TEST** | 30/30 orphan PIs refunded on Stripe TEST (205.70 €). Per-PI gates: `livemode=false`, no valid BD order, no prior refund, no wallet/verified_op obligations; idempotent keys `fleaber_orphan_3102_<pi>`. Registry → `refunded_test`; unrefunded_cents=0. Evidence preserved. |
+| `OM-A2-3102-AUTO-REFUND` | **FIXED_PATH** | `charge.refunded` / `refund.updated` → `verified_op` + finalize. Liquidated cancelado* live on PROD. |
+| `OM-A2-3102-HOLDS` | **KEEP** | 128.45 + 14.15 still `under_review` before/after orphan refunds. |
+| `F-A4-301-003` | **FIXED** | Stock broadcast visibility without `hub_published`. |
+| `F-A4-301-004` | **FIXED** | Engine/service_role bypass live; visitor opacity outside broadcast. |
+| `F-A1-301-CPI-DEFAULT-QTY` | **FIXED_DEPLOYED** | PROD `create-payment-intent` sha matches worktree (markers: no invent qty / fail-closed). |
+| `F-A2-3011-002-ORPHAN-PAY` | **FIXED_DEPLOYED** | PROD CPI has `expire_checkout_session` + `refundOversold`; client cancel paths expire CS. |
+| `RT-A2-295-002-RESUME-PAY` | **FIXED_DEPLOYED** | PROD CPI has `openretry`. |
+| `RT-SESSION-EXPIRE-RESUME` | **FIXED_DEPLOYED** | Same. |
+| `RT-HAND-ENVIADO` | **FIXED_VERIFIED** | Hand mark RPC OK on PROD. |
+| `F-A2-299-002` | **FIXED_VERIFIED** | `dpd_pickup` rejected. |
+| `F-A1-303-HAND-CHAT-PREVIEW` | **FIXED_VERIFIED** | Allowlist + client tokens. |
+| `F-A2-3011-005-DISPUTE-EVIDENCE` | **FIXED_GRANTS** | service_role grants on dispute tables. |
+| `RT-A2-297-002-STRIPE-SUCCESS-404` | **PASS_PROBE** | 200 HTML. |
 | `RT-SUCCESS-URL` | **PASS_PROBE** | Same. |
 | `RT-C3-297-002-CHECKOUT-RETURN-CT` | **PASS_PROBE** | Success CT HTML ok. |
-| `F-A4-301-009` | **PARTIAL_A2_A3** | Success/cancel OK; `/g/pay` apex soft-404 residual → A3 surface. |
+| `F-A4-301-009` | **PASS_PROBE** | Apex `/g/pay` → `/fleahub/g/pay` 200, no soft-404 copy (reprobe). Guest-pay runtime ownership remains A3. |
 | `STRIPE-RETURN-AUTH-CHAT` | **VERIFY_NEEDED** | Needs authenticated Stripe TEST return cycle (path present). |
-| `RT-A2-2973-CONNECT-SYNC-AFTER-ONBOARD` | **FIXED_IN_REPO** | Wallet `_refresh` / resume → `create-connect-account` `sync_only` (+ webhook `account.updated`). |
-| `IBAN-CONNECT-TEST` | **VERIFY_OWNER** | Needs owner Connect TEST onboard — not a code blocker. |
+| `RT-A2-2973-CONNECT-SYNC-AFTER-ONBOARD` | **FIXED_DEPLOYED** | Wallet resume `sync_only`; PROD `create-connect-account` sha matches. |
+| `IBAN-CONNECT-TEST` | **VERIFY_OWNER** | Needs owner Connect TEST onboard. |
 
 ---
 
-## What changed (this round)
+## GO CONDICIONADO — orphan TEST refunds
 
-### PROD DB (applied)
-- Migration `20261202196000_a2_3102_…batata.sql`:
-  - `batata_live_item_stock` — broadcast visibility without `hub_published`
-  - `stripe_orphan_payment_intents` registry (evidence-only)
-  - `batata_seller_mark_hand_enviado` — reject `dpd_*` carriers
-- Migration `20261202201000_a2_3102_chat_preview_hand_cancel_allowlist_batata.sql` — allowlist hand + reserva cancelada*
-- Ledger `error` ×6 → closed (`error_n=0`)
-- Orphan registry seeded with 30 TEST PIs (205.70 €) · status `awaiting_owner_refund_auth`
-- Holds unchanged
+- Script: `tool/reports/mission-310.2/A2/_scripts/a2_3102_orphan_refund_test.py`
+- Result: **refunded_n=30**, **refunded_cents=20570**, **failed_n=0**, **holds_ok=true**
+- Provas: `A2_3102_ORPHAN_REFUND_SUMMARY.json`, `…_RESULTS.json`, `…_HOLDS_BEFORE/AFTER.json`
+- No wallet invent · no history wipe · registry evidence kept (`refunded_test`)
 
-### Repo (worktree) — residual explore follow-up
-- `lib/chat_page/chat_page_widget.dart` — seller cancel → `applyOrderCancelAndRelist` (expire CS); hand/raffle preview allowlisted
-- `lib/utils/live_in_stream_checkout.dart` — bag catch cancel + expire CS
-- `lib/wallet/wallet_service.dart` + `wallet_page_widget.dart` — Connect `sync_only` on resume/refresh
-- `supabase/functions/stripe-webhook/index.ts` — liquidated/idempotent sets include `cancelado*`
-- Migrations + scripts + provas under `00-fleahub-zips/310.2-work/`
+---
 
-### Edge deploy (A2, worktree) — DONE
-- **Confirmed NOT deployed before this ask** → deployed now from worktree
-- Preflight: PROD full tree (not stub) vs worktree delta = **only** liquidated `cancelado*` (+14/−1)
-- Command: `npx supabase functions deploy stripe-webhook --remote=bpmpkzwnrbmuqnhgdscf --no-verify-jwt --yes`
-- Post-download probe: PROD `LIQUIDATED_ORDER` includes `cancelado` / `cancelado_reembolsado` / `cancelled`; sha256 matches worktree `e303e17de239a060…`
-- Provas: `A2/provas/A2_3102_webhook_predeploy_compare.json`, `…_deploy_log2.txt`, `…_postdeploy_probe.json`, `…_deploy_bd_probe.json`
-- **No** orphan mass refunds
+## Edge deploy status (PROD)
 
-### Not done / holds
-- Mass Stripe TEST refund of 205.70 € — **owner/Master auth required**
+| Function | Status |
+|---|---|
+| `stripe-webhook` | Deployed earlier this mission (liquidated `cancelado*`); reconfirmed |
+| `create-payment-intent` | PROD == worktree (no deploy needed) |
+| `refund-order` | PROD == worktree |
+| `create-connect-account` | PROD == worktree |
+
+Prova: `A2_3102_EDGE_DEPLOY_COMPARE.json`
+
+---
+
+## PR land status
+
+- **PR #19** (this branch → `master`): open, mergeable; waiting **A1 PR #20** merge (or stack clear) before merge per GO CONDICIONADO.
+- **PR #21** (A3): open, stacked on A1; A2 will help land after #20 if needed.
+- Primary `fleaber` left on A1 branch — not switched.
+
+---
+
+## Not done / holds
+
 - `STRIPE-RETURN-AUTH-CHAT` / `IBAN-CONNECT-TEST` — owner/device verify
 - DPD / tips / rifa / #60 / SSL — **HOLD** per A4
+- Merge #19 → master — blocked until #20 merges
 
 ---
 
 ## Preservation of 310.1
 
-- PR #15 financial seals (`48fbe3f2` / `0dd0e95e`) not reopened; no confirm receipt invented
-- QA holds kept
-- Cron/idempotency story from 310.1 untouched
-
----
-
-## Ficheiros
-
-```
-00-fleahub-zips/310.2-work/A2_REPORT.md
-00-fleahub-zips/310.2-work/A2/provas/A2_3102_*.json
-supabase/migrations/20261202196000_a2_3102_liquidated_cancelado_stock_hub_orphan_registry_batata.sql
-supabase/functions/stripe-webhook/index.ts
-tool/reports/mission-310.2/A2/_scripts/
-```
+- Seals `48fbe3f2` / `0dd0e95e` not reopened
+- QA holds kept through orphan refunds
+- Cron/idempotency untouched
 
 ---
 
 ## Resumo
 
-Executable A4→A2 FIX_NOW cleared on PROD where safe: ledger×6 closed, orphan 205.70 documented+registry+prevention (no invent/mass refund), stock broadcast visibility, hand/chat preview verified, dispute grants OK, resume/orphan-pay/CPI fixed in repo, Stripe return probes green. Holds kept. **NO-GO**. Worktree-only delivery.
+GO CONDICIONADO complete for executable A2 finance: orphan TEST 205.70 € refunded (30/30, gates + evidence), ledger/webhook liquidated cancelado* live, financial edges confirmed on PROD, `/g/pay` apex PASS_PROBE, holds kept. Waiting A1 #20 to merge #19. **NO-GO**. Worktree-only.

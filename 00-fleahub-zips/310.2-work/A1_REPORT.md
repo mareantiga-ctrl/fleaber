@@ -23,7 +23,7 @@ Offline backup (secrets, not in git/ZIP): `C:\Users\Casa\Desktop\Fleaber\_offlin
 | `OM-A1-3102-BACKUP-FULL` | Integral recoverable backup | **PASS** — schema + data COPY×110 (~323 MB) + roles + **EF TypeScript sources** + **Storage object files** + **DATA restore row-count proof** |
 | `OM-A1-3102-ZERO-DEPS` | PROD↔TEST runtime deps | **PASS** for delivery path; archaeology tool/ packs documented residual strings |
 | `OM-A1-3102-PIPELINES` | Mainline + CI gate | **LANDED on PR branch** — `.github/workflows/supabase-prod-only-gate.yml` + unit gates (CI `refuse-test-project` success) |
-| `OM-A1-3102-SUSPEND` | Pause TEST | **HOLD** — pause API **400 paid-plan**; transfer/pause **blocked** until owner OK via C1 |
+| `OM-A1-3102-SUSPEND` / **FSA-30** | Pause TEST | **HOLD / WAITING owner OK** — pause API **400 paid-plan**; need Free-org transfer then pause; **blocked** until C1 relays owner OK |
 
 GO comercial: **NO-GO**.
 
@@ -101,10 +101,11 @@ Stripe TEST CredMan (`FleaberStripeSecretTest` / `FleaberStripeWebhookTest`) **k
 
 ---
 
-## 4. Suspend — HOLD (pause blocker)
+## 4. Suspend — FSA-30 HOLD (pause blocker)
 
 | Field | Value |
 |---|---|
+| Tracker | **FSA-30** — WAITING owner OK |
 | TEST status now | `ACTIVE_HEALTHY` |
 | Backup validated before pause attempt | **Yes** (data restore + storage files + EF TS sources) |
 | Pause executed | **No** |
@@ -114,7 +115,7 @@ Stripe TEST CredMan (`FleaberStripeSecretTest` / `FleaberStripeWebhookTest`) **k
 | Pause body | `Projects on a paid plan cannot be paused. Downgrade the organization to the Free Plan first and try again.` |
 | Org (current) | `hkqwxfyerfrxwekihxjz` **plan=pro** |
 | Free org (same Owner) | `nuzxwipqmkkqqviocodj` **plan=free** |
-| C1 instruction | **HOLD** pause/transfer until owner answers |
+| C1 instruction | **HOLD** — do not transfer/pause without C1 relay of owner OK. Idle OK until then. |
 | Ask (via C1) | Authorize **TRANSFER** TEST → free org **then PAUSE** (not delete)? Transfer removes paid add-ons. |
 | Provas | `A1_3102_PAUSE_BLOCKER.json`, `A1_3102_SUSPEND_EVAL.json` |
 

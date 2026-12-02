@@ -59,6 +59,31 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Stub path dep flutter_webrtc (not in git; local-only vendored tree)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p third_party/flutter_webrtc/lib
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path('third_party/flutter_webrtc')
+          (root / 'pubspec.yaml').write_text(
+              'name: flutter_webrtc\n'
+              'description: CI stub for path dep missing from git\n'
+              'version: 0.0.0-ci-stub\n'
+              'publish_to: none\n'
+              'environment:\n'
+              '  sdk: ">=3.0.0 <4.0.0"\n'
+              '  flutter: ">=3.0.0"\n'
+              'dependencies:\n'
+              '  flutter:\n'
+              '    sdk: flutter\n',
+              encoding='utf-8',
+          )
+          (root / 'lib' / 'flutter_webrtc.dart').write_text('// CI stub\n', encoding='utf-8')
+          print('stubbed', root.resolve())
+          PY
+
       - name: Unit gate tests
         run: |
           flutter pub get

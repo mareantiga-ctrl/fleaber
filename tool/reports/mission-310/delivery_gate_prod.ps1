@@ -121,8 +121,15 @@ if ($src -notmatch "String\.fromEnvironment\('FLEABER_SUPABASE_ANON_KEY'") {
 if ($src -notmatch 'fleaberResolveSupabaseUrl') {
   Fail 'supabase.dart missing fleaberResolveSupabaseUrl (A1 gate)'
 }
-if ($src -notmatch 'Silent test fallback refused') {
+# A1-310.2 wording: "Silent TEST fallback removed" (was 310.1 "Silent test fallback refused")
+$hasSilentRefuse = ($src -match 'Silent TEST fallback removed') -or
+  ($src -match 'Silent test fallback refused')
+if (-not $hasSilentRefuse) {
   Fail 'supabase.dart missing production silent-fallback refusal'
+}
+# 310.2 removes staging allow-flag — require explicit staging refusal
+if ($src -notmatch 'staging recusado') {
+  Fail 'supabase.dart missing staging refusal (Mission 310.2)'
 }
 if ($src -notmatch [regex]::Escape($ProdRef)) {
   Fail "supabase.dart must reference production ref $ProdRef"

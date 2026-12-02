@@ -17,6 +17,15 @@ $ErrorActionPreference = 'Stop'
 $prodRef = 'bpmpkzwnrbmuqnhgdscf'
 $stagingRef = 'fxdknzrqjenzqcvnwqqq'
 
+# Mission 310: never silently default to the test project. -ProjectRef is mandatory
+# (see param block). Delivery / ops deploys must name production explicitly.
+if ([string]::IsNullOrWhiteSpace($ProjectRef)) {
+  throw 'RECUSADO 310: -ProjectRef obrigatorio — sem fallback silencioso para o projecto de testes.'
+}
+if ($ProjectRef -ne $prodRef -and $ProjectRef -ne $stagingRef) {
+  throw "RECUSADO 310: ProjectRef '$ProjectRef' nao e producao ($prodRef) nem testes isolados ($stagingRef)."
+}
+
 $denyEverywhere = @(
   'zip1442-secret-probe',
   '_zip143_secret_probe'

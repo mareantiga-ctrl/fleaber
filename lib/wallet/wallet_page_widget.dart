@@ -152,6 +152,11 @@ class _WalletPageWidgetState extends State<WalletPageWidget>
   }
 
   Future<void> _refresh() async {
+    // A2-310.2: ao voltar do onboarding, sync KYC antes de ler a carteira.
+    final uid = currentUserUid.trim();
+    if (uid.isNotEmpty) {
+      await WalletService.syncConnectAccountBestEffort(userId: uid);
+    }
     setState(() {
       _payloadFuture = _loadWallet();
     });

@@ -2056,9 +2056,10 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       } else {
         final oid = order.id!;
         final pid = order.productId ?? '';
-        await OrdersTable().update(
-          data: {'status': 'cancelado'},
-          matchingRows: (rows) => rows.eqOrNull('id', oid),
+        // A2-310.2: RPC cancel + expire CS (não PATCH cru — evita CS órfã).
+        await applyOrderCancelAndRelist(
+          orderId: oid,
+          sellerUserId: currentUserUid,
         );
         await ChatMessagesTable().insert({
           'sender_id': currentUserUid,
@@ -7281,9 +7282,8 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
             'is_read': false,
             'is_reservation': false,
           });
-          await _touchChatLastMessage(
-            'Prémio da Rifa · entrega em mão combinada',
-          );
+          // Allowlist: 'encomenda' (evita forged-preview strip).
+          await _touchChatLastMessage('Encomenda');
         } catch (_) {}
       }
       if (pid.isNotEmpty) {
@@ -8547,7 +8547,8 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
           'chat_id': chatId,
           'is_reservation': true,
         });
-        await _touchChatLastMessage('Entrega em mão confirmada');
+        // Allowlist: 'encomenda enviada' (mesmo token do envio DPD).
+        await _touchChatLastMessage('Encomenda enviada');
       } else {
         final oid = o!.id?.trim() ?? '';
         if (oid.isEmpty) return;
@@ -8585,7 +8586,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         });
         await ChatsTable().update(
           data: {
-            'last_message': 'Entrega em mão confirmada',
+            'last_message': 'Encomenda enviada',
             'last_message_time': DateTime.now().toUtc().toIso8601String(),
           },
           matchingRows: (rows) => rows.eqOrNull('id', chatId),

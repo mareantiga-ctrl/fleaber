@@ -23,19 +23,19 @@ Provas: `00-fleahub-zips/310.2-work/A2/provas/` (+ mirror `tool/reports/mission-
 | `F-A4-301-003` | **FIXED** | Stock: hub_published no longer hides items **during broadcast**. PROD fn applied. |
 | `F-A4-301-004` | **FIXED** | Engine/service_role bypass already live (C1-308); visitor opacity preserved outside broadcast. |
 | `F-A1-301-CPI-DEFAULT-QTY` | **FIXED_IN_REPO** | CPI no longer invents `available_qty ?? 1`; fail-closed sold after pay when stock opaque. |
-| `F-A2-3011-002-ORPHAN-PAY` | **FIXED_IN_REPO** | Cancel unpaid → RPC + `expire_checkout_session`; pay-after-cancel → `refundOversold`. |
+| `F-A2-3011-002-ORPHAN-PAY` | **FIXED_IN_REPO** | Cancel unpaid → RPC + `expire_checkout_session`; chat seller-cancel + live bag catch now expire CS (residual hole closed). |
 | `RT-A2-295-002-RESUME-PAY` | **FIXED_IN_REPO** | Expired CS → clear + `openretry` fresh idempotency key. |
 | `RT-SESSION-EXPIRE-RESUME` | **FIXED_IN_REPO** | Same path as resume. |
 | `RT-HAND-ENVIADO` | **FIXED_VERIFIED** | Seller JWT ROLLBACK: `batata_seller_mark_hand_enviado` → `ok` + `enviado` on hand order `65a3bde8`. |
 | `F-A2-299-002` | **FIXED_VERIFIED** | Hand path OK; `dpd_pickup` explicitly **rejected** (`not_hand_delivery`). |
-| `F-A1-303-HAND-CHAT-PREVIEW` | **FIXED_VERIFIED** | `batata_chat_is_forged_inbox_preview('Encomenda enviada')=false`; allowlist live (C1-304). |
+| `F-A1-303-HAND-CHAT-PREVIEW` | **FIXED_VERIFIED** | Client hand/raffle previews → allowlisted tokens; PROD allowlist +`entrega em mão confirmada` / `reserva cancelada*` (mig `20261202201000`). `forged=false`. |
 | `F-A2-3011-005-DISPUTE-EVIDENCE` | **FIXED_GRANTS** | `service_role` SELECT/INSERT/UPDATE on `stripe_disputes` + `stripe_dispute_evidence_uploads`. No dispute row invent. |
 | `RT-A2-297-002-STRIPE-SUCCESS-404` | **PASS_PROBE** | `fleaber.pt/stripe-success` HTTP 200/302/303 (not hard 404). |
 | `RT-SUCCESS-URL` | **PASS_PROBE** | Same. |
 | `RT-C3-297-002-CHECKOUT-RETURN-CT` | **PASS_PROBE** | Success CT HTML ok. |
 | `F-A4-301-009` | **PARTIAL_A2_A3** | Success/cancel OK; `/g/pay` apex soft-404 residual → A3 surface. |
 | `STRIPE-RETURN-AUTH-CHAT` | **VERIFY_NEEDED** | Needs authenticated Stripe TEST return cycle (path present). |
-| `RT-A2-2973-CONNECT-SYNC-AFTER-ONBOARD` | **FIXED_PATH_PRIOR** | `account.updated` handler present; 301.1 sync_only PASS_COM_AVISO. |
+| `RT-A2-2973-CONNECT-SYNC-AFTER-ONBOARD` | **FIXED_IN_REPO** | Wallet `_refresh` / resume → `create-connect-account` `sync_only` (+ webhook `account.updated`). |
 | `IBAN-CONNECT-TEST` | **VERIFY_OWNER** | Needs owner Connect TEST onboard — not a code blocker. |
 
 ---
@@ -47,13 +47,17 @@ Provas: `00-fleahub-zips/310.2-work/A2/provas/` (+ mirror `tool/reports/mission-
   - `batata_live_item_stock` — broadcast visibility without `hub_published`
   - `stripe_orphan_payment_intents` registry (evidence-only)
   - `batata_seller_mark_hand_enviado` — reject `dpd_*` carriers
+- Migration `20261202201000_a2_3102_chat_preview_hand_cancel_allowlist_batata.sql` — allowlist hand + reserva cancelada*
 - Ledger `error` ×6 → closed (`error_n=0`)
 - Orphan registry seeded with 30 TEST PIs (205.70 €) · status `awaiting_owner_refund_auth`
 - Holds unchanged
 
-### Repo (worktree)
+### Repo (worktree) — residual explore follow-up
+- `lib/chat_page/chat_page_widget.dart` — seller cancel → `applyOrderCancelAndRelist` (expire CS); hand/raffle preview allowlisted
+- `lib/utils/live_in_stream_checkout.dart` — bag catch cancel + expire CS
+- `lib/wallet/wallet_service.dart` + `wallet_page_widget.dart` — Connect `sync_only` on resume/refresh
 - `supabase/functions/stripe-webhook/index.ts` — liquidated/idempotent sets include `cancelado*`
-- Migration file + scripts + provas under `00-fleahub-zips/310.2-work/`
+- Migrations + scripts + provas under `00-fleahub-zips/310.2-work/`
 
 ### Not done / holds
 - Mass Stripe TEST refund of 205.70 € — **owner/Master auth required**

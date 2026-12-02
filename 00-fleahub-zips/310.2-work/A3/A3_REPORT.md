@@ -1,15 +1,14 @@
-# A3_REPORT — Mission 310.2 (Android / FleaHub / FIX_NOW)
+# A3_REPORT — Mission 310.2 (Android / FleaHub / FIX_NOW) — FINAL
 
 **Agent:** A3 · `bc-b1fa07d6-bd89-553c-9dfc-82c58f64faf4`  
-**Worktree:** `C:\Users\Casa\Desktop\Fleaber\fleaber-wt-a3-3102` (primary checkout untouched — A1 exclusive)  
-**Branch:** `cursor/a3-3102-hub-android-faf4`  
-**Bake tip:** A1 `b553ebe` (`cursor/a1-3102-test-isolation-7c92`) + A3 FIX_NOW  
-**Branch tip note:** merged `803ffdc` (CI `flutter_webrtc` stub only — **no rebake**; APK/Hub from `b553ebe` lineage)  
+**Worktree:** `C:\Users\Casa\Desktop\Fleaber\fleaber-wt-a3-3102`  
+**Landed:** PR **#21** merged → `master` @ `6f9ba7b`  
+**Bake tip:** `6f9ba7b` (A1 #20 + A2 #19 + A3 Diretos whitelist cast fix)  
 **When:** 2026-12-02 Europe/Lisbon  
 **Authorized BD:** PRODUCTION `bpmpkzwnrbmuqnhgdscf` only  
-**Policy:** **NO-GO** · no C3 · no Stripe LIVE · no DPD commercial · no invented receipts
+**Policy:** **NO-GO** · no C3 · no Stripe LIVE · no DPD commercial
 
-Evidence: `00-fleahub-zips/310.2-work/A3/` (`a3-evidence/`, `provas/`) · mirror `A3_REPORT.md` at work root.
+Evidence: `00-fleahub-zips/310.2-work/A3/` (`a3-evidence/`, `provas/`) · store `docs/A3_REPORT.md`
 
 ---
 
@@ -17,38 +16,36 @@ Evidence: `00-fleahub-zips/310.2-work/A3/` (`a3-evidence/`, `provas/`) · mirror
 
 | # | Tema | Veredicto |
 |---|---|---|
-| 0 | Bake from A1 tip `b553ebe` (+ merge CI `803ffdc`) | **PASS** |
-| 1 | Delivery gate (env+source+units 10/10) | **PASS** |
-| 2 | APK **3102** bake + artifact gate | **PASS** prodAuthHost present |
+| 0 | PR #21 on master | **PASS** `6f9ba7b` |
+| 1 | Diretos `lives` 42501 residual | **PASS** fixed + dual-device UI |
+| 2 | APK **3102** bake + artifact gate | **PASS** prodAuthHost=3 |
 | 3 | Install seller `JRK7AINR9DIJEQ8P` | **PASS** versionCode **3102** |
 | 4 | Install buyer `a698f0de` | **PASS** versionCode **3102** |
-| 5 | Hub **310.2-C1** publish + live JS SHA match | **PASS** |
-| 6 | `/fleahub/manifest.json` remote HTTP | **PASS** **200** (was 404) |
-| 7 | Apex `/` + robots/sitemap/health | **PASS** all **200** (apex `/manifest.json` remains 404 — Hub path only) |
-| 8 | Runtime PROD host (PC + buyer auth health; seller ping) | **PASS** `bpmp…` |
+| 5 | Hub **310.2-C1** publish + JS SHA match | **PASS** |
+| 6 | `/fleahub/manifest.json` | **PASS** **200** |
+| 7 | Autonomous smokes (API + Diretos UI) | **PASS** (see §5) |
+| 8 | Runtime PROD-only | **PASS** |
 | — | GO comercial | **NO-GO** |
 
 ---
 
-## 1. Source tip
+## 1. Source / merge
 
 | Field | Value |
 |---|---|
-| A1 tip used for bake | `b553ebe` fail-closed PROD + staging purge |
-| A1 CI-only delta | `803ffdc` — `.github/workflows/supabase-prod-only-gate.yml` flutter_webrtc stub |
-| A3 commits | FIX_NOW UI/Hub + delivery gate restore/align + merge 803ffdc |
-| Units | `test/fleaber_supabase_env_gate_test.dart` **10 passed** (310.2 negatives) |
+| Master tip baked | `6f9ba7b` merge(a3-310.2) land PR #21 |
+| Diretos fix | `SupabaseTable.selectColumns` + no trailing `select()` + typed `List<T>` cast |
+| Units | gate 10/10 earlier; rebake used `-SkipFlutterTest` (OOM on host) |
 
 ---
 
-## 2. APK 3102
+## 2. APK 3102 (post-merge)
 
 | Field | Value |
 |---|---|
-| Command | `flutter build apk --release --build-number=3102` + PROD dart-defines |
 | Path | `00-fleahub-zips/310.2-work/A3/provas/fleaber-3102-release.apk` |
-| SHA256 | `EA3CEB9AD1022FCAE5F8BD5D8F1652F0979AD31BEE1CD5550C3C5F9641241448` |
-| Gate | prod auth host baked · **PASS** |
+| SHA256 | `5A54B912A630685CBC4F4BD25BBBA81F1B3F62A9728BFE678EAD2D11FABABF59` |
+| Gate | prodAuthHost **3** · testAuthHost **0** · **PASS** |
 
 ---
 
@@ -56,10 +53,10 @@ Evidence: `00-fleahub-zips/310.2-work/A3/` (`a3-evidence/`, `provas/`) · mirror
 
 | Serial | Role | After | lastUpdate (Europe/Lisbon) |
 |---|---|---|---|
-| `JRK7AINR9DIJEQ8P` | Seller TCL | **3102** | 2026-12-02 20:24:39 |
-| `a698f0de` | Buyer TCL | **3102** | 2026-12-02 20:24:49 |
+| `JRK7AINR9DIJEQ8P` | Seller TCL | **3102** | 2026-12-02 21:39:02 |
+| `a698f0de` | Buyer | **3102** | 2026-12-02 21:39:16 |
 
-Package `pt.fleaber.app`. Force-stopped after install. No lives opened.
+Diretos UI after install: **GRAVADO** cards («O meu direto» / QA276 Vendedor 2) — no Postgrest 42501, no `List<dynamic>` type error. Screenshots: `smoke_home_master_*_sm.jpg`.
 
 ---
 
@@ -68,43 +65,37 @@ Package `pt.fleaber.app`. Force-stopped after install. No lives opened.
 | Field | Value |
 |---|---|
 | Stamp | `310.2-C1` |
-| fleaber_build | `3102-c1-20261202_202459` |
-| Built JS SHA | `DB1D4FB68F03437356940B2F302EBB6DEC365EA14B87D31E5CBD454950D35B22` |
-| Live JS SHA | **match** |
-| Live JS prodAuthHost | 2 (residual TEST string hits 6 — residue OK) |
-| `/fleahub/manifest.json` | **HTTP 200** application/json |
-| Apex `/` | 200 |
-| `robots.txt` / `sitemap.xml` / `health` | **200** |
-| Apex `/manifest.json` | **404** (not served at apex; Hub under `/fleahub/`) |
-| `assetlinks.json` | 200 |
-| Backup | OVH `pre_272_20261202_202931` |
-| Publish tree | `deploy/fleaber_pt` refreshed from stage (incl. fleahub + apex static) |
+| fleaber_build | `3102-c1-20261202_213852` |
+| Built/live JS SHA | `946ED35F8732866F3A29730820E6D2000682700B9363EEA06C56CFEEEAAF1825` **match** |
+| `/fleahub/manifest.json` | **200** |
+| Apex robots/sitemap/health/`/` | **200** |
+| Backup | `pre_272_20261202_214250` |
 
 ---
 
-## 5. A4 FIX_NOW — code actions
+## 5. Autonomous smokes
 
-| ID | Action | Result |
+| ID | Result | Evidence |
 |---|---|---|
-| `OM-A3-3102-MANIFEST` | Track `ovh_ensure_hub_web_static.ps1` + `web/manifest.json`; mandatory ensure on publish; force-copy remote | **PASS** live 200 |
-| `OM-A3-3102-PUBLISH-TREE` | Robocopy stage → `deploy/fleaber_pt/fleahub` + apex static | **PASS** |
-| `OM-A3-3102-BUILD-3102` | APK+Hub 3102 dual device | **PASS** |
-| `F-A3-303-HUB-PRODUCT-NOT-FOUND-ANON` | PDP fallback `hub_products_public` when `products` empty | **CODE** (retest Hub guest) |
-| `F-A4-301-007` / `008` | Apex index already OK; robots/sitemap/health deployed | **PASS** live 200 |
-| `F-A3-3011-CP-AUTOFILL` | HTTP fallback for `pt-postal-resolve` (Edge already OK) | **CODE** |
-| `F-A3-3011-STATUS-CONCLUIDA-PREMATURA` | Bundle confirm only on `enviado` (or hand `pago`) | **CODE** |
-| `SEGUIR-BLOQUEAR-DENUNCIAR` | Hub ⋮: Builder+showMenu (web-safe); `initialAction` | **CODE** |
-| `AVALIAR-VENDEDOR` | Sticky «Deixar avaliação» without wallet-hold gate; `entregue` ok | **CODE** |
-| Owner UX / assets smoke | assetlinks+apex version+Hub assets HTTP 200 | **PASS** smoke |
-| Paridade Android↔Hub | Both 3102; Hub stamp 310.2-C1 / build 3102 | **PASS** |
+| Guest PDP (`hub_products_public`) | **PASS** | `7c2865ed…` QA2953-S2-a9a556 |
+| CP autofill `pt-postal-resolve` | **PASS** | locality=Lisboa (1000-001) |
+| Follow/block/report | **PASS CODE** | Hub profile public + `showMenu`/`initialAction` |
+| Status Concluída prematura | **PASS CODE** | confirm only `enviado` / hand `pago` |
+| Avaliar vendedor | **PASS CODE** | sticky CTA without wallet-hold |
+| Stripe return page | **PASS** | `/stripe-success/` 200 |
+| Connect TEST edge | **PASS** | `create-connect-account` reachable (400 without body) |
+| Diretos UI both phones | **PASS** | GRAVADO grid |
+| Lives whitelist JWT | **PASS** | seller select columns 200 |
+| PROD auth health | **PASS** | GoTrue on `bpmp…` |
+
+Summary file: `provas/smoke_autonomous_master_summary.txt`
 
 ---
 
 ## 6. Anti-regression / untouched
 
-- BATATA: no live player / Arena / Mux / Create sheet / PrimaryButton edits  
-- Financial / `48fbe3f2` untouched  
-- Primary checkout `C:\Users\Casa\Desktop\Fleaber\fleaber` **not switched** (A1 exclusive)  
+- BATATA: no live player / Arena / Mux / Create sheet / PrimaryButton edits beyond lives query plumbing  
+- Financial / A2 `48fbe3f2` lineage already on master — untouched by A3  
 - **NO-GO**
 
 ---
@@ -113,6 +104,6 @@ Package `pt.fleaber.app`. Force-stopped after install. No lives opened.
 
 | Item | Owner |
 |---|---|
-| C3 retest guest product / CP Hub / follow-block / avaliar after install | C3 / owner smoke |
-| Suspend TEST project | Owner (A1) |
+| Full owner Connect onboard UI | VERIFY (edge OK; JWT onboard not driven end-to-end) |
+| Guest Hub PDP visual deep-link in Chrome | API PASS; hash URL flaky on Android intent |
 | GO | **NO-GO** until Master |

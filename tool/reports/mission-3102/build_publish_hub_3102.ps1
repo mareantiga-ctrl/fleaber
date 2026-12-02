@@ -198,7 +198,8 @@ curl -fsS -o /dev/null -w 'health:%{http_code}\n' https://fleaber.pt/health
 curl -fsS -o /dev/null -w 'apex:%{http_code}\n' https://fleaber.pt/
 "@
 $remotePath = Join-Path $Evidence 'remote_publish_3102.sh'
-Set-Content -Path $remotePath -Value $remote -Encoding ascii
+$remoteLf = ($remote -replace "`r`n", "`n" -replace "`r", "`n")
+[System.IO.File]::WriteAllText($remotePath, $remoteLf, [System.Text.UTF8Encoding]::new($false))
 scp -i $Key -o StrictHostKeyChecking=accept-new $remotePath "${HostName}:/tmp/remote_publish_3102.sh"
 ssh -i $Key -o StrictHostKeyChecking=accept-new $HostName "bash /tmp/remote_publish_3102.sh" 2>&1 | Tee-Object -FilePath $pubLog
 if ($LASTEXITCODE -ne 0) { throw "publish failed $LASTEXITCODE" }

@@ -1,0 +1,260 @@
+{
+  "orders_triggers": [
+    {
+      "name": "batata_mark_product_sold_on_paid_order_trg",
+      "def": "CREATE TRIGGER batata_mark_product_sold_on_paid_order_trg AFTER INSERT OR UPDATE OF status ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_mark_product_sold_on_paid_order()"
+    },
+    {
+      "name": "batata_restore_product_stock_on_cancelled_order_trg",
+      "def": "CREATE TRIGGER batata_restore_product_stock_on_cancelled_order_trg AFTER UPDATE OF status ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_restore_product_stock_on_cancelled_order()"
+    },
+    {
+      "name": "batata_set_order_completed_at_trg",
+      "def": "CREATE TRIGGER batata_set_order_completed_at_trg BEFORE UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_set_order_completed_at()"
+    },
+    {
+      "name": "batata_set_order_shipped_at_trg",
+      "def": "CREATE TRIGGER batata_set_order_shipped_at_trg BEFORE UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_set_order_shipped_at()"
+    },
+    {
+      "name": "batata_wallet_order_status_trg",
+      "def": "CREATE TRIGGER batata_wallet_order_status_trg AFTER INSERT OR UPDATE OF status ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_wallet_order_status_trigger()"
+    },
+    {
+      "name": "trg_batata_consume_holds_on_order_pago",
+      "def": "CREATE TRIGGER trg_batata_consume_holds_on_order_pago AFTER UPDATE OF status, stock_units_applied ON public.orders FOR EACH ROW EXECUTE FUNCTION trg_batata_consume_holds_on_order_pago()"
+    },
+    {
+      "name": "trg_batata_orders_align_price_total_on_pago",
+      "def": "CREATE TRIGGER trg_batata_orders_align_price_total_on_pago BEFORE INSERT OR UPDATE OF status, amount_paid_cents, price_total ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_align_price_total_on_pago()"
+    },
+    {
+      "name": "trg_batata_orders_b2c_hold",
+      "def": "CREATE TRIGGER trg_batata_orders_b2c_hold BEFORE UPDATE OF status ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_set_b2c_hold_on_concluido()"
+    },
+    {
+      "name": "trg_batata_orders_bundle_no_prepay_hold",
+      "def": "CREATE TRIGGER trg_batata_orders_bundle_no_prepay_hold BEFORE INSERT OR UPDATE OF status, bundle_id, checkout_attempt_id, is_reservation ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_bundle_no_prepay_hold()"
+    },
+    {
+      "name": "trg_batata_orders_ensure_status_chat_card",
+      "def": "CREATE TRIGGER trg_batata_orders_ensure_status_chat_card AFTER UPDATE OF status ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_ensure_status_chat_card()"
+    },
+    {
+      "name": "trg_batata_orders_freeze_delivery_snapshot",
+      "def": "CREATE TRIGGER trg_batata_orders_freeze_delivery_snapshot BEFORE UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_freeze_delivery_snapshot()"
+    },
+    {
+      "name": "trg_batata_orders_guard_buyer_attribution",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_buyer_attribution BEFORE INSERT ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_buyer_attribution()"
+    },
+    {
+      "name": "trg_batata_orders_guard_buyer_cannot_self_accept",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_buyer_cannot_self_accept BEFORE INSERT OR UPDATE OF status ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_buyer_cannot_self_accept()"
+    },
+    {
+      "name": "trg_batata_orders_guard_dispute_status",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_dispute_status BEFORE INSERT OR UPDATE OF stripe_dispute_status ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_dispute_status()"
+    },
+    {
+      "name": "trg_batata_orders_guard_expiry_reason",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_expiry_reason BEFORE INSERT OR UPDATE OF expiry_reason ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_expiry_reason()"
+    },
+    {
+      "name": "trg_batata_orders_guard_finance_cols",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_finance_cols BEFORE INSERT OR UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_finance_cols()"
+    },
+    {
+      "name": "trg_batata_orders_guard_insert_rate",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_insert_rate BEFORE INSERT ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_insert_rate()"
+    },
+    {
+      "name": "trg_batata_orders_guard_live_coherence",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_live_coherence BEFORE INSERT OR UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_live_coherence()"
+    },
+    {
+      "name": "trg_batata_orders_guard_lrr_capacity",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_lrr_capacity BEFORE INSERT OR UPDATE OF quantity, status, live_item_id, buyer_id ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_lrr_capacity()"
+    },
+    {
+      "name": "trg_batata_orders_guard_money_cols",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_money_cols BEFORE INSERT OR UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_money_cols()"
+    },
+    {
+      "name": "trg_batata_orders_guard_money_columns",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_money_columns BEFORE UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_money_columns()"
+    },
+    {
+      "name": "trg_batata_orders_guard_no_reopen_cancelled",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_no_reopen_cancelled BEFORE UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_no_reopen_cancelled()"
+    },
+    {
+      "name": "trg_batata_orders_guard_no_reopen_pago",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_no_reopen_pago BEFORE UPDATE OF status ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_no_reopen_pago()"
+    },
+    {
+      "name": "trg_batata_orders_guard_offer_id_seal",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_offer_id_seal BEFORE UPDATE OF product_offer_id ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_offer_id_seal()"
+    },
+    {
+      "name": "trg_batata_orders_guard_offer_qty",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_offer_qty BEFORE INSERT ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_offer_qty()"
+    },
+    {
+      "name": "trg_batata_orders_guard_pago_amount_paid",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_pago_amount_paid BEFORE INSERT OR UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_pago_amount_paid()"
+    },
+    {
+      "name": "trg_batata_orders_guard_pago_stripe_refs",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_pago_stripe_refs BEFORE INSERT OR UPDATE OF status, amount_paid_cents, payment_method, stripe_payment_intent_id, stripe_checkout_session_id ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_pago_stripe_refs()"
+    },
+    {
+      "name": "trg_batata_orders_guard_pago_with_refund",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_pago_with_refund BEFORE INSERT OR UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_pago_with_refund()"
+    },
+    {
+      "name": "trg_batata_orders_guard_paid_status",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_paid_status BEFORE INSERT OR UPDATE OF status ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_paid_status()"
+    },
+    {
+      "name": "trg_batata_orders_guard_product_hold_capacity",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_product_hold_capacity BEFORE INSERT OR UPDATE OF status, quantity, product_id, live_id, live_item_id ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_product_hold_capacity()"
+    },
+    {
+      "name": "trg_batata_orders_guard_product_seller",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_product_seller BEFORE INSERT OR UPDATE OF product_id, seller_id ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_product_seller()"
+    },
+    {
+      "name": "trg_batata_orders_guard_proof_url",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_proof_url BEFORE INSERT OR UPDATE OF proof_url ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_proof_url()"
+    },
+    {
+      "name": "trg_batata_orders_guard_quantity_authority",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_quantity_authority BEFORE INSERT OR UPDATE OF quantity ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_quantity_authority()"
+    },
+    {
+      "name": "trg_batata_orders_guard_raffle_prize_authority",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_raffle_prize_authority BEFORE INSERT OR UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_raffle_prize_authority()"
+    },
+    {
+      "name": "trg_batata_orders_guard_reservation_expires",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_reservation_expires BEFORE INSERT OR UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_reservation_expires()"
+    },
+    {
+      "name": "trg_batata_orders_guard_shipping_seal",
+      "def": "CREATE TRIGGER trg_batata_orders_guard_shipping_seal BEFORE UPDATE OF shipping_method ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_guard_shipping_seal()"
+    },
+    {
+      "name": "trg_batata_orders_notify_dpd_phase",
+      "def": "CREATE TRIGGER trg_batata_orders_notify_dpd_phase AFTER UPDATE OF dpd_phase ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_notify_dpd_phase()"
+    },
+    {
+      "name": "trg_batata_orders_notify_order_paid",
+      "def": "CREATE TRIGGER trg_batata_orders_notify_order_paid AFTER UPDATE OF status ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_notify_order_paid()"
+    },
+    {
+      "name": "trg_batata_orders_notify_reservation",
+      "def": "CREATE TRIGGER trg_batata_orders_notify_reservation AFTER INSERT OR UPDATE OF status ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_notify_reservation_created()"
+    },
+    {
+      "name": "trg_batata_orders_notify_shipping_cycle",
+      "def": "CREATE TRIGGER trg_batata_orders_notify_shipping_cycle BEFORE UPDATE OF status ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_notify_shipping_cycle()"
+    },
+    {
+      "name": "trg_batata_orders_post_cancel_chat",
+      "def": "CREATE TRIGGER trg_batata_orders_post_cancel_chat AFTER UPDATE OF status ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_post_cancel_chat()"
+    },
+    {
+      "name": "trg_batata_orders_release_wallet_on_concluido",
+      "def": "CREATE TRIGGER trg_batata_orders_release_wallet_on_concluido AFTER UPDATE OF status ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_try_release_wallet_on_concluido()"
+    },
+    {
+      "name": "trg_batata_orders_resync_attempt_on_offer_seal",
+      "def": "CREATE TRIGGER trg_batata_orders_resync_attempt_on_offer_seal AFTER UPDATE OF product_offer_id, contract_unit_cents, contract_qty, price_total ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_resync_attempt_on_offer_seal()"
+    },
+    {
+      "name": "trg_batata_orders_retract_reservation_notifs",
+      "def": "CREATE TRIGGER trg_batata_orders_retract_reservation_notifs AFTER UPDATE OF status ON public.orders FOR EACH ROW WHEN ((old.status IS DISTINCT FROM new.status)) EXECUTE FUNCTION batata_orders_retract_reservation_notifs()"
+    },
+    {
+      "name": "trg_batata_orders_seal_contract",
+      "def": "CREATE TRIGGER trg_batata_orders_seal_contract BEFORE INSERT ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_seal_contract()"
+    },
+    {
+      "name": "trg_batata_orders_stamp_dpd_labeled",
+      "def": "CREATE TRIGGER trg_batata_orders_stamp_dpd_labeled BEFORE UPDATE OF dpd_tracking_code, dpd_label_url, dpd_created_at ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_stamp_dpd_labeled()"
+    },
+    {
+      "name": "trg_batata_orders_stamp_shipped_at_on_enviado",
+      "def": "CREATE TRIGGER trg_batata_orders_stamp_shipped_at_on_enviado BEFORE UPDATE OF status ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_stamp_shipped_at_on_enviado()"
+    },
+    {
+      "name": "trg_batata_release_holds_on_order_cancel",
+      "def": "CREATE TRIGGER trg_batata_release_holds_on_order_cancel AFTER UPDATE OF status ON public.orders FOR EACH ROW EXECUTE FUNCTION trg_batata_release_holds_on_order_cancel()"
+    },
+    {
+      "name": "trg_batata_restore_stock_on_stripe_refund",
+      "def": "CREATE TRIGGER trg_batata_restore_stock_on_stripe_refund AFTER UPDATE OF stripe_refund_id ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_restore_stock_on_stripe_refund()"
+    },
+    {
+      "name": "trg_orders_on_paid_shipping_clocks",
+      "def": "CREATE TRIGGER trg_orders_on_paid_shipping_clocks BEFORE UPDATE OF status ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_on_paid_shipping_clocks()"
+    },
+    {
+      "name": "trg_orders_ops_env_immutable",
+      "def": "CREATE TRIGGER trg_orders_ops_env_immutable BEFORE UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION batata_orders_ops_env_immutable_trg()"
+    },
+    {
+      "name": "trg_seller_trade_guard_order",
+      "def": "CREATE TRIGGER trg_seller_trade_guard_order BEFORE INSERT ON public.orders FOR EACH ROW EXECUTE FUNCTION seller_trade_guard_order_insert()"
+    }
+  ],
+  "trigger_count": 52,
+  "fns_touching_release_or_conclude": [
+    {
+      "proname": "batata_admin_resolve_dispute",
+      "calls_release": true,
+      "mentions_concluido": true
+    },
+    {
+      "proname": "batata_auto_conclude_delivery_cron",
+      "calls_release": false,
+      "mentions_concluido": true
+    },
+    {
+      "proname": "batata_generate_auto_feedback",
+      "calls_release": true,
+      "mentions_concluido": true
+    },
+    {
+      "proname": "batata_orders_set_b2c_hold_on_concluido",
+      "calls_release": false,
+      "mentions_concluido": true
+    },
+    {
+      "proname": "batata_orders_try_release_wallet_on_concluido",
+      "calls_release": true,
+      "mentions_concluido": true
+    },
+    {
+      "proname": "batata_release_orders_past_funds_hold",
+      "calls_release": true,
+      "mentions_concluido": true
+    },
+    {
+      "proname": "batata_release_wallet_on_positive_buyer_review",
+      "calls_release": true,
+      "mentions_concluido": false
+    },
+    {
+      "proname": "batata_wallet_review_trigger",
+      "calls_release": true,
+      "mentions_concluido": true
+    }
+  ],
+  "cron_concluido_snippets": [
+    "e_refund_id), ''), '') = ''\n    order by o.created_at\n    limit v_lim\n  loop\n    update public.orders\n    set status = 'concluido'\n    where id = r.id\n      and lower(coalesce(status, '')) in ('enviado', 'entregue');\n    if found then\n      v_n := v_n + 1;\n    end if;\n  end loop;\n\n  return jsonb_bui"
+  ],
+  "release_requires_cents_or_pi": true,
+  "verdict": "Cron does not call release. Orphans have null cents / no PI / no session → release would no-op even after concluido. Seller wallet already under_review blocks LIVE payout debit. Residual risk only if a separate app path credits on concluido without authority — not found in cron."
+}

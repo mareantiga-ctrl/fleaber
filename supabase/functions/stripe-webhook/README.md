@@ -1,28 +1,36 @@
-# stripe-webhook (SEC-005)
+# stripe-webhook
 
-## O que faz
+When Stripe confirms payment, this edge settles the same way as the return URL
+(`create-payment-intent` / `create-live-tip-checkout`). The app redirect stays;
+the webhook is the safety net.
 
-Quando Stripe confirma `payment_status=paid`, esta edge chama o **mesmo** settle que o return URL GET (`create-payment-intent` ou `create-live-tip-checkout`).
+## Authorized project (Mission 310)
 
-O redirect da app **não foi removido** — o webhook é rede de segurança.
+**Only production** `bpmpkzwnrbmuqnhgdscf` for ops / delivery.
 
-## Setup staging
+```powershell
+powershell -File tool/deploy_edge_functions_safe.ps1 `
+  -ProjectRef bpmpkzwnrbmuqnhgdscf `
+  -Functions stripe-webhook
+```
 
-1. Deploy:
-   ```bash
-   npx supabase functions deploy stripe-webhook --project-ref fxdknzrqjenzqcvnwqqq
-   ```
-2. No Stripe Dashboard (test) → Developers → Webhooks → Add endpoint:
-   - URL: `https://fxdknzrqjenzqcvnwqqq.supabase.co/functions/v1/stripe-webhook`
-   - Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`
-3. Copiar o signing secret (`whsec_…`) e:
-   ```bash
-   npx supabase secrets set STRIPE_WEBHOOK_SECRET=whsec_… --project-ref fxdknzrqjenzqcvnwqqq
-   ```
-4. QA: `APP-SEC-005` em `tool/SECURITY_QA_RETEST.md`
+- URL: `https://bpmpkzwnrbmuqnhgdscf.supabase.co/functions/v1/stripe-webhook`
+- Stripe **TEST** webhook secret in CredMan / Supabase secrets (NO-GO: no LIVE money moves).
+- Drift guard: `tool/reports/mission-308.2/A1/tests/webhook_drift_guard.ps1` (repo must match PROD before deploy).
 
-## Anti-regressão
+**Do not** deploy from this README into the test project `fxdknzrqjenzqcvnwqqq`.
+That project is for backup/isolate only — never a silent fallback for delivery.
 
-- Compra normal com return URL continua igual
-- Trigger de stock só decrementa na **mudança** para `pago` (re-settle seguro)
-- Mensagens de chat de pagamento já evitam duplicados quando possível
+## Events (minimum)
+
+- `checkout.session.completed`
+- `checkout.session.async_payment_succeeded`
+- `payment_intent.succeeded`
+- `charge.refunded`
+- dispute / refund families as configured in PROD
+
+## Anti-regression
+
+- Normal purchase + return URL still works
+- Stock trigger only on transition to `pago`
+- Payment chat messages stay de-duplicated when possible

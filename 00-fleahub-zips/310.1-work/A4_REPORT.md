@@ -14,7 +14,7 @@ Primary Phase 1 artifact: [`A4_INDEPENDENT_PASS.md`](./A4_INDEPENDENT_PASS.md)
 | Phase | State |
 |---|---|
 | **Phase 1** independent hunt | **COMPLETE** |
-| **Phase 2** peer review + fails table + FINAL zip help | **HOLD** — waiting formal `A1_REPORT.md` / `A2_REPORT.md` / `A3_REPORT.md` under `310.1-work/` |
+| **Phase 2** peer review + fails table + FINAL zip help | **HOLD** — A2 formal report **intake noted**; still waiting formal `A1_REPORT.md` + `A3_REPORT.md` |
 
 ---
 
@@ -35,7 +35,7 @@ Primary Phase 1 artifact: [`A4_INDEPENDENT_PASS.md`](./A4_INDEPENDENT_PASS.md)
 |---|---|---|
 | **A1** | TEST isolation incomplete — source tip + staging env + CLI ref + CredMan TEST Stripe + script/README bypasses | `A4_INDEPENDENT_PASS.md` §2 B1–B9, B12 |
 | **A3** | Buyer not on APK 3100; local Hub cache stale vs live | Devices adb · buyer APK SHA `6A109D02…` · local JS size |
-| **A2** | Watch only until report — keep `48fbe3f2` OPEN; holds 128.45/14.15; no fake money | Mission 310 HANDOFF carry |
+| **A2** | Intake only (not accepted) — claims `48fbe3f2` sealed `cancelado_reembolsado` w/o confirm receipt; holds kept; cron 0→0→0 | `A2_REPORT.md` + provas — Phase 2 cross-check |
 | **C1** | No C3 PASS / no GO / no matrix rewrite / assemble FINAL only after Phase 2 | This report |
 
 ---
@@ -52,9 +52,9 @@ Primary Phase 1 artifact: [`A4_INDEPENDENT_PASS.md`](./A4_INDEPENDENT_PASS.md)
 
 | Agent | Artifact seen | Notes |
 |---|---|---|
-| A1 | `provas/A1_3101_TEST_REF_INVENTORY.csv` + `CRITICAL.csv` | String inventory only; CRITICAL lists `supabase.dart` under both refs — noise |
-| A2 | no `310.1-work/A2_REPORT.md` yet | — |
-| A3 | no `310.1-work/` yet; device USB buyer online | Unblocks install retry |
+| A1 | `provas/A1_3101_TEST_REF_*.csv` only — **no** `A1_REPORT.md` | Still required for Phase 2 |
+| A2 | `A2_REPORT.md` + `A2/provas/*` · PR **#15** | **Ready — intake noted.** Claims: Stripe TEST CredMan restored; 37.50/52.98 release-safe; 205.70 Stripe orphans documented no BD invent; ledger `error=6` annotated (`0b76fb11` not refund); `48fbe3f2`+`0dd0e95e` → `cancelado_reembolsado` via official finalize **no confirm receipt**; cron real 0→0→0; holds 128.45/14.15 kept; **NO-GO**. Phase 2 must re-probe provas vs PROD. |
+| A3 | evidence under `A3/a3-evidence/` + `DEVICE_CLAIM_A3.txt` — **no** `A3_REPORT.md` | Partial WIP; formal report still required |
 
 ---
 
@@ -63,13 +63,14 @@ Primary Phase 1 artifact: [`A4_INDEPENDENT_PASS.md`](./A4_INDEPENDENT_PASS.md)
 - [x] No matrix CSV write  
 - [x] No #60  
 - [x] No C3 mobilize  
-- [x] No receipt confirm `48fbe3f2`  
+- [x] No receipt confirm `48fbe3f2` (A2 claims finalize without it — Phase 2 verify)  
 - [x] No secrets in docs (names/SHAs only)  
 - [x] NO-GO + C1 ≠ C3 PASS explicit  
-- [x] Prefer worktree (`fleaber-a4-3101`) — shared main checkout was hijacked by A2 branch
+- [x] Prefer worktree (`fleaber-a4-3101`) — shared main checkout was hijacked by A2 branch  
+- [x] Phase 2 not started on A2 alone
 
 ---
 
 ## Next A4 action
 
-On appearance of A1+A2+A3 formal reports → Phase 2 integrated review → update this file + `HANDOFF_C3.md` + assist FINAL zip.
+**HOLD** until formal **A1_REPORT.md** + **A3_REPORT.md** join A2 → then Phase 2 integrated review → update this file + `HANDOFF_C3.md` + assist FINAL zip.

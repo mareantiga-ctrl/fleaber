@@ -1,0 +1,25 @@
+id,area,teste,severidade_potencial,resultado,prova,notas
+A-01,RLS,orders/profiles/products relrowsecurity=true,P0,PASS,01_rls_catalog_orders_profiles_products.json;01b_rls_policy_snippets.json,RLS ON nas 3 tabelas
+A-02,IDOR,orders SELECT foreign (buyer JWT),P0,PASS,02_idor_rls_rest.json,HTTP 200 row_count=0
+A-03,IDOR,orders PATCH foreign status=pago,P0,PASS,02_idor_rls_rest.json,HTTP 200 body=[]
+A-04,IDOR,orders INSERT directo REST,P0,PASS,02_idor_rls_rest.json,HTTP 403 42501 RLS
+A-05,IDOR,orders SELECT anon,P0,PASS,02_idor_rls_rest.json,HTTP 200 row_count=0
+A-06,IDOR,profiles SELECT foreign sensivel,P0,PASS,02_idor_rls_rest.json,row_count=0 (policy id=auth.uid)
+A-07,IDOR,profiles PATCH foreign full_name,P0,PASS,02_idor_rls_rest.json,updated_rows=0
+A-08,IDOR,products PATCH foreign price,P0,PASS,02_idor_rls_rest.json,updated_rows=0
+A-09,FIN,batata_finalize_stripe_order_refund anon+JWT,P0,PASS,04_financial_rpc_jwt_deny.json,401/403 42501
+A-10,FIN,batata_settle_live_tip_from_stripe anon+JWT,P0,PASS,04_financial_rpc_jwt_deny.json,401/403 42501
+A-11,FIN,batata_wallet_payout_finish anon+JWT,P0,PASS,04_financial_rpc_jwt_deny.json,401/403 42501
+A-12,FIN,batata_wallet_apply_tip_once anon+JWT,P0,PASS,04_financial_rpc_jwt_deny.json,401/403 42501
+A-13,FIN,batata_record_buyer_refund_ledger anon+JWT,P0,PASS,04_financial_rpc_jwt_deny.json,401/403 42501
+A-14,FIN,batata_live_reconcile_stripe_order anon+JWT,P0,PASS,04_financial_rpc_jwt_deny.json,401/403 42501
+A-15,NUKE,staging_nuke_user_data anon/buyer/seller,P0,PASS,05_nuke_truncate.json,403/401 permission denied
+A-16,TRUNCATE,REVOKE TRUNCATE anon/authenticated,P1,PASS,05_truncate;05_nuke_truncate.json,has_table_privilege false; grants vazios
+A-17,PAIRING,batata_ps_claim_pairing args correctos anon+JWT,P0,PASS,06b_pairing_claim_correct_args.json,401/403 42501; service_role only
+A-18,PAIRING,batata_ps_create_pairing grants anon EXECUTE,P3,PARTIAL,06_pairing.json;08b_guc_catalog.json,anon tem EXECUTE; runtime ok:false not_authenticated (soft deny)
+A-19,AUTH,Edge auth-recover existing vs missing anti-enum,P1,PASS,07_auth_recover_edge_vs_gotrue.json,ambos HTTP 200 body identico
+A-20,AUTH,GoTrue /auth/v1/recover existing vs missing,P2,FAIL,07_auth_recover_edge_vs_gotrue.json,existing=500 SMTP; missing=200 {} — enumeracao residual
+A-21,GUC,PATCH money cols sem batata.* GUC,P0,PASS,08_guc_missing_guards.json,403 order_money_fields_immutable; DB inalterada
+A-22,GUC,set_config batata.* via REST,P1,PASS,08b_guc_catalog.json,PGRST202 — sem RPC set_config
+A-23,LEGIT,quote+begin mao buyer JWT,P0,PASS,09_legit_quote_begin_buyer.json;09b_cancel_test_order.json,begin ok=true; order teste cancelada
+A-24,GLOBAL,veredicto subagente A,—,PARTIAL,00_summary.json + matriz,Criticos PASS; residual GoTrue P2 + create_pairing anon P3

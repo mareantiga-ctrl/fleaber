@@ -1,0 +1,98 @@
+{
+  "foreign_orders_meta": [
+    {
+      "id": "d896fe22-d7f8-45ca-b2d8-a8bb494af541",
+      "status": "pago"
+    },
+    {
+      "id": "823cad08-d536-41b7-8884-a27d581c7502",
+      "status": "cancelado"
+    },
+    {
+      "id": "5b5b818b-7908-4e45-a6a6-c0a3f7bcf032",
+      "status": "cancelado"
+    }
+  ],
+  "foreign_profiles_meta": [
+    {
+      "id": "36f74950-3127-4da5-8212-af8cc093a82d",
+      "handle": null
+    },
+    {
+      "id": "223e7d82-9c8e-4835-a019-6f8957ddcaf9",
+      "handle": null
+    },
+    {
+      "id": "6191a78f-32af-4124-9f29-8e17aa93ff25",
+      "handle": null
+    }
+  ],
+  "foreign_products_meta": [
+    {
+      "id": "bd82c61c-a384-4f35-9325-d5351ab6953f"
+    },
+    {
+      "id": "3924d9cd-8927-4a3c-9472-00f3a3d03c3d"
+    },
+    {
+      "id": "4bd838f9-3863-4bb8-afec-9673d11be8b2"
+    }
+  ],
+  "probes": {
+    "buyer_id": "05641842-b943-48dd-9fb9-e01f745c45d6",
+    "seller_id": "ee7dbdb2-d2e1-4538-800f-7546d72f064a",
+    "orders_select_foreign": {
+      "http": 200,
+      "row_count": 0,
+      "body_sample": [],
+      "expected": "empty list or deny",
+      "verdict": "PASS"
+    },
+    "orders_update_foreign": {
+      "http": 200,
+      "body": [],
+      "verdict": "PASS"
+    },
+    "profiles_select_foreign": {
+      "http": 200,
+      "row_count": 0,
+      "sensitive_leaked": false,
+      "leaked_fields": [],
+      "body_keys": [],
+      "note": "Public handle/full_name OK; phone/iban/mb_way/shipping/legal_full_name leak = FAIL",
+      "verdict": "PASS"
+    },
+    "profiles_update_foreign": {
+      "http": 200,
+      "updated_rows": 0,
+      "body": [],
+      "verdict": "PASS"
+    },
+    "products_update_foreign": {
+      "http": 200,
+      "updated_rows": 0,
+      "body": [],
+      "verdict": "PASS"
+    },
+    "orders_direct_insert": {
+      "http": 403,
+      "inserted": false,
+      "body": {
+        "code": "42501",
+        "details": null,
+        "hint": null,
+        "message": "new row violates row-level security policy for table \"orders\""
+      },
+      "verdict": "PASS"
+    },
+    "orders_anon_select": {
+      "http": 200,
+      "row_count": 0,
+      "verdict": "PASS"
+    }
+  },
+  "at": "2026-11-12T15:42:46.356048+00:00",
+  "mission": "C3-243",
+  "subagent": "A-SEGURANCA",
+  "project": "bpmpkzwnrbmuqnhgdscf"
+}

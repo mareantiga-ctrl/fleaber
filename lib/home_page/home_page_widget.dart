@@ -1,9 +1,17 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:google_fonts/google_fonts.dart';
+
 import '/auth/supabase_auth/auth_util.dart';
 import '/backend/supabase/supabase.dart';
 import '/flutter_flow/flutter_flow_icon_button.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/favorites_util.dart';
+import '/hub/hub_account_routes.dart';
 import '/index.dart';
 import '/marketplace_feed_refresh.dart';
 import '/order_cancel_eligibility.dart';
@@ -16,14 +24,12 @@ import '/utils/fleaber_radius.dart';
 import '/utils/fleaber_elevation.dart';
 import '/utils/fleaber_grid_spacing.dart';
 import '/utils/seller_vacation_mode.dart';
+import '/utils/seller_professional.dart';
+import '/utils/live_catalog_stock_service.dart';
 import '/widgets/marketplace_product_card.dart';
-import 'dart:async';
-import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '/utils/fleaber_logger.dart';
 import '/utils/seller_staff_service.dart';
 import '/widgets/helper_pending_invites_banner.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'home_page_model.dart';
 export 'home_page_model.dart';
 
@@ -68,7 +74,6 @@ class _HomePageWidgetState extends State<HomePageWidget>
   Timer? _batataBellResyncTimer;
   Timer? _liveFeedSearchDebounce;
   Timer? _marketplaceSearchDebounce;
-  Timer? _liveFeedRefreshDebounce;
   static const _kBellClearedPrefsKey = 'batata_home_bell_cleared_at_v1';
 
   DateTime? _notificationBellClearedAt;
@@ -110,16 +115,19 @@ class _HomePageWidgetState extends State<HomePageWidget>
     super.initState();
     _model = createModel(context, () => HomePageModel());
     _homeTabController = TabController(length: 2, vsync: this);
+    // C10 B-F3: sync IndexedStack as soon as the tab index changes (not only
+    // after the indicator animation). Waiting left Diretos/GRAVADO hittable
+    // while Marketplace was already selected in the TabBar.
     _homeTabController.addListener(() {
-      if (!_homeTabController.indexIsChanging &&
-          _homeTabController.index != _homeTabIndex) {
-        setState(() => _homeTabIndex = _homeTabController.index);
+      final idx = _homeTabController.index;
+      if (idx != _homeTabIndex) {
+        setState(() => _homeTabIndex = idx);
       }
     });
     homeFavoritesUiRefreshTick.addListener(_onHomeFavoritesUiReload);
     favoritesUiRefreshTick.addListener(_onFavoritesCountUiReload);
     notificationBadgeRefreshTick.addListener(_onNotificationBadgeTick);
-    liveFeedRefreshTick.addListener(_onLiveFeedRefreshTick);
+    // liveFeedRefreshTick: só a grelha escuta — evita recarga dupla na Home.
 
     _model.textController ??= TextEditingController();
     _model.textFieldFocusNode ??= FocusNode();
@@ -145,6 +153,8 @@ class _HomePageWidgetState extends State<HomePageWidget>
 
   void _logBell(String message, [Map<String, Object?>? data]) {
     debugPrint('[FleaberBell] $message${data == null ? '' : ' $data'}');
+    // ui_badge corre no build da Home — não enviar a app_logs (matava a app).
+    if (message == 'ui_badge' || message == 'tick_while_suppressed') return;
     unawaited(
       FleaberLogger.instance.event('home.bell.$message', {
         if (data != null) ...data,
@@ -206,29 +216,19 @@ class _HomePageWidgetState extends State<HomePageWidget>
   void dispose() {
     _liveFeedSearchDebounce?.cancel();
     _marketplaceSearchDebounce?.cancel();
-    _liveFeedRefreshDebounce?.cancel();
     _batataBellResyncTimer?.cancel();
     _homeTabController.dispose();
     homeFavoritesUiRefreshTick.removeListener(_onHomeFavoritesUiReload);
     favoritesUiRefreshTick.removeListener(_onFavoritesCountUiReload);
     notificationBadgeRefreshTick.removeListener(_onNotificationBadgeTick);
-    liveFeedRefreshTick.removeListener(_onLiveFeedRefreshTick);
     routeObserver.unsubscribe(this);
     _model.dispose();
 
     super.dispose();
   }
 
-  void _onLiveFeedRefreshTick() {
-    if (!mounted) return;
-    _liveFeedRefreshDebounce?.cancel();
-    _liveFeedRefreshDebounce = Timer(const Duration(milliseconds: 600), () {
-      if (!mounted) return;
-      unawaited(_refreshLiveFeed());
-    });
-  }
-
-  /// Recarrega grelha Diretos — sem voltar a incrementar [liveFeedRefreshTick].
+  /// Recarrega grelha Diretos (pull-to-refresh). A grelha já escuta
+  /// [liveFeedRefreshTick] — não duplicar o listener aqui.
   Future<void> _refreshLiveFeed() async {
     if (_liveFeedReloadInFlight) return;
     _liveFeedReloadInFlight = true;
@@ -307,15 +307,7 @@ class _HomePageWidgetState extends State<HomePageWidget>
       });
     }());
     clearBatataReservationNotificationBellPing();
-    context.pushNamed(
-      ListaConversasWidget.routeName,
-      queryParameters: {
-        'initialTab': serializeParam(
-          'notificacoes',
-          ParamType.String,
-        ),
-      }.withoutNulls,
-    );
+    HubAccountRoutes.openNotificacoes(context);
   }
 
   void _onHomeFavoritesUiReload() {
@@ -335,10 +327,14 @@ class _HomePageWidgetState extends State<HomePageWidget>
     requestMarketplaceFeedRefresh();
     requestHomeFavoritesUiReload();
     requestLiveFeedRefresh();
-    setState(() => _headerProfileFuture = _loadHeaderProfile());
+    if (!mounted) return;
+    setState(() {
+      _headerProfileFuture = _loadHeaderProfile();
+    });
   }
 
-  Future<void> _showCreateBottomSheet() => FleaberCreateSheet.show(context);
+  Future<void> _showCreateBottomSheet([BuildContext? anchor]) =>
+      FleaberCreateSheet.show(context, anchorContext: anchor ?? context);
 
   String _formatMarketplacePrice(ProductsRow row) {
     final p = row.price;
@@ -451,12 +447,12 @@ class _HomePageWidgetState extends State<HomePageWidget>
 
   Future<Map<String, double>> _loadSellerRatings(List<String> sellerIds) async {
     if (sellerIds.isEmpty) return const {};
-    final rows = await _homeFallback<List<ReviewsRow>>(
-      ReviewsTable().queryRows(
+    final rows = await _homeFallback<List<ReviewsPublicRatingsRow>>(
+      ReviewsPublicRatingsTable().queryRows(
         queryFn: (q) => q.inFilter('target_id', sellerIds),
         limit: 400,
       ),
-      const <ReviewsRow>[],
+      const <ReviewsPublicRatingsRow>[],
     );
     final grouped = <String, List<int>>{};
     for (final row in rows) {
@@ -536,9 +532,13 @@ class _HomePageWidgetState extends State<HomePageWidget>
     final rows = await _homeFallback<List<ProductsRow>>(
       ProductsTable().queryRows(
         queryFn: (q) {
+          // C10-214-F-002: mesmos filtros base que hub_products_public.
+          // (sellable/held filtrado abaixo; drafts e QA unlisted fora.)
           var query = q
               .eq('list_on_marketplace', true)
-              .eq('is_sold', false);
+              .eq('is_sold', false)
+              .eq('is_draft', false)
+              .gt('quantity', 0);
           if (search.isNotEmpty) {
             query = query.ilike('title', '%$search%');
           }
@@ -561,7 +561,9 @@ class _HomePageWidgetState extends State<HomePageWidget>
             .inFilter('status', [
               'reservado',
               'pago',
+              'premio_rifa',
               'enviado',
+              'concluido',
               'pedido_devolucao',
               'em_devolucao',
             ]),
@@ -574,9 +576,45 @@ class _HomePageWidgetState extends State<HomePageWidget>
         .map((o) => o.productId)
         .whereType<String>()
         .toSet();
-    final visible = rows
-        .where((p) => p.id != null && !blocked.contains(p.id))
-        .toList();
+    // Stock live/rifa: se Disp.=0 (hold ou prémio), some do marketplace
+    // como uma compra normal — não esperar abrir o PDP.
+    // Concorrência limitada + timeout: 40 RPCs em paralelo saturavam a rede
+    // no telemóvel e a Home/Mensagens/Perfil ficavam sem resposta.
+    final availById = <String, int>{};
+    const chunkSize = 6;
+    for (var start = 0; start < ids.length; start += chunkSize) {
+      final end = math.min(start + chunkSize, ids.length);
+      final chunk = ids.sublist(start, end);
+      final snaps = await _homeFallback<List<LiveCatalogStockSnapshot?>>(
+        Future.wait(
+          chunk.map(
+            (id) => LiveCatalogStockService.fetchForMarketplaceProduct(id)
+                .timeout(
+                  const Duration(seconds: 5),
+                  onTimeout: () => null,
+                )
+                .catchError((_) => null),
+          ),
+        ),
+        List<LiveCatalogStockSnapshot?>.filled(chunk.length, null),
+      );
+      for (var i = 0; i < chunk.length; i++) {
+        final snap = snaps[i];
+        if (snap != null && snap.raffleHoldQty > 0) {
+          // Só filtrar por live quando há hold de rifa; senão products.quantity.
+          availById[chunk[i]] = snap.availableQty;
+        }
+      }
+    }
+    final visible = rows.where((p) {
+      if (p.id == null) return false;
+      if (p.isSold || p.quantity <= 0) return false;
+      final avail = availById[p.id!];
+      if (avail != null && avail < 1) return false;
+      if (!blocked.contains(p.id)) return true;
+      // BATATA multi-qty: encomenda paga não esconde do feed com stock restante.
+      return p.quantity > 0;
+    }).toList();
     final sellerIds = visible.map((p) => p.sellerId).whereType<String>();
     final onVacation = await _homeFallback<Set<String>>(
       SellerVacationMode.sellerIdsOnVacation(sellerIds),
@@ -586,12 +624,14 @@ class _HomePageWidgetState extends State<HomePageWidget>
   }
 
   Widget _buildHomeSearchField({
+    Key? key,
     required TextEditingController controller,
     required FocusNode focusNode,
     required String hintText,
     String? Function(String?)? validator,
   }) {
     return Container(
+      key: key,
       width: double.infinity,
       child: TextFormField(
         controller: controller,
@@ -745,7 +785,15 @@ class _HomePageWidgetState extends State<HomePageWidget>
                 ),
               );
             }
-            return FleaberRefresh(
+            return FutureBuilder<Map<String, SellerTradePublicInfo>>(
+              future: SellerProfessionalCache.warm(
+                rows
+                    .map((p) => p.sellerId ?? '')
+                    .where((id) => id.isNotEmpty),
+              ),
+              builder: (context, proSnap) {
+                final proMap = proSnap.data ?? const {};
+                return FleaberRefresh(
               onRefresh: () async {
                 requestMarketplaceFeedRefresh();
                 await Future<void>.delayed(const Duration(milliseconds: 500));
@@ -779,6 +827,8 @@ class _HomePageWidgetState extends State<HomePageWidget>
                             : product.favoritesCount;
                         final isOwnListing = product.sellerId != null &&
                             product.sellerId == currentUserUid;
+                        final pro = proMap[product.sellerId ?? ''] ??
+                            SellerProfessionalCache.peek(product.sellerId ?? '');
                         return MarketplaceProductCard(
                           title: valueOrDefault<String>(product.title, 'Artigo'),
                           stateLabel: product.state,
@@ -786,6 +836,10 @@ class _HomePageWidgetState extends State<HomePageWidget>
                           imageUrl: _firstProductImageUrl(product),
                           favoritesCount: favoriteCount,
                           isFavorited: isFavorited,
+                          showProfessionalBadge:
+                              pro?.showProfessionalBadge == true,
+                          professionalVerified:
+                              pro?.professionalVerified == true,
                           onFavoriteTap: isOwnListing
                               ? null
                               : () => _toggleFavoriteForProduct(product),
@@ -806,9 +860,11 @@ class _HomePageWidgetState extends State<HomePageWidget>
                 ],
               ),
             );
+              },
+            );
           },
         ),
-        );
+      );
       },
     );
   }
@@ -828,7 +884,6 @@ class _HomePageWidgetState extends State<HomePageWidget>
           automaticallyImplyLeading: false,
           title: Row(
             mainAxisSize: MainAxisSize.max,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
                 'Fleaber',
@@ -847,6 +902,7 @@ class _HomePageWidgetState extends State<HomePageWidget>
                           FlutterFlowTheme.of(context).headlineMedium.fontStyle,
                     ),
               ),
+              const Spacer(),
               Row(
                 mainAxisSize: MainAxisSize.max,
                 children: [
@@ -872,37 +928,41 @@ class _HomePageWidgetState extends State<HomePageWidget>
                                   _notificationBellClearedAt?.toIso8601String(),
                             });
                           }
-                      return Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          FlutterFlowIconButton(
-                            borderColor: Colors.transparent,
-                            borderRadius: 20.0,
-                            borderWidth: 1.0,
-                            buttonSize: 40.0,
-                            icon: const Icon(
-                              Icons.notifications_none,
-                              color: Color(0xFF101518),
-                              size: 24.0,
+                      return Semantics(
+                        button: true,
+                        label: 'Notificações',
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            FlutterFlowIconButton(
+                              borderColor: Colors.transparent,
+                              borderRadius: 20.0,
+                              borderWidth: 1.0,
+                              buttonSize: 40.0,
+                              icon: const Icon(
+                                Icons.notifications_none,
+                                color: Color(0xFF101518),
+                                size: 24.0,
+                              ),
+                              onPressed: _onNotificationBellTap,
                             ),
-                            onPressed: _onNotificationBellTap,
-                          ),
-                          if (hasUnread)
-                            const Positioned(
-                              right: 8,
-                              top: 7,
-                              child: SizedBox(
-                                width: 8,
-                                height: 8,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: FleaberColors.danger,
-                                    shape: BoxShape.circle,
+                            if (hasUnread)
+                              const Positioned(
+                                right: 8,
+                                top: 7,
+                                child: SizedBox(
+                                  width: 8,
+                                  height: 8,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: FleaberColors.danger,
+                                      shape: BoxShape.circle,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       );
                         },
                       );
@@ -922,7 +982,7 @@ class _HomePageWidgetState extends State<HomePageWidget>
                   ),
                 ].divide(SizedBox(width: 12.0)),
               ),
-            ].divide(SizedBox(width: 8.0)),
+            ],
           ),
           actions: [],
           centerTitle: false,
@@ -957,6 +1017,7 @@ class _HomePageWidgetState extends State<HomePageWidget>
                         alignment: Alignment.topCenter,
                         children: [
                           _buildHomeSearchField(
+                            key: const ValueKey<String>('home_search_lives'),
                             controller: _model.textController!,
                             focusNode: _model.textFieldFocusNode!,
                             hintText: 'Procurar vendedora...',
@@ -964,6 +1025,7 @@ class _HomePageWidgetState extends State<HomePageWidget>
                                 ?.asValidator(context),
                           ),
                           _buildHomeSearchField(
+                            key: const ValueKey<String>('home_search_market'),
                             controller: _model.marketplaceSearchController!,
                             focusNode: _model.marketplaceSearchFocusNode!,
                             hintText: 'Procurar artigo...',
@@ -1015,55 +1077,83 @@ class _HomePageWidgetState extends State<HomePageWidget>
                       ),
                     ),
                     Expanded(
+                      // C10 B-F3 / P1-MKT-CARD-OPENS-GRAVADO: IndexedStack keeps
+                      // both tabs alive (keepAlive live feed) but inactive tab
+                      // must not receive pointers or a11y activation — otherwise
+                      // Marketplace card taps can open a GRAVADO player.
                       child: IndexedStack(
                         index: _homeTabIndex,
                         children: [
-                          FleaberRefresh(
-                            onRefresh: _refreshLiveFeed,
-                            child: SingleChildScrollView(
-                              physics: const AlwaysScrollableScrollPhysics(
-                                parent: ClampingScrollPhysics(),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsetsDirectional.fromSTEB(
-                                  16.0,
-                                  4.0,
-                                  16.0,
-                                  0.0,
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'A decorrer agora',
-                                      style: FlutterFlowTheme.of(context)
-                                          .labelMedium
-                                          .override(
-                                            font: GoogleFonts.inter(
-                                              fontWeight: FontWeight.w600,
-                                              fontStyle:
-                                                  FlutterFlowTheme.of(context)
-                                                      .labelMedium
-                                                      .fontStyle,
-                                            ),
-                                            color: const Color(0xFF007782),
-                                            fontSize: 13.0,
-                                            letterSpacing: 0.0,
-                                            fontWeight: FontWeight.w600,
-                                            fontStyle:
-                                                FlutterFlowTheme.of(context)
-                                                    .labelMedium
-                                                    .fontStyle,
-                                          ),
+                          ExcludeSemantics(
+                            excluding: _homeTabIndex != 0,
+                            child: IgnorePointer(
+                              ignoring: _homeTabIndex != 0,
+                              child: TickerMode(
+                                enabled: _homeTabIndex == 0,
+                                child: FleaberRefresh(
+                                  onRefresh: _refreshLiveFeed,
+                                  child: SingleChildScrollView(
+                                    physics:
+                                        const AlwaysScrollableScrollPhysics(
+                                      parent: ClampingScrollPhysics(),
                                     ),
-                                    const SizedBox(height: 10),
-                                    _buildLiveFeedSection(context),
-                                  ],
+                                    child: Padding(
+                                      padding:
+                                          const EdgeInsetsDirectional.fromSTEB(
+                                        16.0,
+                                        4.0,
+                                        16.0,
+                                        0.0,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'A decorrer agora',
+                                            style: FlutterFlowTheme.of(context)
+                                                .labelMedium
+                                                .override(
+                                                  font: GoogleFonts.inter(
+                                                    fontWeight: FontWeight.w600,
+                                                    fontStyle:
+                                                        FlutterFlowTheme.of(
+                                                                context)
+                                                            .labelMedium
+                                                            .fontStyle,
+                                                  ),
+                                                  color:
+                                                      const Color(0xFF007782),
+                                                  fontSize: 13.0,
+                                                  letterSpacing: 0.0,
+                                                  fontWeight: FontWeight.w600,
+                                                  fontStyle:
+                                                      FlutterFlowTheme.of(
+                                                              context)
+                                                          .labelMedium
+                                                          .fontStyle,
+                                                ),
+                                          ),
+                                          const SizedBox(height: 10),
+                                          _buildLiveFeedSection(context),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                          _buildMarketplaceTab(context),
+                          ExcludeSemantics(
+                            excluding: _homeTabIndex != 1,
+                            child: IgnorePointer(
+                              ignoring: _homeTabIndex != 1,
+                              child: TickerMode(
+                                enabled: _homeTabIndex == 1,
+                                child: _buildMarketplaceTab(context),
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -1082,224 +1172,215 @@ class _HomePageWidgetState extends State<HomePageWidget>
                     padding: EdgeInsetsDirectional.fromSTEB(0.0, 0.0, 0.0, 8.0),
                     child: Row(
                       mainAxisSize: MainAxisSize.max,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Expanded(
-                          child: Row(
-                            mainAxisSize: MainAxisSize.max,
-                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                            children: [
-                              InkWell(
-                                splashColor: Colors.transparent,
-                                focusColor: Colors.transparent,
-                                hoverColor: Colors.transparent,
-                                highlightColor: Colors.transparent,
-                                onTap: () async {
-                                  context.pushNamed(HomePageWidget.routeName);
-                                },
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.home_rounded,
-                                      color: Color(0xFF007782),
-                                      size: 24.0,
-                                    ),
-                                    Text(
-                                      'Início',
-                                      style: FlutterFlowTheme.of(context)
-                                          .labelSmall
-                                          .override(
-                                            font: GoogleFonts.inter(
-                                              fontWeight: FontWeight.w500,
-                                              fontStyle:
-                                                  FlutterFlowTheme.of(context)
-                                                      .labelSmall
-                                                      .fontStyle,
-                                            ),
-                                            color: Color(0xFF007782),
-                                            fontSize: 11.0,
-                                            letterSpacing: 0.0,
-                                            fontWeight: FontWeight.w500,
-                                            fontStyle:
-                                                FlutterFlowTheme.of(context)
-                                                    .labelSmall
-                                                    .fontStyle,
-                                          ),
-                                    ),
-                                  ].divide(SizedBox(height: 4.0)),
+                          child: InkWell(
+                            splashColor: Colors.transparent,
+                            focusColor: Colors.transparent,
+                            hoverColor: Colors.transparent,
+                            highlightColor: Colors.transparent,
+                            onTap: () async {
+                              context.pushNamed(HomePageWidget.routeName);
+                            },
+                            child: Column(
+                              mainAxisSize: MainAxisSize.max,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.home_rounded,
+                                  color: Color(0xFF007782),
+                                  size: 24.0,
                                 ),
-                              ),
-                              InkWell(
-                                splashColor: Colors.transparent,
-                                focusColor: Colors.transparent,
-                                hoverColor: Colors.transparent,
-                                highlightColor: Colors.transparent,
-                                onTap: () async {
-                                  context
-                                      .pushNamed(ListaConversasWidget.routeName);
-                                },
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    ValueListenableBuilder<int>(
-                                      valueListenable:
-                                          notificationBadgeRefreshTick,
-                                      builder: (context, _, __) {
-                                        return FutureBuilder<
-                                            List<ChatMessagesRow>>(
-                                          future:
-                                              _unreadMessagesFutureForTick(),
-                                          builder: (context, msgSnapshot) {
-                                            final hasUnread =
-                                                (msgSnapshot.data ?? const [])
-                                                    .isNotEmpty;
-                                            return Stack(
-                                              clipBehavior: Clip.none,
-                                              children: [
-                                                Icon(
-                                                  Icons.chat_bubble_outline,
-                                                  color: Color(0xFF57636C),
-                                                  size: 24.0,
-                                                ),
-                                                if (hasUnread)
-                                                  const Positioned(
-                                                    right: -2,
-                                                    top: -2,
-                                                    child: SizedBox(
-                                                      width: 8,
-                                                      height: 8,
-                                                      child: DecoratedBox(
-                                                        decoration:
-                                                            BoxDecoration(
-                                                          color:
-                                                              FleaberColors
-                                                                  .danger,
-                                                          shape:
-                                                              BoxShape.circle,
-                                                        ),
-                                                      ),
+                                Text(
+                                  'Início',
+                                  style: FlutterFlowTheme.of(context)
+                                      .labelSmall
+                                      .override(
+                                        font: GoogleFonts.inter(
+                                          fontWeight: FontWeight.w500,
+                                          fontStyle: FlutterFlowTheme.of(
+                                                  context)
+                                              .labelSmall
+                                              .fontStyle,
+                                        ),
+                                        color: Color(0xFF007782),
+                                        fontSize: 11.0,
+                                        letterSpacing: 0.0,
+                                        fontWeight: FontWeight.w500,
+                                        fontStyle: FlutterFlowTheme.of(context)
+                                            .labelSmall
+                                            .fontStyle,
+                                      ),
+                                ),
+                              ].divide(SizedBox(height: 4.0)),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: InkWell(
+                            splashColor: Colors.transparent,
+                            focusColor: Colors.transparent,
+                            hoverColor: Colors.transparent,
+                            highlightColor: Colors.transparent,
+                            onTap: () async {
+                              HubAccountRoutes.openMensagens(context);
+                            },
+                            child: Column(
+                              mainAxisSize: MainAxisSize.max,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                ValueListenableBuilder<int>(
+                                  valueListenable:
+                                      notificationBadgeRefreshTick,
+                                  builder: (context, _, __) {
+                                    return FutureBuilder<
+                                        List<ChatMessagesRow>>(
+                                      future: _unreadMessagesFutureForTick(),
+                                      builder: (context, msgSnapshot) {
+                                        final hasUnread =
+                                            (msgSnapshot.data ?? const [])
+                                                .isNotEmpty;
+                                        return Stack(
+                                          clipBehavior: Clip.none,
+                                          children: [
+                                            Icon(
+                                              Icons.chat_bubble_outline,
+                                              color: Color(0xFF57636C),
+                                              size: 24.0,
+                                            ),
+                                            if (hasUnread)
+                                              const Positioned(
+                                                right: -2,
+                                                top: -2,
+                                                child: SizedBox(
+                                                  width: 8,
+                                                  height: 8,
+                                                  child: DecoratedBox(
+                                                    decoration: BoxDecoration(
+                                                      color:
+                                                          FleaberColors.danger,
+                                                      shape: BoxShape.circle,
                                                     ),
                                                   ),
-                                              ],
-                                            );
-                                          },
+                                                ),
+                                              ),
+                                          ],
                                         );
                                       },
-                                    ),
-                                    Text(
-                                      'Mensagens',
-                                      style: FlutterFlowTheme.of(context)
-                                          .labelSmall
-                                          .override(
-                                            font: GoogleFonts.inter(
-                                              fontWeight: FontWeight.w500,
-                                              fontStyle:
-                                                  FlutterFlowTheme.of(context)
-                                                      .labelSmall
-                                                      .fontStyle,
-                                            ),
-                                            color: Color(0xFF57636C),
-                                            fontSize: 11.0,
-                                            letterSpacing: 0.0,
-                                            fontWeight: FontWeight.w500,
-                                            fontStyle:
-                                                FlutterFlowTheme.of(context)
-                                                    .labelSmall
-                                                    .fontStyle,
-                                          ),
-                                    ),
-                                  ].divide(SizedBox(height: 4.0)),
+                                    );
+                                  },
                                 ),
-                              ),
-                              Semantics(
-                                identifier: 'home_fleaber_criar',
-                                label: 'Fleaber criar',
-                                button: true,
+                                Text(
+                                  'Mensagens',
+                                  style: FlutterFlowTheme.of(context)
+                                      .labelSmall
+                                      .override(
+                                        font: GoogleFonts.inter(
+                                          fontWeight: FontWeight.w500,
+                                          fontStyle: FlutterFlowTheme.of(
+                                                  context)
+                                              .labelSmall
+                                              .fontStyle,
+                                        ),
+                                        color: Color(0xFF57636C),
+                                        fontSize: 11.0,
+                                        letterSpacing: 0.0,
+                                        fontWeight: FontWeight.w500,
+                                        fontStyle: FlutterFlowTheme.of(context)
+                                            .labelSmall
+                                            .fontStyle,
+                                      ),
+                                ),
+                              ].divide(SizedBox(height: 4.0)),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Semantics(
+                            identifier: 'home_fleaber_criar',
+                            label: 'Fleaber criar',
+                            button: true,
+                            onTap: () async {
+                              await _showCreateBottomSheet();
+                            },
+                            child: ExcludeSemantics(
+                              child: InkWell(
+                                splashColor: Colors.transparent,
+                                focusColor: Colors.transparent,
+                                hoverColor: Colors.transparent,
+                                highlightColor: Colors.transparent,
                                 onTap: () async {
                                   await _showCreateBottomSheet();
                                 },
-                                child: ExcludeSemantics(
-                                  child: InkWell(
-                                  splashColor: Colors.transparent,
-                                  focusColor: Colors.transparent,
-                                  hoverColor: Colors.transparent,
-                                  highlightColor: Colors.transparent,
-                                  onTap: () async {
-                                    await _showCreateBottomSheet();
-                                  },
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Container(
-                                        width: 52.0,
-                                        height: 52.0,
-                                        decoration: BoxDecoration(
-                                          color: Color(0xFF007782),
-                                          shape: BoxShape.circle,
-                                          boxShadow: const [
-                                            FleaberElevation.mdFab,
-                                          ],
-                                        ),
-                                        child: Icon(
-                                          _homeTabIndex == 1
-                                              ? Icons.photo_camera_rounded
-                                              : Icons.videocam_rounded,
-                                          color: Colors.white,
-                                          size: 28.0,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                ),
-                              ),
-                              InkWell(
-                                splashColor: Colors.transparent,
-                                focusColor: Colors.transparent,
-                                hoverColor: Colors.transparent,
-                                highlightColor: Colors.transparent,
-                                onTap: () async {
-                                  context.pushNamed(PerfilWidget.routeName);
-                                },
                                 child: Column(
-                                  mainAxisSize: MainAxisSize.min,
+                                  mainAxisSize: MainAxisSize.max,
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    Icon(
-                                      Icons.person_outline,
-                                      color: Color(0xFF57636C),
-                                      size: 24.0,
+                                    Container(
+                                      width: 52.0,
+                                      height: 52.0,
+                                      decoration: BoxDecoration(
+                                        color: Color(0xFF007782),
+                                        shape: BoxShape.circle,
+                                        boxShadow: const [
+                                          FleaberElevation.mdFab,
+                                        ],
+                                      ),
+                                      child: Icon(
+                                        _homeTabIndex == 1
+                                            ? Icons.photo_camera_rounded
+                                            : Icons.videocam_rounded,
+                                        color: Colors.white,
+                                        size: 28.0,
+                                      ),
                                     ),
-                                    Text(
-                                      'Perfil',
-                                      style: FlutterFlowTheme.of(context)
-                                          .labelSmall
-                                          .override(
-                                            font: GoogleFonts.inter(
-                                              fontWeight: FontWeight.w500,
-                                              fontStyle:
-                                                  FlutterFlowTheme.of(context)
-                                                      .labelSmall
-                                                      .fontStyle,
-                                            ),
-                                            color: Color(0xFF57636C),
-                                            fontSize: 11.0,
-                                            letterSpacing: 0.0,
-                                            fontWeight: FontWeight.w500,
-                                            fontStyle:
-                                                FlutterFlowTheme.of(context)
-                                                    .labelSmall
-                                                    .fontStyle,
-                                          ),
-                                    ),
-                                  ].divide(SizedBox(height: 4.0)),
+                                  ],
                                 ),
                               ),
-                            ],
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: InkWell(
+                            splashColor: Colors.transparent,
+                            focusColor: Colors.transparent,
+                            hoverColor: Colors.transparent,
+                            highlightColor: Colors.transparent,
+                            onTap: () async {
+                              context.pushNamed(PerfilWidget.routeName);
+                            },
+                            child: Column(
+                              mainAxisSize: MainAxisSize.max,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.person_outline,
+                                  color: Color(0xFF57636C),
+                                  size: 24.0,
+                                ),
+                                Text(
+                                  'Perfil',
+                                  style: FlutterFlowTheme.of(context)
+                                      .labelSmall
+                                      .override(
+                                        font: GoogleFonts.inter(
+                                          fontWeight: FontWeight.w500,
+                                          fontStyle: FlutterFlowTheme.of(
+                                                  context)
+                                              .labelSmall
+                                              .fontStyle,
+                                        ),
+                                        color: Color(0xFF57636C),
+                                        fontSize: 11.0,
+                                        letterSpacing: 0.0,
+                                        fontWeight: FontWeight.w500,
+                                        fontStyle: FlutterFlowTheme.of(context)
+                                            .labelSmall
+                                            .fontStyle,
+                                      ),
+                                ),
+                              ].divide(SizedBox(height: 4.0)),
+                            ),
                           ),
                         ),
                       ],

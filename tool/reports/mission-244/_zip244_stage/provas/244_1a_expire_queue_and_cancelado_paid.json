@@ -1,0 +1,258 @@
+{
+  "mission": "244.1A",
+  "connected": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "ts_utc": "2026-11-12T17:30:06.230907+00:00",
+  "live_enabled_touched": false,
+  "before": {
+    "expire_queue_open": {
+      "cols": [
+        "attempt_id",
+        "reason",
+        "enqueued_at",
+        "processed_at",
+        "attempt_status",
+        "a_cs",
+        "a_pi",
+        "order_id",
+        "order_status",
+        "amount_paid_cents",
+        "o_cs",
+        "o_pi",
+        "stripe_refund_id",
+        "stock_units_applied",
+        "hold_status"
+      ],
+      "rows": [
+        {
+          "attempt_id": "0cdc864d-0d82-43b8-86db-2bbc982db8d0",
+          "reason": "needs_stripe_terminal_reconcile",
+          "enqueued_at": "2026-11-12 15:50:00.170827+00",
+          "processed_at": null,
+          "attempt_status": "payment_processing",
+          "a_cs": "cs_test_a0cpszQlwny0efTfMixsOvMhcMxYVDbRidqGg8dSzngjtVlWPVfvikfYWW",
+          "a_pi": null,
+          "order_id": "d896fe22-d7f8-45ca-b2d8-a8bb494af541",
+          "order_status": "pago",
+          "amount_paid_cents": 1325,
+          "o_cs": "cs_test_a0cpszQlwny0efTfMixsOvMhcMxYVDbRidqGg8dSzngjtVlWPVfvikfYWW",
+          "o_pi": "pi_3Uazn1QnkWancGrp0t792r2A",
+          "stripe_refund_id": null,
+          "stock_units_applied": 1,
+          "hold_status": "active"
+        },
+        {
+          "attempt_id": "259c3bdc-b023-409f-b99e-fcc5df2726ac",
+          "reason": "needs_stripe_terminal_reconcile",
+          "enqueued_at": "2026-11-12 16:40:00.179661+00",
+          "processed_at": null,
+          "attempt_status": "payment_processing",
+          "a_cs": "cs_test_a0pbevFeQJQPsMQ4GwkMQbk7zhxgqM3qjVJ8LbcAj8toOFdi90n72PNkhQ",
+          "a_pi": null,
+          "order_id": "17703fee-7394-4aa3-958a-24eedf64b274",
+          "order_status": "pago",
+          "amount_paid_cents": 7153,
+          "o_cs": "cs_test_a0pbevFeQJQPsMQ4GwkMQbk7zhxgqM3qjVJ8LbcAj8toOFdi90n72PNkhQ",
+          "o_pi": "pi_3Ub0T4QnkWancGrp0nqaeKzU",
+          "stripe_refund_id": null,
+          "stock_units_applied": 1,
+          "hold_status": "active"
+        }
+      ]
+    },
+    "cancelado_paid_samples": {
+      "cols": [
+        "id",
+        "status",
+        "amount_paid_cents",
+        "stripe_checkout_session_id",
+        "stripe_payment_intent_id",
+        "stripe_refund_id",
+        "stripe_refunded_at",
+        "stock_units_applied",
+        "expiry_reason",
+        "checkout_attempt_id",
+        "attempt_status",
+        "created_at"
+      ],
+      "rows": [
+        {
+          "id": "9c08edb4-192a-44de-9312-a85452618d03",
+          "status": "cancelado",
+          "amount_paid_cents": 1061,
+          "stripe_checkout_session_id": "cs_test_a0N7faaPrGWfLZUyM52BSuI5mm7NiSgNyGNiYxWMdYl5HEfgSAIW2Y3Iqx",
+          "stripe_payment_intent_id": "pi_3UaxWdQnkWancGrp0zkrwkZj",
+          "stripe_refund_id": "re_3UaxWdQnkWancGrp0R6hkjSU",
+          "stripe_refunded_at": "2026-11-12 12:55:04.906161+00",
+          "stock_units_applied": null,
+          "expiry_reason": null,
+          "checkout_attempt_id": "5f81287d-e496-46cd-ab5e-1ff56506a23f",
+          "attempt_status": "timed_out",
+          "created_at": "2026-11-12 12:54:37.959412+00"
+        }
+      ]
+    },
+    "orders_status_check": {
+      "cols": [
+        "def"
+      ],
+      "rows": [
+        {
+          "def": "CHECK (((status IS NULL) OR (status = ANY (ARRAY['reserva_pendente'::text, 'reservado'::text, 'pendente'::text, 'aguarda_confirmacao'::text, 'pago'::text, 'premio_rifa'::text, 'enviado'::text, 'entregue'::text, 'concluido'::text, 'cancelado'::text, 'pedido_devolucao'::text, 'em_devolucao'::text, 'devolucao_entregue'::text, 'disputa_devolucao_vendedor'::text, 'devolvida'::text]))))"
+        }
+      ]
+    },
+    "edge_job": {
+      "cols": [
+        "job_name",
+        "enabled"
+      ],
+      "rows": [
+        {
+          "job_name": "reconcile_stale_checkouts",
+          "enabled": true
+        }
+      ]
+    }
+  },
+  "migration": {
+    "file": "20261112094410_c1_244_1_cancelado_paid_status_batata.sql",
+    "ok": true,
+    "error": null
+  },
+  "reconcile": {
+    "ok": true,
+    "error": null,
+    "result": {
+      "ok": true,
+      "limit": 50,
+      "details": [
+        {
+          "order_id": "d896fe22-d7f8-45ca-b2d8-a8bb494af541",
+          "attempt_id": "0cdc864d-0d82-43b8-86db-2bbc982db8d0",
+          "holds_consumed": 1,
+          "prior_attempt_status": "payment_processing"
+        },
+        {
+          "order_id": "17703fee-7394-4aa3-958a-24eedf64b274",
+          "attempt_id": "259c3bdc-b023-409f-b99e-fcc5df2726ac",
+          "holds_consumed": 1,
+          "prior_attempt_status": "payment_processing"
+        }
+      ],
+      "reconciled_order_already_pago": 2
+    }
+  },
+  "after": {
+    "expire_queue_open_count": {
+      "cols": [
+        "open_count"
+      ],
+      "rows": [
+        {
+          "open_count": 0
+        }
+      ]
+    },
+    "reconciled_queue_rows": [
+      {
+        "attempt_id": "0cdc864d-0d82-43b8-86db-2bbc982db8d0",
+        "reason": "reconciled_order_already_pago",
+        "processed_at": "2026-11-12 17:30:05.448255+00",
+        "stripe_status": "paid",
+        "result": {
+          "ok": true,
+          "reason": "reconciled_order_already_pago",
+          "source": "batata_expire_queue_gc_order_already_pago",
+          "order_id": "d896fe22-d7f8-45ca-b2d8-a8bb494af541",
+          "holds_consumed": 1
+        },
+        "attempt_status": "payment_succeeded",
+        "a_pi": "pi_3Uazn1QnkWancGrp0t792r2A",
+        "order_id": "d896fe22-d7f8-45ca-b2d8-a8bb494af541",
+        "order_status": "pago",
+        "amount_paid_cents": 1325,
+        "stock_units_applied": 1,
+        "hold_status": "consumed"
+      },
+      {
+        "attempt_id": "259c3bdc-b023-409f-b99e-fcc5df2726ac",
+        "reason": "reconciled_order_already_pago",
+        "processed_at": "2026-11-12 17:30:05.448255+00",
+        "stripe_status": "paid",
+        "result": {
+          "ok": true,
+          "reason": "reconciled_order_already_pago",
+          "source": "batata_expire_queue_gc_order_already_pago",
+          "order_id": "17703fee-7394-4aa3-958a-24eedf64b274",
+          "holds_consumed": 1
+        },
+        "attempt_status": "payment_succeeded",
+        "a_pi": "pi_3Ub0T4QnkWancGrp0nqaeKzU",
+        "order_id": "17703fee-7394-4aa3-958a-24eedf64b274",
+        "order_status": "pago",
+        "amount_paid_cents": 7153,
+        "stock_units_applied": 1,
+        "hold_status": "consumed"
+      }
+    ],
+    "healed_cancelado_paid": [
+      {
+        "id": "9c08edb4-192a-44de-9312-a85452618d03",
+        "status": "cancelado_reembolsado",
+        "amount_paid_cents": 1061,
+        "stripe_refund_id": "re_3UaxWdQnkWancGrp0R6hkjSU",
+        "stripe_refunded_at": "2026-11-12 12:55:04.906161+00",
+        "stock_units_applied": null,
+        "checkout_attempt_id": "5f81287d-e496-46cd-ab5e-1ff56506a23f"
+      }
+    ],
+    "orders_status_check": {
+      "cols": [
+        "def"
+      ],
+      "rows": [
+        {
+          "def": "CHECK (((status IS NULL) OR (status = ANY (ARRAY['reserva_pendente'::text, 'reservado'::text, 'pendente'::text, 'aguarda_confirmacao'::text, 'pago'::text, 'premio_rifa'::text, 'enviado'::text, 'entregue'::text, 'concluido'::text, 'cancelado'::text, 'cancelado_reembolsado'::text, 'pedido_devolucao'::text, 'em_devolucao'::text, 'devolucao_entregue'::text, 'disputa_devolucao_vendedor'::text, 'devolvida'::text]))))"
+        }
+      ]
+    },
+    "gc_already_pago_fn": true,
+    "finalize_uses_cancelado_reembolsado": true,
+    "edge_job": {
+      "cols": [
+        "job_name",
+        "enabled"
+      ],
+      "rows": [
+        {
+          "job_name": "reconcile_stale_checkouts",
+          "enabled": true
+        }
+      ]
+    },
+    "residual_cancelado_paid_with_refund": {
+      "cols": [
+        "n"
+      ],
+      "rows": [
+        {
+          "n": 0
+        }
+      ]
+    }
+  },
+  "ids": {
+    "expire_queue_attempts": [
+      "0cdc864d-0d82-43b8-86db-2bbc982db8d0",
+      "259c3bdc-b023-409f-b99e-fcc5df2726ac"
+    ],
+    "expire_queue_orders": [
+      "d896fe22-d7f8-45ca-b2d8-a8bb494af541",
+      "17703fee-7394-4aa3-958a-24eedf64b274"
+    ],
+    "cancelado_paid_orders": [
+      "9c08edb4-192a-44de-9312-a85452618d03"
+    ]
+  },
+  "pass": true
+}

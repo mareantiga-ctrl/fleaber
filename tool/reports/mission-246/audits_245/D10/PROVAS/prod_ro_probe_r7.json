@@ -1,0 +1,475 @@
+{
+  "connected": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "probes": {
+    "batata_orders_guard_money_cols": {
+      "len": 10266,
+      "snippets": [
+        "RETURNS trigger",
+        "v_uid uuid := auth.uid();",
+        "v_role text := coalesce(auth.role(), '');",
+        "if v_uid is null or v_role is distinct from 'authenticated' then",
+        "return NEW;",
+        "if TG_OP = 'INSERT' then",
+        "if lower(trim(coalesce(NEW.status, ''))) in (",
+        "NEW.status := 'reserva_pendente';",
+        "NEW.stripe_checkout_session_id := null;",
+        "NEW.stripe_payment_intent_id := null;",
+        "NEW.stripe_refund_id := null;",
+        "NEW.amount_paid_cents := null;",
+        "NEW.wallet_release_processed_at := null;",
+        "NEW.auto_feedback_processed_at := null;",
+        "if not v_internal then",
+        "NEW.checkout_attempt_id := null;",
+        "NEW.shipping_free_by_seller := false;",
+        "NEW.shipping_cents_charged := null;",
+        "NEW.dpd_accept_at := null;",
+        "NEW.dpd_tracking_code := null;",
+        "NEW.ship_clock_paused_at := null;",
+        "NEW.shipped_at := null;",
+        "NEW.funds_hold_until := null;",
+        "if NEW.reservation_expires_at is not null then",
+        "NEW.reservation_expires_at := now() + interval '5 days';",
+        "if NEW.bundle_id is not null",
+        "and (TG_OP = 'INSERT' or NEW.bundle_id is distinct from OLD.bundle_id) then",
+        "select lower(trim(coalesce(b.status, ''))), b.buyer_id",
+        "where b.id = NEW.bundle_id;",
+        "if not found then",
+        "raise exception 'order_bundle_not_found' using errcode = '23514';",
+        "if v_bundle_buyer is distinct from NEW.buyer_id then",
+        "raise exception 'order_bundle_buyer_mismatch' using errcode = '42501';",
+        "if v_bundle_st = 'accepted' and coalesce(NEW.quantity, 1) > 1 then",
+        "raise exception 'bundle_order_quantity_must_be_one' using errcode = '23514';",
+        "if TG_OP = 'INSERT' then",
+        "return NEW;",
+        "if NEW.checkout_attempt_id is distinct from OLD.checkout_attempt_id then",
+        "if not v_internal then",
+        "raise exception 'order_checkout_attempt_immutable' using errcode = '42501';",
+        "if NEW.buyer_id is distinct from OLD.buyer_id",
+        "or NEW.seller_id is distinct from OLD.seller_id",
+        "or NEW.product_id is distinct from OLD.product_id",
+        "or NEW.stripe_checkout_session_id is distinct from OLD.stripe_checkout_session_id",
+        "or NEW.stripe_payment_intent_id is distinct from OLD.stripe_payment_intent_id",
+        "or NEW.stripe_refund_id is distinct from OLD.stripe_refund_id",
+        "or NEW.amount_paid_cents is distinct from OLD.amount_paid_cents",
+        "or NEW.price_total is distinct from OLD.price_total",
+        "or NEW.contract_unit_cents is distinct from OLD.contract_unit_cents",
+        "or NEW.contract_qty is distinct from OLD.contract_qty",
+        "or NEW.quantity is distinct from OLD.quantity",
+        "or NEW.payment_method is distinct from OLD.payment_method",
+        "or NEW.funds_hold_until is distinct from OLD.funds_hold_until",
+        "raise exception 'order_money_fields_immutable' using errcode = '42501';",
+        "v_old_st := lower(trim(coalesce(OLD.status, '')));",
+        ") or coalesce(OLD.amount_paid_cents, 0) > 0",
+        "or coalesce(OLD.stripe_payment_intent_id, '') <> '';",
+        "if NEW.shipping_free_by_seller is distinct from OLD.shipping_free_by_seller then",
+        "if not v_internal then",
+        "if v_uid is distinct from NEW.seller_id then",
+        "raise exception 'order_shipping_free_seller_only' using errcode = '42501';",
+        "if v_paid then",
+        "raise exception 'order_shipping_free_frozen' using errcode = '42501';",
+        "if not v_internal then",
+        "if v_uid = NEW.buyer_id and v_uid is distinct from NEW.seller_id then",
+        "if NEW.shipping_cents_charged is distinct from OLD.shipping_cents_charged",
+        "or NEW.shipping_weight_kg is distinct from OLD.shipping_weight_kg",
+        "or NEW.shipping_weight_band is distinct from OLD.shipping_weight_band",
+        "or NEW.shipping_weight_charged_kg is distinct from OLD.shipping_weight_charged_kg",
+        "or NEW.shipping_weight_charged_band is distinct from OLD.shipping_weight_charged_band",
+        "or NEW.shipping_modality is distinct from OLD.shipping_modality",
+        "or NEW.dpd_service is distinct from OLD.dpd_service",
+        "or NEW.dpd_tracking_code is distinct from OLD.dpd_tracking_code",
+        "or NEW.dpd_accept_at is distinct from OLD.dpd_accept_at",
+        "or NEW.ship_clock_paused_at is distinct from OLD.ship_clock_paused_at",
+        "or NEW.shipped_at is distinct from OLD.shipped_at",
+        "raise exception 'order_shipping_fields_immutable_buyer' using errcode = '42501';",
+        "if NEW.dpd_accept_at is distinct from OLD.dpd_accept_at",
+        "or NEW.dpd_tracking_code is distinct from OLD.dpd_tracking_code",
+        "or NEW.shipped_at is distinct from OLD.shipped_at"
+      ]
+    },
+    "batata_orders_guard_finance_cols": {
+      "len": 1734,
+      "snippets": [
+        "RETURNS trigger",
+        "v_role text := coalesce(auth.role(), '');",
+        "if v_role is distinct from 'authenticated' then",
+        "return NEW;",
+        "if TG_OP = 'INSERT' then",
+        "NEW.shipping_cents_charged := null;",
+        "NEW.funds_hold_until := null;",
+        "NEW.withdrawal_exception_code := null;",
+        "return NEW;",
+        "if TG_OP = 'UPDATE' then",
+        "if OLD.shipping_cents_charged is not null then",
+        "NEW.shipping_cents_charged := OLD.shipping_cents_charged;",
+        "if OLD.funds_hold_until is not null then",
+        "NEW.funds_hold_until := OLD.funds_hold_until;",
+        "elsif NEW.funds_hold_until is not null",
+        "and not coalesce(public.batata_is_admin(), false) then",
+        "NEW.funds_hold_until := null;",
+        "if OLD.withdrawal_exception_code is not null then",
+        "NEW.withdrawal_exception_code := OLD.withdrawal_exception_code;",
+        "NEW.withdrawal_exception_code := null;",
+        "if OLD.commerce_channel is not null then",
+        "NEW.commerce_channel := OLD.commerce_channel;",
+        "if OLD.amount_paid_cents is not null then",
+        "NEW.amount_paid_cents := OLD.amount_paid_cents;",
+        "if OLD.contract_unit_cents is not null then",
+        "NEW.contract_unit_cents := OLD.contract_unit_cents;",
+        "return NEW;"
+      ]
+    },
+    "batata_orders_guard_paid_status": {
+      "len": 8440,
+      "snippets": [
+        "CREATE OR REPLACE FUNCTION public.batata_orders_guard_paid_status()",
+        "RETURNS trigger",
+        "v_uid uuid := auth.uid();",
+        "v_role text := coalesce(auth.role(), '');",
+        "v_return_fsm boolean := false;",
+        "if v_uid is null or v_role is distinct from 'authenticated' then",
+        "return NEW;",
+        "v_new := lower(trim(coalesce(NEW.status, '')));",
+        "v_is_buyer := NEW.buyer_id is not null and NEW.buyer_id = v_uid;",
+        "v_is_seller := (NEW.seller_id is not null and NEW.seller_id = v_uid);",
+        "if TG_OP = 'INSERT' then",
+        "if v_is_buyer and v_new in (",
+        "NEW.status := 'reserva_pendente';",
+        "return NEW;",
+        "v_old := lower(trim(coalesce(OLD.status, '')));",
+        "if v_new is not distinct from v_old then",
+        "return NEW;",
+        "v_pm := coalesce(OLD.payment_method, NEW.payment_method);",
+        "v_ship := coalesce(OLD.shipping_method, NEW.shipping_method);",
+        "coalesce(OLD.amount_paid_cents, 0) > 0",
+        "or coalesce(OLD.stripe_payment_intent_id, '') <> '';",
+        "v_proof := coalesce(nullif(trim(coalesce(NEW.proof_url, OLD.proof_url)), ''), '');",
+        "v_return_fsm := v_old in (",
+        "if coalesce(nullif(trim(coalesce(OLD.stripe_refund_id, NEW.stripe_refund_id)), ''), '') <> ''",
+        "if v_new in (",
+        "raise exception 'order_status_denied_after_refund' using errcode = '42501';",
+        "if v_new in (",
+        "if coalesce(OLD.shipped_at, NEW.shipped_at) is not null",
+        "raise exception 'order_status_regression_denied' using errcode = '42501';",
+        "v_released := OLD.wallet_release_processed_at is not null",
+        "or NEW.wallet_release_processed_at is not null;",
+        "if v_post_pay and v_new in ('cancelado', 'cancelled') then",
+        "raise exception 'order_cancel_denied_post_pay' using errcode = '42501';",
+        "if v_platform and not v_captured then",
+        "if v_new in (",
+        "raise exception 'order_status_requires_capture' using errcode = '42501';",
+        "if v_is_buyer and not v_is_seller then",
+        "if v_new = 'pago' and v_old is distinct from 'premio_rifa' then",
+        "raise exception 'order_buyer_cannot_mark_pago' using errcode = '42501';",
+        "if v_new = 'enviado' then",
+        "raise exception 'order_buyer_cannot_mark_enviado' using errcode = '42501';",
+        "if v_new = 'devolvida' then",
+        "raise exception 'order_buyer_cannot_mark_devolvida' using errcode = '42501';",
+        "if v_new = 'devolucao_entregue' then",
+        "raise exception 'order_buyer_cannot_mark_devolucao_entregue' using errcode = '42501';",
+        "if v_new = 'entregue' and v_old is distinct from 'enviado' then",
+        "raise exception 'order_entregue_requires_enviado' using errcode = '42501';",
+        "if v_released and v_new in (",
+        "raise exception 'order_return_after_release_denied' using errcode = '42501';",
+        "if v_new = 'pedido_devolucao' then",
+        "if v_old not in ('concluido', 'entregue') then",
+        "raise exception 'order_pedido_devolucao_denied' using errcode = '42501';",
+        "where d.order_id = NEW.id",
+        "and lower(coalesce(d.status, '')) is distinct from 'recusada'",
+        "if not v_has_dispute then",
+        "raise exception 'order_pedido_devolucao_requires_dispute' using errcode = '42501';",
+        "if v_new = 'em_devolucao' and v_old is distinct from 'pedido_devolucao' then",
+        "raise exception 'order_em_devolucao_requires_pedido' using errcode = '42501';",
+        "if v_new = 'concluido' then",
+        "if v_return_fsm then",
+        "raise exception 'order_concluido_denied_during_return' using errcode = '42501';",
+        "if v_old = 'pago' then",
+        "if not public.batata_shipping_method_is_hand(v_ship) then",
+        "raise exception 'order_concluido_requires_shipped'",
+        "using errcode = '42501';",
+        "elsif v_old not in ('enviado', 'entregue') then",
+        "raise exception 'order_concluido_denied' using errcode = '42501';",
+        "if v_is_seller then",
+        "if v_return_fsm and v_new in ('enviado', 'entregue', 'pago', 'concluido') then",
+        "raise exception 'order_return_in_progress' using errcode = '42501';",
+        "if v_new = 'pedido_devolucao' then",
+        "raise exception 'order_seller_cannot_mark_pedido_devolucao'",
+        "using errcode = '42501';",
+        "if v_new = 'pago' and v_old is distinct from 'pago' then",
+        "if public.batata_is_off_platform_payment(v_pm) then",
+        "if v_proof = '' then",
+        "raise exception 'order_mbway_pago_requires_proof' using errcode = '42501';",
+        "elsif not v_captured then",
+        "raise exception 'order_seller_pago_requires_capture' using errcode = '42501';",
+        "if v_old = 'concluido' and v_new is distinct from 'concluido' then"
+      ]
+    },
+    "batata_orders_guard_shipping_seal": {
+      "len": 1399,
+      "snippets": [
+        "RETURNS trigger",
+        "v_uid uuid := auth.uid();",
+        "v_role text := coalesce(auth.role(), '');",
+        "if v_uid is null or v_role is distinct from 'authenticated' then",
+        "return NEW;",
+        "if TG_OP <> 'UPDATE' then",
+        "return NEW;",
+        "if NEW.shipping_method is not distinct from OLD.shipping_method then",
+        "return NEW;",
+        "v_old_st := lower(trim(coalesce(OLD.status, '')));",
+        "or coalesce(OLD.amount_paid_cents, 0) > 0",
+        "or nullif(trim(coalesce(OLD.stripe_payment_intent_id, '')), '') is not null;",
+        "if v_paid then",
+        "raise exception 'order_shipping_frozen_after_payment' using errcode = '42501';",
+        "if public.batata_shipping_method_is_sealed(OLD.shipping_method) then",
+        "NEW.shipping_method := OLD.shipping_method;",
+        "return NEW;"
+      ]
+    },
+    "batata_orders_freeze_delivery_snapshot": {
+      "len": 1491,
+      "snippets": [
+        "RETURNS trigger",
+        "if tg_op <> 'UPDATE' then",
+        "return new;",
+        "if not public.batata_uc_flag('delivery_snapshot_freeze') then",
+        "return new;",
+        "if old.delivery_snapshot_at is not null then",
+        "if new.delivery_recipient_name is distinct from old.delivery_recipient_name",
+        "or new.delivery_line1 is distinct from old.delivery_line1",
+        "or new.delivery_line2 is distinct from old.delivery_line2",
+        "or new.delivery_postal_code is distinct from old.delivery_postal_code",
+        "or new.delivery_city is distinct from old.delivery_city",
+        "or new.delivery_country is distinct from old.delivery_country",
+        "or new.delivery_phone is distinct from old.delivery_phone",
+        "or new.delivery_point_ref is distinct from old.delivery_point_ref",
+        "or new.delivery_point_provider is distinct from old.delivery_point_provider",
+        "or new.delivery_point_label is distinct from old.delivery_point_label",
+        "or new.delivery_snapshot_at is distinct from old.delivery_snapshot_at",
+        "if coalesce(current_setting('batata.commerce_confirm', true), '') = '1' then",
+        "return new;",
+        "raise exception 'order_delivery_snapshot_frozen' using errcode = '42501';",
+        "return new;"
+      ]
+    },
+    "batata_profiles_guard_user_type": {
+      "len": 1500,
+      "snippets": [
+        "CREATE OR REPLACE FUNCTION public.batata_profiles_guard_user_type()",
+        "RETURNS trigger",
+        "v_uid uuid := auth.uid();",
+        "v_role text := coalesce(auth.role(), '');",
+        "if TG_OP = 'INSERT' then",
+        "NEW.user_type := public.batata_normalize_signup_user_type(NEW.user_type);",
+        "return NEW;",
+        "-- UPDATE: JWT autenticado nunca muda user_type; service_role/postgres pode.",
+        "if TG_OP = 'UPDATE' then",
+        "if v_uid is not null and v_role = 'authenticated' then",
+        "NEW.user_type := OLD.user_type;",
+        "return NEW;",
+        "-- service / postgres: ainda bloqueia promover para admin via API se papel for authenticated",
+        "-- (já coberto). Para outros roles, normalizar strings admin acidentais só se OLD não era admin.",
+        "v_norm := lower(trim(coalesce(NEW.user_type, '')));",
+        "if lower(trim(coalesce(OLD.user_type, ''))) not in (",
+        "'admin', 'admim', 'administrador', 'administracao', 'administração'",
+        "'admin', 'admim', 'administrador', 'administracao', 'administração',",
+        "'superadmin', 'staff', 'root'",
+        "and v_role is distinct from 'service_role'",
+        "and current_user not in ('postgres', 'supabase_admin') then",
+        "NEW.user_type := public.batata_normalize_signup_user_type(NEW.user_type);",
+        "return NEW;"
+      ]
+    },
+    "hub_profiles_public_def": {
+      "cols": [
+        "pg_get_viewdef"
+      ],
+      "rows": [
+        [
+          " SELECT p.id,\n    p.handle,\n    p.full_name,\n    p.photo_url,\n    p.location,\n    p.is_live,\n    p.next_live,\n    p.last_live,\n    p.total_lives,\n    COALESCE(p.vacation_mode, false) AS vacation_mode,\n    p.phone_verified_at IS NOT NULL AS phone_verified,\n    COALESCE(p.external_payments_enabled, false) AS external_payments_enabled,\n    COALESCE(vs.total_seguidores, 0::bigint)::integer AS follower_count,\n    NULLIF(TRIM(BOTH FROM p.hub_bio), ''::text) AS hub_bio\n   FROM profiles p\n     LEFT JOIN v_seguidores_stats vs ON vs.profile_id = p.id\n  WHERE p.hub_published = true AND p.handle IS NOT NULL AND TRIM(BOTH FROM p.handle) <> ''::text;"
+        ]
+      ]
+    },
+    "hub_profiles_discovery_def": {
+      "cols": [
+        "pg_get_viewdef"
+      ],
+      "rows": [
+        [
+          " SELECT p.id,\n    batata_profile_discovery_slug(p.handle, p.handle_suggested, p.full_name) AS handle,\n    p.full_name,\n    p.photo_url,\n    p.location,\n    p.is_live,\n    p.next_live,\n    p.last_live,\n    p.total_lives,\n    COALESCE(p.vacation_mode, false) AS vacation_mode,\n    p.phone_verified_at IS NOT NULL AS phone_verified,\n    COALESCE(p.external_payments_enabled, false) AS external_payments_enabled,\n    COALESCE(vs.total_seguidores, 0::bigint)::integer AS follower_count,\n    NULLIF(TRIM(BOTH FROM p.hub_bio), ''::text) AS hub_bio,\n    COALESCE(p.hub_published, false) AS hub_published\n   FROM profiles p\n     LEFT JOIN v_seguidores_stats vs ON vs.profile_id = p.id\n  WHERE COALESCE(p.hub_published, false) = true AND length(batata_profile_discovery_slug(p.handle, p.handle_suggested, p.full_name)) >= 2;"
+        ]
+      ]
+    },
+    "wallets_rls": {
+      "cols": [
+        "relname",
+        "relrowsecurity",
+        "relforcerowsecurity",
+        "grant_ins",
+        "grant_upd"
+      ],
+      "rows": [
+        [
+          "orders",
+          true,
+          false,
+          true,
+          true
+        ],
+        [
+          "ps_pairing_sessions",
+          true,
+          false,
+          true,
+          true
+        ],
+        [
+          "wallet_transactions",
+          true,
+          false,
+          true,
+          true
+        ],
+        [
+          "wallets",
+          true,
+          false,
+          true,
+          true
+        ]
+      ]
+    },
+    "partial_refund_who": {
+      "cols": [
+        "substring"
+      ],
+      "rows": [
+        [
+          "substr(md5(p_order_id::text), 1, 16))::bit(64)::bigint\r\n  );\r\n\r\n  if p_order_id is null then return false; end if;\r\n\r\n  if v_role is distinct from 'authenticated'\r\n     and v_role is distinct from 'service_role'\r\n  then\r\n    raise exception 'not_allowed' using errcode = '42501';\r\n  end if;\r\n\r\n  select * into v_order from public.orders where id = p_order_id for update;\r\n  if not found or v_order.buyer_id is null or v_order.seller_id is null then\r\n    return false;\r\n  end if;\r\n\r\n  if v_role = 'authenticated' then\r\n    if v_uid is null or v_uid is distinct from v_order.buyer_id then\r\n      raise exception 'not_allowed' using errcode = '42501';\r\n    end if;\r\n  end if;\r\n\r\n  if v_order.wallet_refund_processed_at is not null then\r\n    return false;\r\n  end if;\r\n\r\n  if coalesce(nullif(trim(v_order.stripe_refund_id), ''), '') <> '' then\r\n    raise exception 'stripe_refund_already_exists';\r\n  end if;\r\n\r\n  v_status := lower(trim(coalesce(v_order.status, '')));\r\n  if v_status not in (\r\n    'pago', 'enviado', 'entregue', 'concluido',\r\n    'pedido_devolucao', 'em_devolucao', 'devolucao_entregue',\r\n    'disputa_devolucao_vendedor'\r\n  ) then\r\n    raise exception 'order_not_paid_for_refund';\r\n  end if;\r\n\r\n  v_platform := public.batata_is_platform_payment(v_order.payment_method);\r\n  v_captured :=\r\n    coalesce(v_order.amount_paid_cents, 0) > 0\r\n    or coalesce(nullif(trim(v_order.stripe_payment_intent_id), ''), '') <> '';\r\n\r\n  v_total := public.batata_order_wallet_base_eur(v_order);\r\n  if v_total <= 0 then\r\n    raise exception 'no_platform_funds_for_wallet_refund';\r\n  end if;\r\n\r\n  if v_order."
+        ]
+      ]
+    },
+    "ops_env_consumers": {
+      "cols": [
+        "proname"
+      ],
+      "rows": [
+        [
+          "batata_admin_ops_env_bind_order"
+        ],
+        [
+          "batata_admin_ops_env_close"
+        ],
+        [
+          "batata_admin_ops_env_list"
+        ],
+        [
+          "batata_admin_ops_env_open"
+        ],
+        [
+          "batata_admin_ops_env_status"
+        ]
+      ]
+    },
+    "ops_env_active_age": {
+      "cols": [
+        "id",
+        "stripe_mode",
+        "dpd_mode",
+        "confirm_real",
+        "is_active",
+        "created_at",
+        "age"
+      ],
+      "rows": [
+        [
+          "9afdbd29-7664-4471-a940-5d90d766ab91",
+          "test",
+          "qa",
+          false,
+          true,
+          "2026-11-06T16:07:42.848108+00:00",
+          "6 days, 2:50:27.801334"
+        ]
+      ]
+    },
+    "allowed_storage_hosts_in_guards": {
+      "cols": [
+        "proname",
+        "staging",
+        "prod",
+        "chat_media"
+      ],
+      "rows": [
+        [
+          "batata_chat_messages_guard_image_url",
+          true,
+          false,
+          false
+        ],
+        [
+          "batata_order_dispute_replies_guard_insert",
+          true,
+          false,
+          false
+        ],
+        [
+          "batata_order_disputes_guard_label_url",
+          true,
+          false,
+          false
+        ],
+        [
+          "batata_orders_guard_proof_url",
+          true,
+          false,
+          false
+        ]
+      ]
+    },
+    "paid_status_markers": {
+      "cols": [
+        "mentions_service",
+        "mentions_uid",
+        "mentions_pago",
+        "mentions_buyer",
+        "mentions_stripe"
+      ],
+      "rows": [
+        [
+          false,
+          true,
+          true,
+          true,
+          true
+        ]
+      ]
+    },
+    "checkout_attempts_open": {
+      "cols": [
+        "status",
+        "count"
+      ],
+      "rows": [
+        [
+          "timed_out",
+          67
+        ],
+        [
+          "payment_abandoned",
+          25
+        ],
+        [
+          "payment_succeeded",
+          7
+        ],
+        [
+          "payment_processing",
+          1
+        ]
+      ]
+    },
+    "raffles_active": {
+      "error": "column \"is_active\" does not exist"
+    }
+  }
+}

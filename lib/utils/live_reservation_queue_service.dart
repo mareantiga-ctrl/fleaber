@@ -7,10 +7,11 @@ import '/auth/supabase_auth/auth_util.dart';
 import '/backend/supabase/supabase.dart';
 import '/order_cancel_eligibility.dart';
 import '/utils/fleaber_logger.dart';
+import '/utils/live_bag_copy.dart';
 import '/utils/live_catalog_stock_service.dart';
+import '/utils/live_item_price_gate.dart';
 import '/utils/live_in_stream_checkout.dart';
 import '/utils/seller_staff_service.dart';
-import '/widgets/live_vendor_ops_ui.dart';
 
 enum LiveReservationSource { fleaberLive, facebookManual, helperManual }
 
@@ -40,119 +41,141 @@ class LiveReservationQueueService {
     final qty = requestedQty.clamp(1, 9999);
     final snap = await LiveCatalogStockService.fetch(liveItemId);
 
-    // Uma linha pendente por comprador/artigo: 2.ª reserva incrementa qty (R6).
-    if (source == LiveReservationSource.fleaberLive) {
-      final existing = await LiveReservationRequestsTable().queryRows(
-        queryFn: (q) => q
-            .eqOrNull('live_id', liveId)
-            .eqOrNull('live_item_id', liveItemId)
-            .eqOrNull('buyer_id', bid)
-            .eqOrNull('source', 'fleaber_live')
-            .eqOrNull('status', 'pending'),
-        limit: 1,
-      );
-      if (existing.isNotEmpty) {
-        final row = existing.first;
-        final rid = row.id?.trim() ?? '';
-        if (rid.isNotEmpty) {
-          final nextQty = (row.requestedQty < 1 ? 1 : row.requestedQty) + qty;
-          await updateBagRequestQty(requestId: rid, qty: nextQty);
-          unawaited(
-            FleaberLogger.instance.logLiveVendorStudio(
-              'reservation.increment',
-              liveId: liveId,
-              sellerId: sellerId,
-              liveItemId: liveItemId,
-              requestId: rid,
-              data: {
-                'requested_qty': nextQty,
-                'added_qty': qty,
-                'available_qty': snap?.availableQty,
-              },
-            ),
-          );
-          final refreshed = await LiveReservationRequestsTable().queryRows(
-            queryFn: (q) => q.eqOrNull('id', rid),
-            limit: 1,
-          );
-          return refreshed.isEmpty ? row : refreshed.first;
+    // Phase 3+: Fleaber Live buyer → batata_reserve_with_policy.
+    // Phase 6: seller Facebook/helper manual → same engine (seller RPC).
+    if (source == LiveReservationSource.fleaberLive && bid == uid) {
+      try {
+        final raw = await SupaFlow.client.rpc(
+          'batata_reserve_with_policy',
+          params: {
+            'p_seller_id': sellerId,
+            'p_buyer_id': bid,
+            'p_live_id': liveId,
+            'p_live_item_id': liveItemId,
+            'p_qty': qty,
+            'p_source': 'fleaber_live',
+            'p_guest_session_id': null,
+            'p_identity_linked': true,
+            'p_notes': (notes != null && notes.trim().isNotEmpty)
+                ? notes.trim()
+                : null,
+          },
+        );
+        final map = raw is Map
+            ? Map<String, dynamic>.from(raw as Map)
+            : <String, dynamic>{};
+        unawaited(
+          FleaberLogger.instance.event('live.bag.create_request', {
+            'live_id': liveId,
+            'live_item_id': liveItemId,
+            'requested_qty': qty,
+            'total_qty': snap?.totalQty,
+            'available_qty': snap?.availableQty,
+            'via': 'batata_reserve_with_policy',
+            'ok': map['ok'] == true,
+            'outcome': map['outcome'],
+            'error': map['error'],
+          }),
+        );
+        if (map['ok'] != true) {
+          return null;
         }
+        if (map['outcome'] == 'UNAVAILABLE') {
+          return null;
+        }
+        final rid = map['request_id']?.toString().trim() ?? '';
+        if (rid.isEmpty) return null;
+        final refreshed = await LiveReservationRequestsTable().queryRows(
+          queryFn: (q) => q.eqOrNull('id', rid),
+          limit: 1,
+        );
+        return refreshed.isEmpty ? null : refreshed.first;
+      } catch (e) {
+        unawaited(
+          FleaberLogger.instance.event('live.bag.create_request', {
+            'live_id': liveId,
+            'live_item_id': liveItemId,
+            'requested_qty': qty,
+            'via': 'batata_reserve_with_policy',
+            'ok': false,
+            'error': e.toString(),
+          }),
+        );
+        rethrow;
       }
     }
 
-    try {
-      await LiveReservationRequestsTable().insert({
-        'live_id': liveId,
-        'live_item_id': liveItemId,
-        'seller_id': sellerId,
-        'buyer_id': bid,
-        'requested_qty': qty,
-        'source': source.value,
-        'status': 'pending',
-        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
-      });
-    } catch (e) {
-      unawaited(
-        FleaberLogger.instance.event('live.bag.create_request', {
-          'live_id': liveId,
-          'live_item_id': liveItemId,
-          'requested_qty': qty,
-          'total_qty': snap?.totalQty,
-          'available_qty': snap?.availableQty,
-          'ok': false,
-          'error': e.toString(),
-        }),
-      );
-      rethrow;
+    // Phase 6: Facebook / helper manual from Seller Studio → canonical engine.
+    if (source == LiveReservationSource.facebookManual ||
+        source == LiveReservationSource.helperManual) {
+      try {
+        final raw = await SupaFlow.client.rpc(
+          'batata_commerce_seller_manual_reserve_with_policy',
+          params: {
+            'p_live_id': liveId,
+            'p_live_item_id': liveItemId,
+            'p_buyer_id': bid,
+            'p_qty': qty,
+            'p_source': source.value,
+            'p_notes': (notes != null && notes.trim().isNotEmpty)
+                ? notes.trim()
+                : null,
+            'p_external_display_name': null,
+            'p_client_idempotency_key': null,
+          },
+        );
+        final map = raw is Map
+            ? Map<String, dynamic>.from(raw as Map)
+            : <String, dynamic>{};
+        unawaited(
+          FleaberLogger.instance.event('live.bag.create_request', {
+            'live_id': liveId,
+            'live_item_id': liveItemId,
+            'requested_qty': qty,
+            'via': 'batata_commerce_seller_manual_reserve_with_policy',
+            'source': source.value,
+            'ok': map['ok'] == true,
+            'outcome': map['outcome'],
+            'error': map['error'],
+          }),
+        );
+        if (map['ok'] != true || map['outcome'] == 'UNAVAILABLE') {
+          return null;
+        }
+        final rid = map['request_id']?.toString().trim() ?? '';
+        if (rid.isEmpty) return null;
+        final refreshed = await LiveReservationRequestsTable().queryRows(
+          queryFn: (q) => q.eqOrNull('id', rid),
+          limit: 1,
+        );
+        return refreshed.isEmpty ? null : refreshed.first;
+      } catch (e) {
+        unawaited(
+          FleaberLogger.instance.event('live.bag.create_request', {
+            'live_id': liveId,
+            'live_item_id': liveItemId,
+            'requested_qty': qty,
+            'via': 'batata_commerce_seller_manual_reserve_with_policy',
+            'ok': false,
+            'error': e.toString(),
+          }),
+        );
+        rethrow;
+      }
     }
 
+    // Legacy non-engine path should not be reached for commercial sources.
     unawaited(
       FleaberLogger.instance.event('live.bag.create_request', {
         'live_id': liveId,
         'live_item_id': liveItemId,
         'requested_qty': qty,
-        'total_qty': snap?.totalQty,
-        'available_qty': snap?.availableQty,
-        'ok': true,
+        'ok': false,
+        'error': 'unsupported_source',
+        'source': source.value,
       }),
     );
-
-    final rows = await LiveReservationRequestsTable().queryRows(
-      queryFn: (q) => q
-          .eqOrNull('live_id', liveId)
-          .eqOrNull('live_item_id', liveItemId)
-          .eqOrNull('buyer_id', buyerId ?? uid)
-          .order('created_at', ascending: false),
-      limit: 1,
-    );
-    final created = rows.isEmpty ? null : rows.first;
-    if (created != null) {
-      unawaited(
-        FleaberLogger.instance.logLiveVendorStudio(
-          'reservation.create',
-          liveId: liveId,
-          sellerId: sellerId,
-          liveItemId: liveItemId,
-          requestId: created.id,
-          data: {
-            'requested_qty': created.requestedQty,
-            'status': created.status,
-            'queue_position': created.queuePosition,
-            'available_qty': snap?.availableQty,
-          },
-        ),
-      );
-    }
-    final itemId = liveItemId.trim();
-    if (itemId.isNotEmpty) {
-      try {
-        await SupaFlow.client.rpc(
-          'batata_recompact_reservation_queue',
-          params: {'p_live_item_id': itemId},
-        );
-      } catch (_) {}
-    }
-    return created;
+    return null;
   }
 
   /// Marca reserva quando o comprador pede quantidade acima do stock (card urgente vendedora).
@@ -197,7 +220,7 @@ class LiveReservationQueueService {
   }) async {
     final id = requestId.trim();
     if (id.isEmpty) return;
-    final clamped = qty.clamp(1, 9999);
+    final clamped = qty.clamp(1, 99);
     final res = await SupaFlow.client.rpc(
       'batata_live_bag_update_qty',
       params: {'p_request_id': id, 'p_qty': clamped},
@@ -431,6 +454,13 @@ class LiveReservationQueueService {
     );
   }
 
+  /// Fontes que entram no saco do comprador (Fleaber + Facebook/PS + helper).
+  static const List<String> buyerBagSources = [
+    'fleaber_live',
+    'facebook_manual',
+    'helper_manual',
+  ];
+
   Future<List<LiveReservationRequestsRow>> liveBagRequests({
     required String liveId,
     required String buyerId,
@@ -440,7 +470,7 @@ class LiveReservationQueueService {
       queryFn: (q) => q
           .eqOrNull('live_id', liveId)
           .eqOrNull('buyer_id', buyerId)
-          .eqOrNull('source', 'fleaber_live')
+          .inFilter('source', buyerBagSources)
           .eqOrNull('status', 'pending')
           .order('created_at', ascending: false),
       limit: limit,
@@ -448,7 +478,11 @@ class LiveReservationQueueService {
   }
 
   /// Histórico completo do saco nesta live (sem janela temporal).
-  /// Enquanto o directo/gravado existir, o comprador vê reservas e compras.
+  /// Inclui Facebook/PS (`facebook_manual`) — senão o banner Hub conta
+  /// unidades e o sheet fica a 0.
+  ///
+  /// Phase 3: prefer [sellerBagDisplayRequests] for commercial bag identity.
+  /// This live-scoped reader remains for navigation/context (B).
   Future<List<LiveReservationRequestsRow>> liveBagDisplayRequests({
     required String liveId,
     required String buyerId,
@@ -458,10 +492,189 @@ class LiveReservationQueueService {
       queryFn: (q) => q
           .eqOrNull('live_id', liveId)
           .eqOrNull('buyer_id', buyerId)
-          .eqOrNull('source', 'fleaber_live')
+          .inFilter('source', buyerBagSources)
           .order('created_at', ascending: false),
       limit: limit,
     );
+  }
+
+  /// Canonical seller bag LRR lines (all lives / channels for one seller).
+  Future<List<LiveReservationRequestsRow>> sellerBagDisplayRequests({
+    required String sellerId,
+    String? buyerId,
+    int limit = 500,
+  }) async {
+    final sid = sellerId.trim();
+    final bid = (buyerId ?? currentUserUid).trim();
+    if (sid.isEmpty || bid.isEmpty) return const [];
+    final rows = await LiveReservationRequestsTable().queryRows(
+      queryFn: (q) => q
+          .eqOrNull('seller_id', sid)
+          .eqOrNull('buyer_id', bid)
+          .inFilter('source', buyerBagSources)
+          .inFilter('status', ['pending', 'accepted', 'rejected', 'expired', 'converted'])
+          .order('created_at', ascending: false),
+      limit: limit,
+    );
+    // Active bag + recent terminals for cancelled section; hide ancient noise later in UI.
+    return rows;
+  }
+
+  /// Active unit count for seller bag badge (pending+accepted, not cancelled notes).
+  Future<int> countSellerBagActiveUnits({required String sellerId}) async {
+    final bag = await loadSellerBag(sellerId: sellerId);
+    if (bag == null || bag['ok'] != true) return 0;
+    var units = 0;
+    for (final key in ['lrr_lines', 'marketplace_adapter_lines']) {
+      final list = bag[key];
+      if (list is! List) continue;
+      for (final raw in list) {
+        if (raw is! Map) continue;
+        final m = Map<String, dynamic>.from(raw);
+        if (m['unavailable'] == true) continue;
+        final qty = (m['requested_qty'] as num?)?.toInt() ?? 1;
+        units += qty < 1 ? 1 : qty;
+      }
+    }
+    return units;
+  }
+
+  /// Buyer voluntary cancel of a guaranteed reservation (no trust failure).
+  Future<Map<String, dynamic>> cancelGuaranteedReservation({
+    required String requestId,
+  }) async {
+    final id = requestId.trim();
+    if (id.isEmpty) {
+      return {'ok': false, 'error': 'missing_request_id'};
+    }
+    final res = await SupaFlow.client.rpc(
+      'batata_commerce_cancel_guaranteed_reservation',
+      params: {'p_request_id': id},
+    );
+    final map = res is Map ? Map<String, dynamic>.from(res) : <String, dynamic>{};
+    if (map['ok'] != true) {
+      throw StateError(map['error']?.toString() ?? 'cancel_guarantee_failed');
+    }
+    unawaited(
+      FleaberLogger.instance.event('live.bag.cancel_guarantee', {
+        'request_id': id,
+        'result': map,
+      }),
+    );
+    return map;
+  }
+
+  /// Unpaid active line the buyer can cancel/remove from the bag (not paid).
+  static bool buyerCanCancelBagReservation({
+    required String? status,
+    String? notes,
+    String? requestKind,
+  }) {
+    if (isBuyerCancelledReservation(status: status, notes: notes)) {
+      return false;
+    }
+    if (isBagDismissed(notes: notes)) return false;
+    final st = status ?? '';
+    if (st == 'converted') return false; // paid → orders/refund flow
+    if (st == 'expired' || st == 'rejected') return false;
+    return buyerBagIsActionable(st);
+  }
+
+  /// Terminal UI row that can be hidden without stock/finance side effects.
+  static bool buyerCanDismissTerminalBagReservation({
+    required String? status,
+    String? notes,
+  }) {
+    if (isBagDismissed(notes: notes)) return false;
+    if (isBuyerCancelledReservation(status: status, notes: notes)) {
+      // Already cancelled — still allow hide if not yet dismissed.
+      return !isBagDismissed(notes: notes);
+    }
+    final st = status ?? '';
+    return st == 'expired' || st == 'rejected';
+  }
+
+  static bool isBagDismissed({String? notes}) {
+    final n = (notes ?? '').toLowerCase();
+    return n.contains('bag_dismissed');
+  }
+
+  /// Cancel or remove one unpaid bag line (routes to the correct RPC).
+  Future<Map<String, dynamic>> cancelOrRemoveBagReservation({
+    required LiveReservationRequestsRow row,
+  }) async {
+    final id = (row.id ?? '').trim();
+    if (id.isEmpty) {
+      return {'ok': false, 'error': 'missing_request_id'};
+    }
+    if (!buyerCanCancelBagReservation(
+      status: row.status,
+      notes: row.notes,
+      requestKind: row.requestKind,
+    )) {
+      if ((row.status ?? '') == 'converted') {
+        throw StateError('paid_use_orders');
+      }
+      throw StateError('not_cancellable');
+    }
+    final st = row.status ?? '';
+    final kind = row.requestKindOrDefault;
+    if (st == 'accepted' && kind == 'guaranteed') {
+      return cancelGuaranteedReservation(requestId: id);
+    }
+    await removeFromLiveBag(requestId: id, liveItemId: row.liveItemId);
+    return {'ok': true, 'removed': true};
+  }
+
+  /// Hide expired/rejected from bag UI — no second stock release.
+  Future<Map<String, dynamic>> dismissTerminalBagReservation({
+    required String requestId,
+  }) async {
+    final id = requestId.trim();
+    if (id.isEmpty) {
+      return {'ok': false, 'error': 'missing_request_id'};
+    }
+    final res = await SupaFlow.client.rpc(
+      'batata_live_bag_dismiss_terminal',
+      params: {'p_request_id': id},
+    );
+    final map = res is Map ? Map<String, dynamic>.from(res) : <String, dynamic>{};
+    if (map['ok'] != true) {
+      throw StateError(map['error']?.toString() ?? 'bag_dismiss_failed');
+    }
+    unawaited(
+      FleaberLogger.instance.event('live.bag.dismiss_terminal', {
+        'request_id': id,
+        'result': map,
+      }),
+    );
+    return map;
+  }
+
+  /// Empty bag: only unpaid cancellable lines (confirmation must be in UI).
+  Future<Map<String, dynamic>> emptyCancellableBag({
+    String? sellerId,
+    String? liveId,
+  }) async {
+    final res = await SupaFlow.client.rpc(
+      'batata_live_bag_empty_cancellable',
+      params: {
+        'p_seller_id': sellerId?.trim().isEmpty == true ? null : sellerId?.trim(),
+        'p_live_id': liveId?.trim().isEmpty == true ? null : liveId?.trim(),
+      },
+    );
+    final map = res is Map ? Map<String, dynamic>.from(res) : <String, dynamic>{};
+    if (map['ok'] != true) {
+      throw StateError(map['error']?.toString() ?? 'bag_empty_failed');
+    }
+    unawaited(
+      FleaberLogger.instance.event('live.bag.empty_cancellable', {
+        'seller_id': sellerId,
+        'live_id': liveId,
+        'result': map,
+      }),
+    );
+    return map;
   }
 
   /// Pedidos activos do comprador no mesmo artigo (pendente ou aceite).
@@ -536,42 +749,108 @@ class LiveReservationQueueService {
         'Já tinhas $priorOpenCount pedido(s) de reserva neste artigo.',
       );
     }
-    final pos = queuePosition;
-    if (waitlist && pos != null && pos > 0) {
-      parts.add('Na lista de espera — posição $pos.');
-    } else if (pos != null && pos > 0) {
-      parts.add('Pedido enviado · posição $pos na fila.');
-    } else {
-      parts.add('Pedido de reserva enviado.');
-    }
+    // Product (Phase 3): buyer must never see queue rank / Espera / Posição.
+    // queuePosition is ignored even when set for seller ops.
+    parts.add('Pedido de reserva enviado.');
     if (othersWantItem) {
       parts.add('Mais pessoas também querem este artigo.');
     }
     return parts.join(' ');
   }
 
+  /// Buyer-facing status label (Phase 3 copy).
+  ///
+  /// [queuePosition] / [waitlist] are ignored on purpose — fila exists for
+  /// seller ops, never as buyer priority over unblocked stock.
   static String buyerBagStatusLabel(
     String status, {
     String? notes,
     int? queuePosition,
     bool waitlist = false,
+    bool hasPayablePrice = true,
+    String? requestKind,
+    DateTime? expiresAt,
+    bool unavailable = false,
   }) {
+    if (unavailable) {
+      return LiveBagBuyerStateCopy.unavailable;
+    }
+    final kind = (requestKind ?? '').trim().isEmpty
+        ? 'approval_pending'
+        : requestKind!.trim();
+
     if (status == 'pending') {
-      if (waitlist && queuePosition != null && queuePosition > 0) {
-        return 'Lista de espera · posição $queuePosition';
+      if (kind == 'bag_hold_none') {
+        return LiveBagBuyerStateCopy.immediatePayment;
       }
-      if (queuePosition != null && queuePosition > 0) {
-        return 'No saco · fila #$queuePosition';
+      // approval_pending + legacy pending — same buyer copy; no queue rank.
+      return LiveBagBuyerStateCopy.approvalPending;
+    }
+    if (status == 'accepted' && kind == 'guaranteed') {
+      if (expiresAt != null) {
+        return LiveBagBuyerStateCopy.guaranteedUntil(expiresAt);
       }
-      return 'No saco';
+      return LiveBagBuyerStateCopy.guaranteedFallback;
     }
     return switch (status) {
       'converted' => 'Comprado ✓',
-      'accepted' => 'Aceite · pronto a pagar',
+      'accepted' => hasPayablePrice
+          ? LiveItemPriceGate.acceptedReadyToPayChip
+          : LiveItemPriceGate.acceptedAwaitingPriceChip,
       'rejected' => buyerBagRejectedLabel(notes),
       'expired' => 'Expirado',
       _ => status,
     };
+  }
+
+  /// Phase 3 commercial line state (does not invent stock holds).
+  static String commercialLineState({
+    required String status,
+    String? requestKind,
+    bool unavailable = false,
+  }) {
+    if (unavailable) return 'unavailable';
+    final kind = (requestKind ?? '').trim().isEmpty
+        ? 'approval_pending'
+        : requestKind!.trim();
+    if (status == 'accepted' && kind == 'guaranteed') return 'guaranteed';
+    if (status == 'pending' && kind == 'bag_hold_none') {
+      return 'bag_unguaranteed';
+    }
+    if (status == 'pending') return 'approval_pending';
+    return status;
+  }
+
+  /// Omnichannel seller bag (LRR + marketplace adapter). One seller only.
+  Future<Map<String, dynamic>?> loadSellerBag({
+    required String sellerId,
+  }) async {
+    final uid = currentUserUid.trim().isNotEmpty
+        ? currentUserUid.trim()
+        : (SupaFlow.client.auth.currentUser?.id ?? '').trim();
+    if (uid.isEmpty || sellerId.trim().isEmpty) return null;
+    final raw = await SupaFlow.client.rpc(
+      'batata_commerce_seller_bag',
+      params: {'p_seller_id': sellerId.trim()},
+    );
+    if (raw is! Map) return null;
+    return Map<String, dynamic>.from(raw);
+  }
+
+  /// All open LRR lines for buyer+seller across lives (canonical grouping).
+  Future<List<LiveReservationRequestsRow>> sellerBagLrrRows({
+    required String sellerId,
+  }) async {
+    final uid = currentUserUid.trim();
+    if (uid.isEmpty || sellerId.trim().isEmpty) return const [];
+    return LiveReservationRequestsTable().queryRows(
+      queryFn: (q) => q
+          .eqOrNull('buyer_id', uid)
+          .eqOrNull('seller_id', sellerId.trim())
+          .inFilter('status', ['pending', 'accepted'])
+          .order('created_at'),
+      limit: 200,
+    );
   }
 
   static String buyerBagRejectedLabel(String? notes) {
@@ -595,7 +874,9 @@ class LiveReservationQueueService {
     String? notes,
   }) {
     final n = (notes ?? '').toLowerCase();
-    if (n.contains('bag_removed') || n.contains('bag_cancelled')) {
+    if (n.contains('bag_removed') ||
+        n.contains('bag_cancelled') ||
+        n.contains('bag_dismissed')) {
       return true;
     }
     if (status != 'rejected') return false;
@@ -603,9 +884,11 @@ class LiveReservationQueueService {
   }
 
   /// Vendedora pode aceitar/recusar (fila activa).
+  /// Só pedidos de autorização — nunca bag_hold_none / pagamento imediato.
   static bool sellerCanActOnReservation({
     required String? status,
     String? notes,
+    String? requestKind,
   }) {
     if (isBuyerCancelledReservation(status: status, notes: notes)) {
       return false;
@@ -613,7 +896,11 @@ class LiveReservationQueueService {
     if (status == 'rejected' || status == 'expired' || status == 'converted') {
       return false;
     }
-    return status == 'pending';
+    if (status != 'pending') return false;
+    final kind = (requestKind ?? '').trim().isEmpty
+        ? 'approval_pending'
+        : requestKind!.trim();
+    return kind == 'approval_pending';
   }
 
   /// Reserva activa no painel do vendedor (exclui cancelamentos do comprador).
@@ -751,11 +1038,26 @@ class LiveReservationQueueService {
   }
 
   /// Pagamento no saco: pendente ou aceite (bloqueio qty_confirm é no checkout, não aqui).
-  static bool buyerCanPayBagReservation(String? status, {String? notes}) {
+  static bool buyerCanPayBagReservation(
+    String? status, {
+    String? notes,
+    String? requestKind,
+  }) {
     if (isBuyerCancelledReservation(status: status, notes: notes)) {
       return false;
     }
-    return buyerBagIsActionable(status ?? '');
+    final st = status ?? '';
+    final kind = (requestKind ?? '').trim().isEmpty
+        ? 'approval_pending'
+        : requestKind!.trim();
+    // Approval pending is not payable until seller accepts → guaranteed.
+    if (st == 'pending' && kind == 'approval_pending') return false;
+    // Unavailable / rejected / expired never payable.
+    if (st == 'rejected' || st == 'expired') return false;
+    // Guaranteed accepted OR bag unguaranteed (payment guarantees).
+    if (st == 'accepted') return true;
+    if (st == 'pending' && kind == 'bag_hold_none') return true;
+    return false;
   }
 
   static Future<String?> fetchRequestStatus(String requestId) async {
@@ -943,7 +1245,7 @@ class LiveReservationQueueService {
   static String statusLabel(String status) => switch (status) {
         'pending' => 'Pendente',
         'accepted' => 'Aceite',
-        'rejected' => 'Rejeitada',
+        'rejected' => 'Recusada',
         'expired' => 'Expirada',
         'converted' => 'Convertida',
         _ => status,

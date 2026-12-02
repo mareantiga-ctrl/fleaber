@@ -5,7 +5,7 @@
 #   .\tool\set_livekit_supabase_secrets.ps1
 
 param(
-  [string]$ProjectRef = "fxdknzrqjenzqcvnwqqq",
+  [string]$ProjectRef = "bpmpkzwnrbmuqnhgdscf",
   [string]$EnvFile = "supabase\.env"
 )
 

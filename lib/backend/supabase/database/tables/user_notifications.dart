@@ -47,4 +47,8 @@ class UserNotificationsRow extends SupabaseDataRow {
 
   DateTime? get createdAt => getField<DateTime>('created_at');
   set createdAt(DateTime? value) => setField<DateTime>('created_at', value);
+
+  /// Anti-duplicados (ponto 7). Null em rows antigas.
+  String? get dedupeKey => getField<String>('dedupe_key');
+  set dedupeKey(String? value) => setField<String>('dedupe_key', value);
 }

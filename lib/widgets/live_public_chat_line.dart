@@ -82,6 +82,9 @@ class LivePublicChatHumanRow extends StatelessWidget {
     this.userId,
     this.photoUrl,
     this.isSeller = false,
+    this.fromFacebook = false,
+    /// Hub coluna branca — nomes/texto escuros (MVP: igual directo/gravado).
+    this.onLightBackground = false,
   });
 
   final String label;
@@ -89,12 +92,25 @@ class LivePublicChatHumanRow extends StatelessWidget {
   final String? userId;
   final String? photoUrl;
   final bool isSeller;
+  /// Comentário espelhado do Facebook (Lab/PS) — badge F.
+  final bool fromFacebook;
+  final bool onLightBackground;
+
+  static const Color _facebookBlue = Color(0xFF1877F2);
 
   @override
   Widget build(BuildContext context) {
     final nameColor = isSeller
-        ? const Color(0xFFFFD54F)
-        : const Color(0xFF80DEEA);
+        ? (onLightBackground
+            ? const Color(0xFFB45309)
+            : const Color(0xFFFFD54F))
+        : (onLightBackground
+            ? const Color(0xFF007782)
+            : const Color(0xFF80DEEA));
+    final bodyColor =
+        onLightBackground ? const Color(0xFF101518) : Colors.white;
+    final shadows =
+        onLightBackground ? null : LivePublicChatLine.kLegibilityShadow;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 7),
@@ -113,17 +129,45 @@ class LivePublicChatHumanRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.inter(
-                    color: nameColor.withValues(alpha: 0.92),
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w700,
-                    height: 1.1,
-                    shadows: LivePublicChatLine.kLegibilityShadow,
-                  ),
+                Row(
+                  children: [
+                    if (fromFacebook) ...[
+                      Container(
+                        width: 14,
+                        height: 14,
+                        alignment: Alignment.center,
+                        decoration: const BoxDecoration(
+                          color: _facebookBlue,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Text(
+                          'f',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            height: 1,
+                            fontFamily: 'Arial',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.inter(
+                          color: nameColor.withValues(alpha: 0.95),
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          height: 1.1,
+                          shadows: shadows,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 1),
                 Text(
@@ -131,11 +175,11 @@ class LivePublicChatHumanRow extends StatelessWidget {
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.inter(
-                    color: Colors.white,
+                    color: bodyColor,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
                     height: 1.3,
-                    shadows: LivePublicChatLine.kLegibilityShadow,
+                    shadows: shadows,
                   ),
                 ),
               ],
@@ -156,16 +200,19 @@ class LivePublicChatSystemLine extends StatelessWidget {
     super.key,
     required this.parsed,
     this.animateHighlight = false,
+    this.onLightBackground = false,
   });
 
   final LiveSystemChatParsed parsed;
   final bool animateHighlight;
+  final bool onLightBackground;
 
   factory LivePublicChatSystemLine.fromBody(
     String raw, {
     String? Function(String labelSegment)? normalizeItemLabel,
     String? Function(String rawName)? resolveBuyerName,
     bool animateHighlight = false,
+    bool onLightBackground = false,
   }) {
     final parsed = LiveSystemChatHumanizer.parse(
       raw,
@@ -175,6 +222,7 @@ class LivePublicChatSystemLine extends StatelessWidget {
     return LivePublicChatSystemLine(
       parsed: parsed,
       animateHighlight: animateHighlight,
+      onLightBackground: onLightBackground,
     );
   }
 
@@ -238,12 +286,19 @@ class LivePublicChatSystemLine extends StatelessWidget {
     };
   }
 
-  Color get _toneColor => switch (parsed.tone) {
-        LiveSystemChatTone.success => const Color(0xFFB8E6C8),
-        LiveSystemChatTone.pending => const Color(0xFFFFD9A8),
-        LiveSystemChatTone.cancel => const Color(0xFFC5CED6),
-        LiveSystemChatTone.neutral => const Color(0xCCFFFFFF),
-      };
+  Color get _toneColor => onLightBackground
+      ? switch (parsed.tone) {
+          LiveSystemChatTone.success => const Color(0xFF1B5E20),
+          LiveSystemChatTone.pending => const Color(0xFF7A4E00),
+          LiveSystemChatTone.cancel => const Color(0xFF57636C),
+          LiveSystemChatTone.neutral => const Color(0xFF101518),
+        }
+      : switch (parsed.tone) {
+          LiveSystemChatTone.success => const Color(0xFFB8E6C8),
+          LiveSystemChatTone.pending => const Color(0xFFFFD9A8),
+          LiveSystemChatTone.cancel => const Color(0xFFC5CED6),
+          LiveSystemChatTone.neutral => const Color(0xCCFFFFFF),
+        };
 
   double get _fontSize => switch (parsed.emphasis) {
         LiveSystemChatEmphasis.fomo => 13,
@@ -315,14 +370,18 @@ class LivePublicChatSystemLine extends StatelessWidget {
                 fontSize: _fontSize,
                 fontWeight: _fontWeight,
                 height: 1.25,
-                shadows: LivePublicChatLine.kLegibilityShadow,
+                shadows: onLightBackground
+                    ? null
+                    : LivePublicChatLine.kLegibilityShadow,
               ),
               children: [
                 if (before.isNotEmpty) TextSpan(text: before),
                 TextSpan(
                   text: name,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.96),
+                    color: onLightBackground
+                        ? const Color(0xFF101518)
+                        : Colors.white.withValues(alpha: 0.96),
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -353,7 +412,9 @@ class LivePublicChatSystemLine extends StatelessWidget {
             fontSize: _fontSize,
             fontWeight: _fontWeight,
             height: 1.25,
-            shadows: LivePublicChatLine.kLegibilityShadow,
+            shadows: onLightBackground
+                ? null
+                : LivePublicChatLine.kLegibilityShadow,
           ),
           children: [
             if (idx > 0) TextSpan(text: parsed.line.substring(0, idx)),
@@ -380,7 +441,9 @@ class LivePublicChatSystemLine extends StatelessWidget {
         fontSize: _fontSize,
         fontWeight: _fontWeight,
         height: 1.25,
-        shadows: LivePublicChatLine.kLegibilityShadow,
+        shadows: onLightBackground
+            ? null
+            : LivePublicChatLine.kLegibilityShadow,
       ),
     );
   }

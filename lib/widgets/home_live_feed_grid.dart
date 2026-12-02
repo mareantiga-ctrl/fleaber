@@ -1,16 +1,22 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '/auth/supabase_auth/auth_util.dart';
 import '/backend/supabase/supabase.dart';
 import '/flutter_flow/flutter_flow_util.dart';
+import '/hub/hub_actions.dart';
 import '/index.dart';
 import '/utils/fleaber_grid_spacing.dart';
 import '/utils/seller_vacation_mode.dart';
 import '/utils/mux_urls.dart';
 import '/utils/live_publish_cleanup.dart';
+import '/utils/live_row_playback_status.dart';
 import '/marketplace_feed_refresh.dart';
+import '/utils/live_cover_assign.dart';
+import '/utils/live_cover_catalog.dart';
 import '/widgets/home_mux_live_card.dart';
 
 /// Grelha Home: diretos ao vivo primeiro, depois gravações (máx. 50), recente → antigo.
@@ -46,20 +52,23 @@ class HomeLiveFeedGridState extends State<HomeLiveFeedGrid> {
   String? _error;
   Timer? _liveStatusPoll;
   VoidCallback? _liveFeedRefreshListener;
+  int _loadSeq = 0;
 
-  /// Direto «ao vivo» só com status live + is_active na BD.
+  /// Direto «ao vivo» — alinhado a [liveRowIsLiveNow].
+  ///
+  /// Não demotar por `mux_vod_playback_id` (Mux pode gravar VOD enquanto o
+  /// stream ainda corre) nem por idade do `created_at` (lives longas >45 min
+  /// apareciam como GRAVADO no Home / Lab). Fantasmas = scrub + cleanup.
   static bool feedIsLiveStream(LivesRow live) {
-    final status = (live.status ?? '').trim().toLowerCase();
-    final hasVod = (live.muxVodPlaybackId?.trim().isNotEmpty ?? false);
-    if (hasVod) return false;
-    if (status != 'live' || live.isActive != true) return false;
-    // Protecção: lives presas na BD após crash/fecho da app (created_at = prep Mux).
-    final created = live.createdAt;
-    if (created != null) {
-      final age = DateTime.now().difference(created.toLocal());
-      if (age > const Duration(hours: 3)) return false;
-    }
-    return true;
+    return liveRowIsLiveNow(status: live.status, isActive: live.isActive);
+  }
+
+  /// Gravação terminada mas ainda sem vídeo Mux disponível.
+  static bool feedIsRecordingPreparing(LivesRow live) {
+    if (feedIsLiveStream(live)) return false;
+    final vod = live.muxVodPlaybackId?.trim() ?? '';
+    final mux = live.muxPlaybackId?.trim() ?? '';
+    return vod.isEmpty && mux.isEmpty;
   }
 
   @override
@@ -67,11 +76,14 @@ class HomeLiveFeedGridState extends State<HomeLiveFeedGrid> {
     super.initState();
     unawaited(_bootstrapFeed());
     _liveFeedRefreshListener = () {
-      if (mounted) unawaited(_loadFeed(reset: true));
+      if (!mounted) return;
+      // Recarga em fundo — não esconder cards nem fechar o teclado.
+      unawaited(_loadFeed(reset: true));
     };
     liveFeedRefreshTick.addListener(_liveFeedRefreshListener!);
     _liveStatusPoll = Timer.periodic(const Duration(seconds: 20), (_) {
       if (!mounted) return;
+      if (MediaQuery.viewInsetsOf(context).bottom > 80) return;
       final hasLive = _items.any((e) => e.isLiveStream);
       if (hasLive) {
         unawaited(_loadFeed(reset: true));
@@ -103,6 +115,60 @@ class HomeLiveFeedGridState extends State<HomeLiveFeedGrid> {
     await _loadFeed(reset: true);
   }
 
+  /// Fecha lives do utilizador actual que ainda estão «ao vivo» na BD
+  /// sem sessão de broadcast nesta app (fantasma pós-crash / saída forçada).
+  ///
+  /// **Nunca** fecha o liveId marcado em prefs/memória (directo TCL activo).
+  /// Antes, ir a Perfil/Home perdia o flag em memória e o scrub matava o
+  /// directo → saltava para GRAVADO.
+  Future<void> _scrubOwnGhostLives(List<LivesRow> liveRows) async {
+    // Web/Lab: NUNCA fechar lives daqui — o iframe Home do vendedor matava o
+    // directo no TCL (≥10 min) e o player saltava sozinho para GRAVADO (Mux).
+    if (kIsWeb) return;
+    final protectedId =
+        await LivePublishCleanup.preferredActiveBroadcastId() ?? '';
+    if (protectedId.isNotEmpty) {
+      debugPrint(
+        '[HomeLiveFeed] scrub skip — broadcast activo protectedId=$protectedId',
+      );
+      return;
+    }
+    final uid = currentUserUid.trim();
+    if (uid.isEmpty) return;
+    // Scrub sem prefs: só fantasmas muito antigos. Ligar espelho USB /
+    // resume Stripe já não deve matar um directo recente.
+    const scrubMinAge = Duration(hours: 2);
+    final now = DateTime.now().toUtc();
+    var closed = 0;
+    for (final row in liveRows) {
+      if ((row.sellerId ?? '').trim() != uid) continue;
+      if (!feedIsLiveStream(row)) continue;
+      final id = row.id?.trim() ?? '';
+      if (id.isEmpty) continue;
+      final anchor = row.wentLiveAt ?? row.createdAt;
+      if (anchor != null && now.difference(anchor.toUtc()) < scrubMinAge) {
+        debugPrint(
+          '[HomeLiveFeed] scrub skip young liveId=$id '
+          'ageMin=${now.difference(anchor.toUtc()).inMinutes}',
+        );
+        continue;
+      }
+      debugPrint(
+        '[HomeLiveFeed] scrub candidate ghost liveId=$id title=${row.title}',
+      );
+      if (await LivePublishCleanup.finalizeEnded(
+        id,
+        reason: 'home_feed_ghost_scrub',
+      )) {
+        closed++;
+      }
+    }
+    if (closed > 0) {
+      debugPrint('[HomeLiveFeed] scrub closed=$closed ghosts');
+      // Não pedir outro refresh: o _loadFeed que chamou o scrub já reconsulta.
+    }
+  }
+
   Future<List<LivesRow>> _queryLives({
     required bool live,
     required int from,
@@ -112,8 +178,9 @@ class HomeLiveFeedGridState extends State<HomeLiveFeedGrid> {
       queryFn: (q) {
         var query = live
             ? q.eqOrNull('status', 'live').eqOrNull('is_active', true)
+            // Alinhado a ProfileLivesTab / Hub fetchEndedLivesForSeller (missão 244).
             : q.or(
-                'status.eq.ended,and(status.eq.live,is_active.eq.false)',
+                'status.eq.ended,status.eq.cancelled,and(status.eq.live,is_active.eq.false)',
               );
         return query.order('created_at', ascending: false).range(from, to);
       },
@@ -143,7 +210,7 @@ class HomeLiveFeedGridState extends State<HomeLiveFeedGrid> {
 
     var profiles = <ProfilesRow>[];
     if (sellerIds.isNotEmpty) {
-      profiles = await ProfilesTable().queryRows(
+      profiles = await ProfilesDirectoryTable().queryRows(
         queryFn: (q) {
           final base = q.inFilter('id', sellerIds);
           if (widget.search.isEmpty) return base;
@@ -180,13 +247,16 @@ class HomeLiveFeedGridState extends State<HomeLiveFeedGrid> {
   }
 
   Future<void> _loadFeed({required bool reset}) async {
+    final seq = reset ? ++_loadSeq : _loadSeq;
     if (reset) {
+      // Só spinner no 1.º load. Refresh seguinte mantém os cards (senão o
+      // ecrã salta, os vídeos desaparecem e o teclado da pesquisa fecha).
+      final blocking = _items.isEmpty;
       setState(() {
-        _initialLoading = true;
+        if (blocking) _initialLoading = true;
         _error = null;
         _endedPage = 0;
         _hasMoreEnded = true;
-        _items.clear();
       });
     } else {
       if (_loadingMore || !_hasMoreEnded) return;
@@ -196,32 +266,54 @@ class HomeLiveFeedGridState extends State<HomeLiveFeedGrid> {
     try {
       if (reset) {
         final liveRowsRaw = await _queryLives(live: true, from: 0, to: 19);
-        final endedRows = await _queryLives(
-          live: false,
-          from: 0,
-          to: widget.pageSize - 1,
-        );
-        final liveRows = liveRowsRaw.where(feedIsLiveStream).toList();
-        final reclassifiedEnded = liveRowsRaw.where((l) => !feedIsLiveStream(l));
-        final endedMerged = <LivesRow>[...endedRows, ...reclassifiedEnded];
+        await _scrubOwnGhostLives(liveRowsRaw);
+        // Re-query live after scrub so fantasmas não entram no feed.
+        final liveRowsFresh = await _queryLives(live: true, from: 0, to: 19);
+        final liveRows = liveRowsFresh.where(feedIsLiveStream).toList();
+        final reclassifiedEnded =
+            liveRowsFresh.where((l) => !feedIsLiveStream(l)).toList();
 
         var liveItems = await _buildItemsFromLives(liveRows);
-        var endedItems = await _buildItemsFromLives(endedMerged);
-
         final liveIds =
             liveItems.map((e) => e.live.id).whereType<String>().toSet();
-        endedItems = endedItems
-            .where((e) => e.live.id == null || !liveIds.contains(e.live.id))
-            .toList();
 
-        if (!mounted) return;
+        // Prefetch ended pages until we have enough *displayable* gravados.
+        // Client filters (férias / sem playback) podem esvaziar a 1.ª página
+        // se lives de teste ou férias ocuparem o range SQL.
+        final endedMerged = <LivesRow>[...reclassifiedEnded];
+        var endedItems = <HomeLiveFeedItem>[];
+        var endedPage = 0;
+        var rawPageLen = 0;
+        const maxPrefetchPages = 5;
+        while (endedPage < maxPrefetchPages &&
+            endedItems.length < widget.pageSize &&
+            endedItems.length < widget.maxEndedOnHome) {
+          final from = endedPage * widget.pageSize;
+          final to = from + widget.pageSize - 1;
+          final endedRows =
+              await _queryLives(live: false, from: from, to: to);
+          rawPageLen = endedRows.length;
+          endedMerged.addAll(endedRows);
+          var batch = await _buildItemsFromLives(endedRows);
+          batch = batch
+              .where((e) => e.live.id == null || !liveIds.contains(e.live.id))
+              .where(
+                (e) => !endedItems.any((x) => x.live.id != null && x.live.id == e.live.id),
+              )
+              .toList();
+          endedItems.addAll(batch);
+          endedPage += 1;
+          if (rawPageLen < widget.pageSize) break;
+        }
+
+        if (!mounted || seq != _loadSeq) return;
         setState(() {
           _items
             ..clear()
             ..addAll(liveItems)
             ..addAll(endedItems);
-          _endedPage = 1;
-          _hasMoreEnded = endedMerged.length >= widget.pageSize &&
+          _endedPage = endedPage;
+          _hasMoreEnded = rawPageLen >= widget.pageSize &&
               _items.length < widget.maxEndedOnHome;
         });
         return;
@@ -238,7 +330,7 @@ class HomeLiveFeedGridState extends State<HomeLiveFeedGrid> {
           .where((e) => e.live.id == null || !existingIds.contains(e.live.id))
           .toList();
 
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _items.addAll(endedItems);
         _endedPage += 1;
@@ -246,10 +338,10 @@ class HomeLiveFeedGridState extends State<HomeLiveFeedGrid> {
             _items.length < widget.maxEndedOnHome;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
       setState(() => _error = e.toString());
     } finally {
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _initialLoading = false;
         _loadingMore = false;
@@ -258,22 +350,22 @@ class HomeLiveFeedGridState extends State<HomeLiveFeedGrid> {
   }
 
   void _openSellerProfile(String sellerId) {
-    context.pushNamed(
-      PerfilVendedorWidget.routeName,
-      queryParameters: {
-        'sellerID': serializeParam(sellerId, ParamType.String),
-        'initialTab': serializeParam('diretos', ParamType.String),
-      }.withoutNulls,
+    unawaited(
+      HubActions.openPublicProfile(
+        context,
+        sellerId: sellerId,
+        initialTab: 'diretos',
+      ),
     );
   }
 
   void _openSellerOpinions(String sellerId) {
-    context.pushNamed(
-      PerfilVendedorWidget.routeName,
-      queryParameters: {
-        'sellerID': serializeParam(sellerId, ParamType.String),
-        'initialTab': serializeParam('opinioes', ParamType.String),
-      }.withoutNulls,
+    unawaited(
+      HubActions.openPublicProfile(
+        context,
+        sellerId: sellerId,
+        initialTab: 'opinioes',
+      ),
     );
   }
 
@@ -286,9 +378,21 @@ class HomeLiveFeedGridState extends State<HomeLiveFeedGrid> {
     return false;
   }
 
+  /// Spinner a ocupar a grelha só no 1.º load (sem cards). Refresh em fundo
+  /// não pode esconder os vídeos — senão o teclado da Home também fecha.
+  @visibleForTesting
+  static bool showBlockingSpinner({
+    required bool loading,
+    required bool hasItems,
+  }) =>
+      loading && !hasItems;
+
   @override
   Widget build(BuildContext context) {
-    if (_initialLoading) {
+    if (showBlockingSpinner(
+      loading: _initialLoading,
+      hasItems: _items.isNotEmpty,
+    )) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 48),
         child: Center(
@@ -377,11 +481,29 @@ class HomeLiveFeedGridState extends State<HomeLiveFeedGrid> {
                   final landscapeThumb = MuxUrls.publishBackendUsesLandscapeThumb(
                     item.live.publishBackend,
                   );
+                  final preparing = HomeLiveFeedGridState.feedIsRecordingPreparing(
+                    item.live,
+                  );
+                  final liveId = item.live.id ?? '';
+                  final feedCoverIds = LiveCoverCatalog.decorrelateProvisional(
+                    _items.map((e) => e.live.id ?? '').toList(),
+                  );
+                  final dbCover = item.live.coverId?.trim();
+                  final coverId = (dbCover != null && dbCover.isNotEmpty)
+                      ? LiveCoverAssign.resolveCoverId(
+                          liveId: liveId,
+                          persistedCoverId: dbCover,
+                        )
+                      : (index < feedCoverIds.length
+                          ? feedCoverIds[index]
+                          : LiveCoverCatalog.provisionalCoverId(liveId));
                   return HomeMuxLiveCard(
+                    key: ValueKey<String>(item.live.id ?? '$index'),
                     width: cardWidth,
                     sellerName:
                         valueOrDefault<String>(profile.fullName, 'Vendedor'),
                     liveTitle: item.live.title,
+                    coverId: coverId,
                     thumbnailUrl: landscapeThumb
                         ? MuxUrls.landscapeThumbnail(
                             playbackId,
@@ -397,6 +519,7 @@ class HomeLiveFeedGridState extends State<HomeLiveFeedGrid> {
                     fallbackAvatarUrl: profile.photoUrl,
                     ratingLabel: widget.ratingLabelForSeller(profile.id),
                     isLive: item.isLiveStream,
+                    isRecordingPreparing: preparing,
                     onOpenSellerProfile: sellerId.isEmpty
                         ? null
                         : () => _openSellerProfile(sellerId),

@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -10,12 +10,25 @@ import '/flutter_flow/flutter_flow_util.dart';
 import '/batata_reservation_actions.dart';
 import '/batata_offer_actions.dart';
 import '/widgets/product_offer_sheet.dart';
+import '/bundle_order_status_util.dart';
+import '/batata_bundle_actions.dart';
+import '/chat_session_util.dart';
+import '/utils/bundle_quote_flow.dart';
+import '/widgets/bundle_proposal_chat_card.dart';
+import '/widgets/bundle_chat_purchase_card.dart';
+import '/widgets/bundle_expandable_summary.dart';
+import '/widgets/bundle_accepted_checkout_sheet.dart';
+import '/widgets/bundle_direct_payment_sheet.dart';
 import '/widgets/price_offer_chat_card.dart';
+import '/widgets/fleaber_chat_product_header_card.dart';
+import '/hub/hub_actions.dart';
+import '/hub/theme/hub_messages_theme.dart';
 import '/marketplace_feed_refresh.dart';
 import '/order_cancel_apply.dart';
 import '/order_cancel_eligibility.dart';
 import '/widgets/batata_cached_image.dart';
 import '/widgets/profile_avatar.dart';
+import '/utils/fleaber_private_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -24,21 +37,47 @@ import 'package:intl/intl.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '/utils/batata_admin_util.dart';
+import '/utils/bundle_price_display.dart';
 import '/utils/fee_calculator.dart';
 import '/utils/fleaber_colors.dart';
+import '/utils/fleaber_notify_emit.dart';
+import '/utils/fleaber_elevation.dart';
+import '/utils/fleaber_paid_sale_chat.dart';
+import '/utils/fleaber_stripe_refund.dart';
 import '/utils/fleaber_radius.dart';
 import '/utils/fleaber_chat_spacing.dart';
+import '/utils/fleaber_chat_system_copy.dart';
+import '/utils/live_raffle_prize_copy.dart';
+import '/utils/reservation_reminder_timing.dart';
+import '/widgets/dpd_tracking_sheet.dart';
 import '/widgets/fleaber_primary_button.dart';
+import '/widgets/live_raffle_prize_shipping_sheet.dart';
+import '/widgets/order_weight_confirm_sheet.dart';
+import '/pages/bundle/juntar_ao_premio_page_widget.dart';
 import '/utils/return_label.dart';
+import '/utils/dpd_expedition_service.dart';
+import '/utils/fleaber_dispute_card_title.dart';
 import '/perfil_vendedor/perfil_vendedor_widget.dart';
+import '/hub/theme/hub_theme.dart';
 import 'chat_page_model.dart';
 export 'chat_page_model.dart';
+
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 
 /// Chave extra para abrir checkout ao navegar para o detalhe (sincronizar com `ProductDetailsPageWidget.routeExtraOpenCheckoutKey`).
 const String _kFleaberOpenCheckoutExtra = '__fleaber_open_checkout__';
 
 /// Mesmo valor que `ProductDetailsPageWidget.routeExtraProductKey` (evita import circular).
 const String _kProductRouteExtraKey = '__fleaber_product_row__';
+
+/// Mínimo de caracteres na descrição ao abrir disputa (APP-058).
+const int _kDisputeDescriptionMinChars = 6;
+
+String _normalizeDisputeDescription(String raw) {
+  return raw
+      .replaceAll(RegExp(r'[\u200B-\u200D\uFEFF]'), '')
+      .trim();
+}
 
 /// Item da lista do chat (mensagem ou cards injectados no scroll).
 class _MergedChatItem {
@@ -55,16 +94,35 @@ class _MergedChatItem {
         sourceIndex = -2,
         injectKind = _MergedInjectKind.reservationPending;
 
+  const _MergedChatItem.bundlePurchase()
+      : message = null,
+        sourceIndex = -3,
+        injectKind = _MergedInjectKind.bundlePurchase;
+
+  const _MergedChatItem.bundleShipped()
+      : message = null,
+        sourceIndex = -4,
+        injectKind = _MergedInjectKind.bundleShipped;
+
   final ChatMessagesRow? message;
   final int sourceIndex;
   final _MergedInjectKind injectKind;
 
   bool get isShippingCard => injectKind == _MergedInjectKind.shipping;
+  bool get isBundlePurchaseCard =>
+      injectKind == _MergedInjectKind.bundlePurchase;
+  bool get isBundleShippedCard => injectKind == _MergedInjectKind.bundleShipped;
   bool get isReservationPendingInjected =>
       injectKind == _MergedInjectKind.reservationPending;
 }
 
-enum _MergedInjectKind { none, shipping, reservationPending }
+enum _MergedInjectKind {
+  none,
+  shipping,
+  reservationPending,
+  bundlePurchase,
+  bundleShipped,
+}
 
 class _DisputeThread {
   const _DisputeThread({
@@ -199,6 +257,8 @@ class ChatPageWidget extends StatefulWidget {
     this.chatId,
     this.orderId,
     this.requestCancelOnOpen = false,
+    this.hubPanelMode = false,
+    this.onHubPanelClose,
   });
 
   final String? otherUserId;
@@ -208,6 +268,13 @@ class ChatPageWidget extends StatefulWidget {
 
   /// Abrir o chat a partir das encomendas e enviar já o pedido de cancelamento (comprador).
   final bool requestCancelOnOpen;
+
+  /// Web P10 desktop: embutido no painel direito (sem pop da rota lista).
+  /// Android / rota normal: manter `false`.
+  final bool hubPanelMode;
+
+  /// Fechar painel (limpar selecção na lista). Só usado com [hubPanelMode].
+  final VoidCallback? onHubPanelClose;
 
   static String get routeName => 'ChatPage';
   static String get routePath => '/chatPage';
@@ -223,6 +290,20 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
   final ScrollController _messagesScrollController = ScrollController();
 
   static const Color _kTeal = Color(0xFF007782);
+  static final BorderRadius _stickyBarBtnRadius = BorderRadius.circular(10);
+  /// Ciclo encomenda (Confirmar receção / DPD): menos largos que 100% coluna.
+  /// Alinhado ao Hub (`maxWidth` ~280–300) — F-A3-303-BOTOES-CICLO-LARGOS.
+  static const double _kCycleCtaMaxWidth = 300;
+
+  Widget _constrainCycleCta(Widget child) {
+    return Align(
+      alignment: Alignment.center,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _kCycleCtaMaxWidth),
+        child: SizedBox(width: double.infinity, child: child),
+      ),
+    );
+  }
   static const int _kMinChatLetters = 2;
 
   ProfilesRow? _otherUser;
@@ -230,6 +311,20 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
   ChatsRow? _chat;
   ProductsRow? _product;
   OrdersRow? _orderForChat;
+  /// Encomendas do par comprador/vendedor neste artigo (para cards por order_id).
+  final Map<String, OrdersRow> _ordersByIdForChat = {};
+  List<OrdersRow> _bundleOrdersForChat = [];
+  List<OrdersRow> _bundlePaidTimelineOrders = [];
+  String? _focusedBundleId;
+  String? _focusedBundleStatus;
+  String? _bundlePaidTimelineBundleId;
+  Map<String, dynamic>? _focusedBundleMeta;
+  double? _focusedBundleItemsTotalEur;
+  final Set<String> _bundleLinkedOrderIds = {};
+  Map<String, ProductsRow> _bundleChatProducts = {};
+  bool _bundleHeaderExpanded = false;
+  bool _bundleHeaderMsgHydrateBusy = false;
+  List<ChatMessagesRow> _lastChatMessagesForMerge = const [];
   bool _metaReady = false;
   Timer? _orderRefreshTimer;
   bool _cancelChatBusy = false;
@@ -242,13 +337,101 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
   bool _reservationReminderBusy = false;
   bool _feedbackBusy = false;
   bool _disputeBusy = false;
-  String? _localFeedbackSubmittedOrderId;
+  bool _buyerFeedbackDone = false;
+  bool _sellerFeedbackDone = false;
   String? _localDisputeOpenedOrderId;
   String? _disputeThreadOrderId;
   Future<_DisputeThread?>? _disputeThreadFuture;
   _DisputeThread? _disputeThreadCache;
   int? _lastAutoScrolledMessageId;
   Timer? _reservationUiTimer;
+  final Map<String, Future<String>> _chatImageResolveCache = {};
+  /// C1-298.2 F-A4-297-001: estado actual da LRR para remapar cartões «garantida».
+  final Map<String, String> _lrrStatusByRequestId = {};
+  bool _lrrStatusHydrateBusy = false;
+
+  Future<String> _resolvedChatImageUrl(String imageUrl) =>
+      _chatImageResolveCache.putIfAbsent(
+        imageUrl,
+        () => FleaberPrivateStorage.resolveChatImageUrl(imageUrl),
+      );
+
+  static final RegExp _fleaberResMarkerRe = RegExp(
+    r'\[\[fleaber_res:([a-z_]+):([^\]]+)\]\]',
+    caseSensitive: false,
+  );
+
+  String _commerceKindForLrrStatus(String kind, String? status) {
+    final st = (status ?? '').trim().toLowerCase();
+    if (st.isEmpty) return kind;
+    if (kind != 'reservation_guaranteed' && kind != 'reservation_accepted') {
+      return kind;
+    }
+    if (st == 'rejected' || st == 'declined' || st == 'cancelled' || st == 'canceled') {
+      return 'reservation_rejected';
+    }
+    if (st == 'expired') {
+      return kind == 'reservation_guaranteed'
+          ? 'guaranteed_expired_buyer_notice'
+          : 'pending_expired_buyer_notice';
+    }
+    if (st == 'converted' || st == 'superseded') {
+      return 'reservation_accepted';
+    }
+    return kind;
+  }
+
+  void _scheduleLrrStatusHydrate(List<ChatMessagesRow> messages) {
+    if (_lrrStatusHydrateBusy) return;
+    final missing = <String>{};
+    for (final m in messages) {
+      final text = m.text ?? '';
+      for (final match in _fleaberResMarkerRe.allMatches(text)) {
+        final kind = (match.group(1) ?? '').toLowerCase();
+        final ref = (match.group(2) ?? '').trim();
+        if (ref.isEmpty) continue;
+        if (kind != 'reservation_guaranteed' &&
+            kind != 'reservation_accepted' &&
+            kind != 'reservation_rejected' &&
+            kind != 'guaranteed_expired_buyer_notice' &&
+            kind != 'pending_expired_buyer_notice') {
+          continue;
+        }
+        if (!_lrrStatusByRequestId.containsKey(ref)) {
+          missing.add(ref);
+        }
+      }
+    }
+    if (missing.isEmpty) return;
+    _lrrStatusHydrateBusy = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        final rows = await LiveReservationRequestsTable().queryRows(
+          queryFn: (q) => q.inFilter('id', missing.toList()),
+          limit: missing.length,
+        );
+        if (!mounted) return;
+        var changed = false;
+        for (final row in rows) {
+          final id = row.id?.trim() ?? '';
+          final st = row.status.trim();
+          if (id.isEmpty) continue;
+          if (_lrrStatusByRequestId[id] != st) {
+            _lrrStatusByRequestId[id] = st;
+            changed = true;
+          }
+        }
+        for (final id in missing) {
+          _lrrStatusByRequestId.putIfAbsent(id, () => '');
+        }
+        if (changed && mounted) setState(() {});
+      } catch (_) {
+        // Best-effort: cartão mantém kind do marcador se a consulta falhar.
+      } finally {
+        _lrrStatusHydrateBusy = false;
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -322,7 +505,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       return;
     }
 
-    final profileRows = await ProfilesTable().querySingleRow(
+    final profileRows = await ProfilesDirectoryTable().querySingleRow(
       queryFn: (q) => q.eqOrNull('id', uid),
     );
     _otherUser = profileRows.isNotEmpty ? profileRows.first : null;
@@ -337,6 +520,25 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         _product = prows.isNotEmpty ? prows.first : null;
         await _loadOrderForChat(pid);
         await _loadPendingBuyerOffer();
+        // Maestro/autologin: o chat abre antes do uid estar pronto → sticky vazio.
+        if (_orderForChat == null && currentUserUid.isEmpty) {
+          for (var i = 0; i < 8 && mounted; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 400));
+            if (currentUserUid.isEmpty) continue;
+            await _loadOrderForChat(pid);
+            await _loadPendingBuyerOffer();
+            break;
+          }
+        }
+      } else {
+        // Chat sem product_id (ou só âncora vazia): mesmo assim carregar
+        // conjunto operacional pendente/aceite para o header H10.
+        await _loadBundleOrdersForChat();
+      }
+      // Reforço: pedido de conjunto (pending) tem de mandar no assunto
+      // visual — nunca ficar só com o 1.º product_id do chat.
+      if (_bundleOrdersForChat.length < 2) {
+        await _loadBundleOrdersForChat();
       }
     }
 
@@ -357,26 +559,69 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     }
   }
 
+  /// Prioridade ao abrir chat do mesmo artigo com várias encomendas (CHAT-MULTI).
+  OrdersRow? _pickPreferredOrderForChat(Iterable<OrdersRow> rows) {
+    const priority = <String>[
+      'reserva_pendente',
+      'reservado',
+      'aguarda_confirmacao',
+      'pago',
+      'enviado',
+      'concluido',
+    ];
+    final list = rows.toList();
+    for (final key in priority) {
+      for (final o in list) {
+        if (normalizeOrderStatusKey(o.status) == key) return o;
+      }
+    }
+    for (final o in list) {
+      if (!orderIsCancelled(o.status)) return o;
+    }
+    return null;
+  }
+
   Future<void> _loadOrderForChat(String productId) async {
     if (productId.isEmpty) return;
     final pinnedOrderId = widget.orderId?.trim() ?? '';
+    final chatId = widget.chatId?.trim() ?? '';
+
+    void cacheOrders(Iterable<OrdersRow> list) {
+      for (final o in list) {
+        final id = o.id?.trim() ?? '';
+        if (id.isNotEmpty) _ordersByIdForChat[id] = o;
+      }
+    }
+
+    // 1) orderId da rota (explícito) — respeitar sempre se não estiver cancelado.
     if (pinnedOrderId.isNotEmpty) {
       final pinned = await OrdersTable().querySingleRow(
         queryFn: (q) => q.eqOrNull('id', pinnedOrderId),
       );
       if (pinned.isNotEmpty) {
-        _orderForChat = pinned.first;
-        final loadedOrderId = _orderForChat?.id;
-        if (loadedOrderId != _disputeThreadOrderId) {
-          _disputeThreadOrderId = null;
-          _disputeThreadFuture = null;
-          _disputeThreadCache = null;
+        cacheOrders(pinned);
+        if (!orderIsCancelled(pinned.first.status)) {
+          _orderForChat = pinned.first;
+          final loadedOrderId = _orderForChat?.id;
+          if (loadedOrderId != _disputeThreadOrderId) {
+            _disputeThreadOrderId = null;
+            _disputeThreadFuture = null;
+            _disputeThreadCache = null;
+          }
+          await _loadBundleOrdersForChat();
+          await _syncFeedbackFlagsFromReviews();
+          return;
         }
-        return;
       }
     }
+
     final otherId = _resolvedOtherUserId();
-    if (otherId == null || otherId.isEmpty || currentUserUid.isEmpty) return;
+    if (otherId == null || otherId.isEmpty || currentUserUid.isEmpty) {
+      // Ainda assim carregar conjunto do chat (pedido pending) — não
+      // depender de encomenda individual / uid para o header H10.
+      await _loadBundleOrdersForChat();
+      return;
+    }
     final rows = await OrdersTable().queryRows(
       queryFn: (q) => q
           .eqOrNull('product_id', productId)
@@ -384,11 +629,64 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
             'and(buyer_id.eq.$currentUserUid,seller_id.eq.$otherId),and(buyer_id.eq.$otherId,seller_id.eq.$currentUserUid)',
           )
           .order('created_at', ascending: false),
-      limit: 15,
+      limit: 20,
     );
-    // Sempre a encomenda mais recente — evita ficar preso a uma mais antiga em «pendente»
-    // quando a última já está «cancelado» ou «pago».
-    _orderForChat = rows.isNotEmpty ? rows.first : null;
+    cacheOrders(rows);
+
+    // 2) Mensagens do chat → candidatos; escolher por prioridade de estado
+    // (não o 1.º JSON antigo de uma venda concluída).
+    if (chatId.isNotEmpty) {
+      final referencedIds = await _orderIdsReferencedInChat(chatId);
+      if (referencedIds.isNotEmpty) {
+        final byId = <String, OrdersRow>{
+          for (final o in rows)
+            if ((o.id ?? '').isNotEmpty) o.id!: o,
+        };
+        final referencedOrders = <OrdersRow>[];
+        for (final id in referencedIds) {
+          final hit = byId[id];
+          if (hit != null) {
+            referencedOrders.add(hit);
+            continue;
+          }
+          try {
+            final fetched = await OrdersTable().querySingleRow(
+              queryFn: (q) => q.eqOrNull('id', id),
+            );
+            if (fetched.isNotEmpty) {
+              cacheOrders(fetched);
+              referencedOrders.add(fetched.first);
+            }
+          } catch (_) {}
+        }
+        final preferred = _pickPreferredOrderForChat(referencedOrders);
+        if (preferred != null) {
+          _orderForChat = preferred;
+          final loadedOrderId = _orderForChat?.id;
+          if (loadedOrderId != _disputeThreadOrderId) {
+            _disputeThreadOrderId = null;
+            _disputeThreadFuture = null;
+            _disputeThreadCache = null;
+          }
+          await _loadBundleOrdersForChat();
+          await _syncFeedbackFlagsFromReviews();
+          return;
+        }
+        // CHAT-MULTI: este chat referencia encomendas, mas nenhuma activa.
+        // Não importar a compra nova de outra conversa (card inject «clonava»).
+        if (referencedOrders.isNotEmpty || referencedIds.isNotEmpty) {
+          _orderForChat = null;
+          _disputeThreadOrderId = null;
+          _disputeThreadFuture = null;
+          _disputeThreadCache = null;
+          await _loadBundleOrdersForChat();
+          await _syncFeedbackFlagsFromReviews();
+          return;
+        }
+      }
+    }
+
+    _orderForChat = _pickPreferredOrderForChat(rows);
     final loadedOrderId = _orderForChat?.id;
     if (loadedOrderId != _disputeThreadOrderId) {
       _disputeThreadOrderId = null;
@@ -396,15 +694,622 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       _disputeThreadCache = null;
     }
     await _maybeSimulateReturnDelivery();
+    await _loadBundleOrdersForChat();
+    await _syncFeedbackFlagsFromReviews();
+  }
+
+  /// IDs de encomenda referidos nas mensagens (mais recentes primeiro).
+  Future<List<String>> _orderIdsReferencedInChat(String chatId) async {
+    final cid = chatId.trim();
+    if (cid.isEmpty) return const [];
+    try {
+      final messages = await ChatMessagesTable().queryRows(
+        queryFn: (q) => q
+            .eqOrNull('chat_id', cid)
+            .eqOrNull('is_reservation', true)
+            .order('created_at', ascending: false),
+        limit: 50,
+      );
+      final out = <String>[];
+      final seen = <String>{};
+      for (final m in messages) {
+        final p = _tryParseFleaberChatJson(m.text);
+        if (p == null) continue;
+        final oid = p['order_id']?.toString().trim() ?? '';
+        if (oid.isEmpty || !seen.add(oid)) continue;
+        out.add(oid);
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Compat: primeiro candidato útil (legado).
+  Future<String?> _orderIdReferencedInChat(String chatId) async {
+    final ids = await _orderIdsReferencedInChat(chatId);
+    return ids.isEmpty ? null : ids.first;
+  }
+
+  Future<void> _syncFeedbackFlagsFromReviews() async {
+    final candidates = <OrdersRow>[
+      if (_orderForChat != null) _orderForChat!,
+      ..._bundleActivePaidOrders,
+      ..._bundlePaidTimelineOrders,
+    ];
+    final ids = <String>{};
+    for (final o in candidates) {
+      final id = o.id?.trim() ?? '';
+      if (id.isNotEmpty) ids.add(id);
+    }
+    if (ids.isEmpty) return;
+    var buyerDone = _buyerFeedbackDone;
+    var sellerDone = _sellerFeedbackDone;
+    try {
+      for (final oid in ids) {
+        final existing = await ReviewsTable().queryRows(
+          queryFn: (q) => q.eqOrNull('order_id', oid),
+          limit: 10,
+        );
+        if (existing.any((r) => _isBuyerFeedbackRole(r.authorRole))) {
+          buyerDone = true;
+        }
+        if (existing.any((r) => _isSellerFeedbackRole(r.authorRole))) {
+          sellerDone = true;
+        }
+      }
+    } catch (_) {}
+    _buyerFeedbackDone = buyerDone;
+    _sellerFeedbackDone = sellerDone;
+  }
+
+  Future<void> _loadBundleOrdersForChat() async {
+    _bundleOrdersForChat = [];
+    _bundlePaidTimelineOrders = [];
+    _bundleChatProducts = {};
+    _focusedBundleId = null;
+    _focusedBundleStatus = null;
+    _bundlePaidTimelineBundleId = null;
+    _focusedBundleMeta = null;
+    _focusedBundleItemsTotalEur = null;
+    _bundleLinkedOrderIds.clear();
+
+    final chatId = widget.chatId?.trim() ?? '';
+
+    Map<String, dynamic>? opBundle;
+
+    if (chatId.isNotEmpty) {
+      opBundle = await fetchLatestOperationalBundleForChat(chatId);
+      if (opBundle != null) {
+        _focusedBundleMeta = opBundle;
+        final bid = opBundle['id']?.toString().trim() ?? '';
+        _focusedBundleId = bid.isEmpty ? null : bid;
+        _focusedBundleStatus = opBundle['status']?.toString();
+        _focusedBundleItemsTotalEur =
+            (opBundle['total_eur'] as num?)?.toDouble();
+
+        if (bid.isNotEmpty) {
+          if (_focusedBundleStatus == 'accepted') {
+            final rows = await OrdersTable().queryRows(
+              queryFn: (q) => q.eqOrNull('bundle_id', bid),
+              limit: 20,
+            );
+            if (rows.length >= 2) {
+              _bundleOrdersForChat = [...rows]
+                ..sort((a, b) {
+                  final ta =
+                      a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+                  final tb =
+                      b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+                  return ta.compareTo(tb);
+                });
+              if (bundleAllOrdersPaidOrBeyond(_bundleOrdersForChat)) {
+                _bundlePaidTimelineOrders = [..._bundleOrdersForChat];
+                _bundlePaidTimelineBundleId = bid;
+              }
+            } else {
+              _bundleOrdersForChat =
+                  await buildBundleDisplayOrdersFromMeta(opBundle);
+            }
+          } else if (_focusedBundleStatus == 'pending' ||
+              _focusedBundleStatus == 'awaiting_payment') {
+            _bundleOrdersForChat =
+                await buildBundleDisplayOrdersFromMeta(opBundle);
+          }
+          // Fallback: product_ids mal tipados / produtos ainda a carregar →
+          // reconstruir a partir da mensagem bundle_proposal do chat.
+          if (_bundleOrdersForChat.length < 2) {
+            final fromMsg =
+                await buildBundleDisplayOrdersFromLatestChatMessage(chatId);
+            if (fromMsg.length >= 2) {
+              _bundleOrdersForChat = fromMsg;
+            }
+          }
+          for (final o in _bundleOrdersForChat) {
+            final oid = o.id?.trim();
+            if (oid != null && oid.isNotEmpty) {
+              _bundleLinkedOrderIds.add(oid);
+            }
+          }
+        }
+      } else {
+        final latest = await fetchLatestBundleMetaForChat(chatId);
+        if (latest != null) {
+          _focusedBundleMeta = latest;
+          final bid = latest['id']?.toString().trim() ?? '';
+          _focusedBundleId = bid.isEmpty ? null : bid;
+          _focusedBundleStatus = latest['status']?.toString();
+          _focusedBundleItemsTotalEur =
+              (latest['total_eur'] as num?)?.toDouble();
+          if (bid.isNotEmpty) {
+            _bundleOrdersForChat =
+                await buildBundleDisplayOrdersFromMeta(latest);
+            if (_bundleOrdersForChat.length < 2) {
+              final fromMsg =
+                  await buildBundleDisplayOrdersFromLatestChatMessage(chatId);
+              if (fromMsg.length >= 2) {
+                _bundleOrdersForChat = fromMsg;
+              }
+            }
+            for (final o in _bundleOrdersForChat) {
+              final oid = o.id?.trim();
+              if (oid != null && oid.isNotEmpty) {
+                _bundleLinkedOrderIds.add(oid);
+              }
+            }
+          }
+        } else {
+          final fromMsg =
+              await buildBundleDisplayOrdersFromLatestChatMessage(chatId);
+          if (fromMsg.length >= 2) {
+            _bundleOrdersForChat = fromMsg;
+            _focusedBundleStatus ??= 'pending';
+          }
+        }
+      }
+    }
+
+    // NÃO ir buscar conjuntos por product_id noutros chats — isso misturava
+    // a rifa antiga na conversa nova (APP-216b-CHAT-NEW). Bundles só via chat_id
+    // (acima) ou bundle_id da encomenda DESTE chat (abaixo).
+
+    final bid = _orderForChat?.bundleId?.trim() ?? '';
+    if (bid.isNotEmpty &&
+        _bundleOrdersForChat.isEmpty &&
+        _focusedBundleStatus != 'pending') {
+      final rows = await OrdersTable().queryRows(
+        queryFn: (q) => q.eqOrNull('bundle_id', bid),
+        limit: 20,
+      );
+      if (rows.length >= 2) {
+        _bundleOrdersForChat = rows;
+        _focusedBundleId ??= bid;
+        if (bundleAllOrdersPaidOrBeyond(rows)) {
+          _bundlePaidTimelineOrders = [...rows]
+            ..sort((a, b) {
+              final ta = a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+              final tb = b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+              return ta.compareTo(tb);
+            });
+          _bundlePaidTimelineBundleId = bid;
+        }
+        for (final o in rows) {
+          final oid = o.id?.trim();
+          if (oid != null && oid.isNotEmpty) {
+            _bundleLinkedOrderIds.add(oid);
+          }
+        }
+      }
+    }
+
+    final pids = <String>{
+      ..._bundleOrdersForChat.map((o) => o.productId).whereType<String>(),
+      ..._bundlePaidTimelineOrders.map((o) => o.productId).whereType<String>(),
+    };
+    final metaForPids = opBundle ?? _focusedBundleMeta;
+    if (metaForPids != null) {
+      final rawIds = metaForPids['product_ids'];
+      if (rawIds is List) {
+        for (final id in rawIds) {
+          final s = id.toString().trim();
+          if (s.isNotEmpty) pids.add(s);
+        }
+      }
+    }
+    final pidList = pids.where((s) => s.isNotEmpty).toList();
+    if (pidList.isEmpty) return;
+
+    final prows = await ProductsTable().queryRows(
+      queryFn: (q) => q.inFilter('id', pidList),
+      limit: pidList.length,
+    );
+    for (final p in prows) {
+      if (p.id != null) _bundleChatProducts[p.id!] = p;
+    }
+  }
+
+  Future<void> _refreshBundleProposalThreadState({String? productId}) async {
+    final chatId = widget.chatId?.trim() ?? '';
+    if (chatId.isNotEmpty) {
+      final rows = await ChatMessagesTable().queryRows(
+        queryFn: (q) => q.eqOrNull('chat_id', chatId).order('created_at'),
+        limit: 400,
+      );
+      _lastChatMessagesForMerge = rows;
+    }
+    _lastChatMessageIdSeenForOrderSync = null;
+    _lastAutoScrolledMessageId = null;
+    _model.containerSupabaseStream = null;
+    await _loadBundleOrdersForChat();
+    final pid = productId?.trim() ?? '';
+    if (pid.isNotEmpty) {
+      await _loadOrderForChat(pid);
+    }
+    await _loadPendingBuyerOffer();
+  }
+
+  bool get _isBundleChatContext => _bundleHeaderOrders.length >= 2;
+
+  List<OrdersRow> get _bundleHeaderOrders {
+    if (_focusedBundleStatus == 'pending' ||
+        _focusedBundleStatus == 'awaiting_payment' ||
+        _focusedBundleStatus == 'accepted' ||
+        _focusedBundleStatus == 'cancelled' ||
+        _focusedBundleStatus == 'expired') {
+      if (_bundleOrdersForChat.length >= 2) return _bundleOrdersForChat;
+    }
+    if (_focusedBundleId != null &&
+        _focusedBundleId != _bundlePaidTimelineBundleId &&
+        _bundleOrdersForChat.length >= 2) {
+      return _bundleOrdersForChat;
+    }
+    if (_bundlePaidTimelineOrders.length >= 2) {
+      return _bundlePaidTimelineOrders;
+    }
+    return _bundleOrdersForChat;
+  }
+
+  bool get _bundleHeaderIsPrePayment =>
+      _focusedBundleStatus == 'pending' ||
+      _focusedBundleStatus == 'awaiting_payment' ||
+      _focusedBundleStatus == 'accepted' ||
+      _bundleHeaderOrders.any((o) {
+        final s = normalizeOrderStatusKey(o.status);
+        return s == 'reservado' || s == 'reserva_pendente';
+      });
+
+  String _bundleChatTotalLabel(List<OrdersRow> orders) {
+    final audience = _isCurrentUserSellerInChat
+        ? BundlePriceAudience.seller
+        : BundlePriceAudience.buyer;
+    return BundlePriceDisplay.forChatHeader(
+      audience: audience,
+      orders: orders,
+      bundleMeta: _focusedBundleMeta,
+      bundleStatus: _focusedBundleStatus,
+    ).primaryAmount;
+  }
+
+  String _bundleChatTotalCaption(List<OrdersRow> orders) {
+    final audience = _isCurrentUserSellerInChat
+        ? BundlePriceAudience.seller
+        : BundlePriceAudience.buyer;
+    return BundlePriceDisplay.forChatHeader(
+      audience: audience,
+      orders: orders,
+      bundleMeta: _focusedBundleMeta,
+      bundleStatus: _focusedBundleStatus,
+    ).primaryCaption;
+  }
+
+  String? _bundleChatTotalSubtitle(List<OrdersRow> orders) {
+    if (_isCurrentUserSellerInChat) return null;
+    return BundlePriceDisplay.forChatHeader(
+      audience: BundlePriceAudience.buyer,
+      orders: orders,
+      bundleMeta: _focusedBundleMeta,
+      bundleStatus: _focusedBundleStatus,
+    ).subtitle;
+  }
+
+  bool get _isCurrentUserSellerInChat {
+    final p = _product;
+    if (p != null && p.sellerId == currentUserUid) return true;
+    if (_bundleHeaderOrders.isNotEmpty &&
+        _bundleHeaderOrders.first.sellerId == currentUserUid) {
+      return true;
+    }
+    return _orderForChat?.sellerId == currentUserUid;
+  }
+
+  DateTime? _bundleAcceptanceAnchor() {
+    final raw = _focusedBundleMeta?['responded_at'];
+    if (raw is DateTime) return raw.toLocal();
+    if (raw != null) {
+      return DateTime.tryParse(raw.toString())?.toLocal();
+    }
+    return null;
+  }
+
+  DateTime? _orderLocalUpdatedAt(OrdersRow order) {
+    final rawUpdated = order.data['updated_at'];
+    if (rawUpdated is DateTime) return rawUpdated.toLocal();
+    if (rawUpdated != null) {
+      return DateTime.tryParse(rawUpdated.toString())?.toLocal();
+    }
+    return order.createdAt?.toLocal();
+  }
+
+  List<OrdersRow> _bundleChatOrdersForId(String bundleId) {
+    if (bundleId.isEmpty) return const [];
+    final seen = <String>{};
+    final out = <OrdersRow>[];
+    for (final o in [..._bundleOrdersForChat, ..._bundlePaidTimelineOrders]) {
+      if (o.bundleId?.trim() != bundleId) continue;
+      final oid = o.id?.trim() ?? '';
+      if (oid.isNotEmpty && seen.contains(oid)) continue;
+      if (oid.isNotEmpty) seen.add(oid);
+      out.add(o);
+    }
+    return out;
+  }
+
+  bool _shouldHideReservationReminderMessage(Map<String, dynamic>? payload) {
+    if (payload == null) return false;
+    final kind = payload['kind']?.toString();
+    if (_isCurrentUserSellerInChat &&
+        kind == 'reservation_reminder') {
+      return true;
+    }
+    if (kind == 'reservation_shipping_reminder' &&
+        _bundleActivePaidOrders.length >= 2 &&
+        (_sellerCanSimulateBundleShipment() || _bundleTimelineIsShipped())) {
+      return true;
+    }
+    final bundleId = payload['bundle_id']?.toString().trim() ?? '';
+    if (bundleId.isNotEmpty) {
+      final orders = _bundleChatOrdersForId(bundleId);
+      if (orders.length >= 2 && bundleAllOrdersPaidOrBeyond(orders)) {
+        return true;
+      }
+    }
+    final orderId = payload['order_id']?.toString();
+    if (orderId == null || orderId.isEmpty) return false;
+    for (final o in [..._bundleOrdersForChat, ..._bundlePaidTimelineOrders]) {
+      if (o.id == orderId) {
+        final s = normalizeOrderStatusKey(o.status);
+        return s == 'pago' ||
+            s == 'premio_rifa' ||
+            s == 'enviado' ||
+            s == 'concluido';
+      }
+    }
+    if (_orderForChat?.id == orderId) {
+      final s = normalizeOrderStatusKey(_orderForChat?.status);
+      return s == 'pago' ||
+          s == 'premio_rifa' ||
+          s == 'enviado' ||
+          s == 'concluido';
+    }
+    return false;
+  }
+
+  bool _shouldOmitChatMessage(ChatMessagesRow message) {
+    final payload = _tryParseFleaberChatJson(message.text);
+    if (payload == null) return false;
+    final kind = payload['kind']?.toString();
+    if (kind == null) return false;
+    const hiddenKinds = {
+      'reservation_reminder',
+      'reservation_payment_check_reminder',
+      'reservation_shipping_reminder',
+    };
+    if (!hiddenKinds.contains(kind)) {
+      if (kind == 'reservation_seller_confirmed_receipt' &&
+          _isBundleReservationOutcomeMessage(payload)) {
+        return true;
+      }
+      return false;
+    }
+    return _shouldHideReservationReminderMessage(payload);
+  }
+
+  bool get _hasAcceptedOperationalBundle =>
+      _focusedBundleId != null &&
+      _focusedBundleStatus == 'accepted' &&
+      _bundleHeaderOrders.length >= 2;
+
+  bool get _hasQuotedAwaitingPaymentBundle =>
+      _focusedBundleId != null &&
+      _focusedBundleStatus == 'awaiting_payment' &&
+      _bundleHeaderOrders.length >= 2;
+
+  OrdersRow? get _bundlePrimaryReservationOrder {
+    if (_bundleHeaderOrders.isEmpty) return null;
+    for (final o in _bundleHeaderOrders) {
+      final st = normalizeOrderStatusKey(o.status);
+      if (st == 'reservado' || st == 'aguarda_confirmacao') return o;
+    }
+    return _bundleHeaderOrders.first;
+  }
+
+  double _bundleTotalPaid(Iterable<OrdersRow> orders) {
+    var sum = 0.0;
+    for (final o in orders) {
+      sum += o.priceTotal ?? 0;
+    }
+    return sum;
+  }
+
+  bool _bundleChatFullySold() {
+    if (!_isBundleChatContext) return false;
+    for (final o in _bundleHeaderOrders) {
+      final p = _bundleChatProducts[o.productId ?? ''];
+      if (p == null) continue;
+      if (!p.isSold && p.quantity > 0) return false;
+    }
+    return true;
+  }
+
+  double _bundleChatTotalPaid() => _bundleTotalPaid(_bundleHeaderOrders);
+
+  bool _isMarketplaceBagPaidPlainText(String? text) {
+    final t = text?.trim() ?? '';
+    if (t.isEmpty) return false;
+    // Só conjunto — NÃO esconder «Compra paga…» de artigo único (CHAT-MULTI).
+    return t.startsWith('Compra em conjunto paga através do Seguro Fleaber');
+  }
+
+  bool _shouldHideMarketplaceBagChatMessage(String? text) {
+    if (_isMarketplaceBagPaidPlainText(text)) return true;
+    final raw = text?.trim();
+    if (raw == null || raw.isEmpty) return false;
+    final payload = _tryParseFleaberChatJson(raw);
+    return payload?['kind']?.toString() == 'marketplace_bag_paid';
+  }
+
+  /// Texto legado «Compra paga… [order:uuid]» — mostrar card, não bolha com UUID.
+  bool _isLegacySeguroFleaberPaidPlainText(String? text) {
+    final t = text?.trim() ?? '';
+    if (t.isEmpty) return false;
+    if (_isMarketplaceBagPaidPlainText(t)) return false;
+    return t.startsWith('Compra paga através do Seguro Fleaber');
+  }
+
+  String _stripOrderMarkerFromChatText(String text) {
+    return text
+        .replaceAll(RegExp(r'\s*\[order:[0-9a-fA-F\-]+\]\s*'), ' ')
+        .replaceAll(RegExp(r'\s{2,}'), ' ')
+        .trim();
+  }
+
+  Widget _buildSeguroFleaberPaidCard({
+    Map<String, dynamic>? payload,
+    String? legacyPlainText,
+    required bool forBuyer,
+    List<ChatMessagesRow> allMessages = const [],
+  }) {
+    double? totalEur;
+    final rawTotal = payload?['total'];
+    if (rawTotal is num) {
+      totalEur = rawTotal.toDouble();
+    } else if (rawTotal != null) {
+      totalEur = double.tryParse(rawTotal.toString().replaceAll(',', '.'));
+    }
+    if (totalEur == null && legacyPlainText != null) {
+      final m = RegExp(r'\(([0-9]+[.,][0-9]{2})\s*€\)')
+          .firstMatch(legacyPlainText);
+      if (m != null) {
+        totalEur = double.tryParse(m.group(1)!.replaceAll(',', '.'));
+      }
+    }
+
+    String? orderId = payload?['order_id']?.toString().trim();
+    if ((orderId == null || orderId.isEmpty) && legacyPlainText != null) {
+      final m = RegExp(r'\[order:([0-9a-fA-F\-]+)\]')
+          .firstMatch(legacyPlainText);
+      orderId = m?.group(1);
+    }
+    final cancelled = orderId != null &&
+        orderId.isNotEmpty &&
+        _chatShowsOrderCancelled(orderId, allMessages);
+    final amountBit =
+        totalEur != null && totalEur > 0 ? ' · ${formatEuros(totalEur)}' : '';
+
+    if (cancelled) {
+      return BundleChatPurchaseCard(
+        key: ValueKey('seguro_paid_cancel_${orderId ?? 'x'}'),
+        forBuyer: forBuyer,
+        primaryLine: 'Compra cancelada',
+        secondaryLine: forBuyer
+            ? 'Esta compra foi cancelada$amountBit'
+            : 'O comprador cancelou esta compra$amountBit',
+        backgroundColor: const Color(0xFFFDECEC),
+        borderColor: const Color(0xFFF1B0B0),
+      );
+    }
+
+    final label = payload?['label']?.toString().trim();
+    final labelBit =
+        (label != null && label.isNotEmpty) ? ' · $label' : '';
+
+    // Botão de envio no card desta encomenda se estiver paga e for a do card
+    // (não depende de _orderForChat de outra thread).
+    OrdersRow? cardOrder;
+    if (orderId != null && orderId.isNotEmpty) {
+      cardOrder = _ordersByIdForChat[orderId];
+      if (cardOrder == null && _orderForChat?.id == orderId) {
+        cardOrder = _orderForChat;
+      }
+    }
+    final showShip = !forBuyer &&
+        cardOrder != null &&
+        !orderIsCancelled(cardOrder.status) &&
+        _sellerCanSimulateShippingLabel(cardOrder);
+
+    return BundleChatPurchaseCard(
+      key: ValueKey('seguro_paid_${orderId ?? 'x'}'),
+      forBuyer: forBuyer,
+      primaryLine: forBuyer ? 'Comprado!' : 'Venda paga',
+      secondaryLine: forBuyer
+          ? 'Paga através do Seguro Fleaber$amountBit$labelBit'
+          : 'Compra paga através do Seguro Fleaber$amountBit$labelBit',
+      backgroundColor: _kShippingCardBg,
+      borderColor: _kShippingCardBorder,
+      showSellerShipButton: showShip,
+      sellerShipBusy: _shippingLabelActionBusy,
+      onSellerConfirmShipment: showShip
+          ? () {
+              // Garantir que a acção usa esta encomenda.
+              if (cardOrder != null) _orderForChat = cardOrder;
+              _onSellerConfirmShipment();
+            }
+          : null,
+    );
+  }
+
+  /// Cancelada na BD **ou** com `cancel_request_outcome` aceite no próprio chat.
+  bool _chatShowsOrderCancelled(
+    String orderId,
+    List<ChatMessagesRow> messages,
+  ) {
+    final oid = orderId.trim();
+    if (oid.isEmpty) return false;
+    final cached = _ordersByIdForChat[oid];
+    if (cached != null && orderIsCancelled(cached.status)) return true;
+    if (_orderForChat?.id == oid &&
+        orderIsCancelled(_orderForChat?.status)) {
+      return true;
+    }
+    for (final m in messages) {
+      final p = _tryParseFleaberChatJson(m.text);
+      if (p == null) continue;
+      if (p['order_id']?.toString().trim() != oid) continue;
+      if (p['kind']?.toString() == 'cancel_request_outcome' &&
+          p['outcome']?.toString() == 'accepted') {
+        return true;
+      }
+    }
+    return false;
   }
 
   static const String _kFleaberChatJsonPrefix = 'FLEABER_JSON_V1:';
 
   Map<String, dynamic>? _tryParseFleaberChatJson(String text) {
-    if (!text.startsWith(_kFleaberChatJsonPrefix)) return null;
+    final raw = text.trim();
+    if (raw.isEmpty) return null;
+    // Canónico: FLEABER_JSON_V1:{...}
+    // Legado (cron expire antigo): JSON bare com "kind" — ainda renderizar card.
+    String jsonPart;
+    if (raw.startsWith(_kFleaberChatJsonPrefix)) {
+      jsonPart = raw.substring(_kFleaberChatJsonPrefix.length);
+    } else if (raw.startsWith('{') && raw.contains('"kind"')) {
+      jsonPart = raw;
+    } else {
+      return null;
+    }
     try {
-      final decoded =
-          jsonDecode(text.substring(_kFleaberChatJsonPrefix.length));
+      final decoded = jsonDecode(jsonPart);
       return decoded is Map<String, dynamic> ? decoded : null;
     } catch (_) {
       return null;
@@ -420,8 +1325,12 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     final payload = _tryParseFleaberChatJson(text);
     if (payload != null) {
       if (payload['kind']?.toString() == 'chat_image') {
+        // Preferir URL assinada já persistida (útil em seeds / TTL); senão path
+        // privado para re-assinatura na sessão.
         final url = payload['url']?.toString().trim() ?? '';
         if (url.startsWith('http')) return url;
+        final path = payload['path']?.toString().trim() ?? '';
+        if (path.startsWith('chat_uploads/')) return path;
       }
       return null;
     }
@@ -440,7 +1349,11 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
 
   Widget _buildChatImageBubble(String imageUrl, {required bool isMe}) {
     return GestureDetector(
-      onTap: () => _openProofImageDialog(imageUrl),
+      onTap: () async {
+        final resolved = await _resolvedChatImageUrl(imageUrl);
+        if (!mounted) return;
+        _openProofImageDialog(resolved);
+      },
       child: ClipRRect(
         borderRadius: FleaberRadius.circularMd,
         child: ConstrainedBox(
@@ -448,18 +1361,24 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
             maxWidth: 240,
             maxHeight: 280,
           ),
-          child: BatataCachedNetworkImage(
-            imageUrl: imageUrl,
-            fit: BoxFit.cover,
-            placeholderColor: const Color(0xFFE8EDF2),
-            errorWidget: ColoredBox(
-              color: const Color(0xFFE8EDF2),
-              child: Icon(
-                Icons.broken_image_outlined,
-                color: Colors.grey.shade600,
-                size: 36,
-              ),
-            ),
+          child: FutureBuilder<String>(
+            future: _resolvedChatImageUrl(imageUrl),
+            builder: (context, snap) {
+              final url = snap.data ?? imageUrl;
+              return BatataCachedNetworkImage(
+                imageUrl: url,
+                fit: BoxFit.cover,
+                placeholderColor: const Color(0xFFE8EDF2),
+                errorWidget: ColoredBox(
+                  color: const Color(0xFFE8EDF2),
+                  child: Icon(
+                    Icons.broken_image_outlined,
+                    color: Colors.grey.shade600,
+                    size: 36,
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -531,75 +1450,290 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     });
   }
 
+  bool _sendBusy = false;
+
+  /// Mensagens enviadas localmente até o realtime/stream as confirmar (sem refresh).
+  final List<ChatMessagesRow> _optimisticOutgoing = <ChatMessagesRow>[];
+  int _optimisticSeq = 0;
+
+  bool _optimisticMatchesConfirmed(
+    ChatMessagesRow opt,
+    List<ChatMessagesRow> fromStream,
+  ) {
+    return fromStream.any(
+      (m) =>
+          m.senderId == opt.senderId &&
+          m.text == opt.text &&
+          m.id > 0 &&
+          (m.createdAt == null ||
+              opt.createdAt == null ||
+              m.createdAt!.difference(opt.createdAt!).inSeconds.abs() < 120),
+    );
+  }
+
+  List<ChatMessagesRow> _messagesWithOptimistic(
+    List<ChatMessagesRow> fromStream,
+  ) {
+    if (_optimisticOutgoing.isEmpty) return fromStream;
+    final stillPending = _optimisticOutgoing
+        .where((opt) => !_optimisticMatchesConfirmed(opt, fromStream))
+        .toList();
+    if (stillPending.length != _optimisticOutgoing.length) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _optimisticOutgoing
+          ..clear()
+          ..addAll(stillPending);
+      });
+    }
+    if (stillPending.isEmpty) return fromStream;
+    return [...fromStream, ...stillPending];
+  }
+
+  /// Envio de texto: limpa o campo só após insert OK; UI imediata sem refresh.
+  Future<void> _sendChatMessage() async {
+    if (_sendBusy) return;
+    final text =
+        (_model.inputMensagemTextController?.text ?? '').trim();
+    if (text.runes.length < _kMinChatLetters) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Escreve pelo menos 2 letras para enviar.'),
+        ),
+      );
+      return;
+    }
+    final receiverId = _resolvedOtherUserId();
+    if (receiverId == null || receiverId.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Não foi possível identificar o destinatário.'),
+        ),
+      );
+      return;
+    }
+    final chatId = widget.chatId;
+    if (chatId == null || chatId.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Conversa inválida — não foi possível enviar.'),
+        ),
+      );
+      return;
+    }
+
+    _sendBusy = true;
+    if (mounted) setState(() {});
+    try {
+      await ChatMessagesTable().insert({
+        'sender_id': currentUserUid,
+        'receiver_id': receiverId,
+        'chat_id': chatId,
+        'text': text,
+        'is_read': false,
+        'is_reservation': false,
+      });
+      // Limpar logo após persistência (não depender do update da lista de chats).
+      _model.inputMensagemTextController?.clear();
+      final opt = ChatMessagesRow({
+        'id': -1000000 - (++_optimisticSeq),
+        'sender_id': currentUserUid,
+        'receiver_id': receiverId,
+        'chat_id': chatId,
+        'text': text,
+        'is_read': false,
+        'is_reservation': false,
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      _optimisticOutgoing.add(opt);
+      if (mounted) setState(() {});
+      _scrollMessagesToBottom(animate: true);
+      try {
+        await ChatsTable().update(
+          data: {
+            'last_message': text,
+            'last_message_time':
+                DateTime.now().toUtc().toIso8601String(),
+          },
+          matchingRows: (rows) => rows.eqOrNull('id', chatId),
+        );
+      } catch (_) {
+        // Best-effort: a mensagem já está em chat_messages.
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Não foi possível enviar a mensagem. O texto manteve-se — tenta outra vez.',
+          ),
+        ),
+      );
+    } finally {
+      _sendBusy = false;
+      if (mounted) setState(() {});
+    }
+  }
+
   Future<void> _maybeInsertReservationReminder(
     List<ChatMessagesRow> messages,
   ) async {
-    final order = _orderForChat;
     final chatId = widget.chatId;
     final otherId = widget.otherUserId;
     if (_reservationReminderBusy ||
-        order == null ||
-        order.id == null ||
-        order.id!.isEmpty ||
         chatId == null ||
         chatId.isEmpty ||
         otherId == null ||
-        otherId.isEmpty ||
-        order.buyerId != currentUserUid) {
+        otherId.isEmpty) {
       return;
     }
-    final status = normalizeOrderStatusKey(order.status);
+
+    OrdersRow? reminderOrder;
+    DateTime? acceptanceAt;
+
+    if (_hasAcceptedOperationalBundle) {
+      if (_bundleHeaderOrders.first.buyerId != currentUserUid) {
+        return;
+      }
+      if (bundleAllOrdersPaidOrBeyond(_bundleHeaderOrders)) {
+        await _maybeInsertAutomaticFeedbackIfDue(messages);
+        return;
+      }
+      if (bundleOrdersAwaitingCheckoutChoice(_bundleHeaderOrders)) {
+        await _maybeInsertAutomaticFeedbackIfDue(messages);
+        return;
+      }
+      reminderOrder = _bundlePrimaryReservationOrder;
+      acceptanceAt = _bundleAcceptanceAnchor();
+      if (reminderOrder != null && acceptanceAt == null) {
+        acceptanceAt = _reservationAcceptanceAnchor(reminderOrder);
+      }
+    } else {
+      final order = _orderForChat;
+      if (order == null ||
+          order.id == null ||
+          order.id!.isEmpty ||
+          order.buyerId != currentUserUid) {
+        return;
+      }
+      if (order.sellerId == currentUserUid) {
+        return;
+      }
+      final bundleId = order.bundleId?.trim() ?? '';
+      if (bundleId.isNotEmpty &&
+          _focusedBundleId != null &&
+          bundleId == _focusedBundleId &&
+          _focusedBundleStatus == 'accepted') {
+        return;
+      }
+      reminderOrder = order;
+      acceptanceAt = _reservationAcceptanceAnchor(order);
+    }
+
+    if (reminderOrder == null ||
+        reminderOrder.id == null ||
+        reminderOrder.id!.isEmpty) {
+      return;
+    }
+
+    final status = normalizeOrderStatusKey(reminderOrder.status);
     if (status != 'reservado' &&
         status != 'aguarda_confirmacao' &&
         status != 'pago') {
       await _maybeInsertAutomaticFeedbackIfDue(messages);
       return;
     }
-    final isDirectPayment =
-        (order.paymentMethod ?? '').toLowerCase().contains('direto');
-    if (status == 'pago' && !(order.isReservation == true && isDirectPayment)) {
-      await _maybeInsertAutomaticFeedbackIfDue(messages);
-      return;
-    }
-    if (order.buyerId != currentUserUid) {
+    final isDirectPayment = bundlePaymentMethodIsDirect(
+      reminderOrder.paymentMethod,
+    );
+    if (status == 'pago' &&
+        !(reminderOrder.isReservation == true && isDirectPayment)) {
       await _maybeInsertAutomaticFeedbackIfDue(messages);
       return;
     }
 
-    final oid = order.id!;
+    final oid = reminderOrder.id!;
     final reminderKind = switch (status) {
       'aguarda_confirmacao' => 'reservation_payment_check_reminder',
       'pago' => 'reservation_shipping_reminder',
       _ => 'reservation_reminder',
     };
+
+    final bundleIdForReminder =
+        reminderOrder.bundleId?.trim() ?? _focusedBundleId?.trim() ?? '';
+    if (bundleIdForReminder.isNotEmpty) {
+      final bundleOrders = _bundleChatOrdersForId(bundleIdForReminder);
+      if (bundleOrders.length >= 2) {
+        if (bundleAllOrdersPaidOrBeyond(bundleOrders)) {
+          await _maybeInsertAutomaticFeedbackIfDue(messages);
+          return;
+        }
+        if (reminderKind == 'reservation_shipping_reminder' ||
+            (_shouldInjectPaidBundleTimeline &&
+                _sellerCanSimulateBundleShipment())) {
+          await _maybeInsertAutomaticFeedbackIfDue(messages);
+          return;
+        }
+      }
+    }
+
     ChatMessagesRow? lastReminder;
     for (final m in messages.reversed) {
       final p = _tryParseFleaberChatJson(m.text);
       if (p == null) continue;
       if (p['kind'] != reminderKind) continue;
-      if (p['order_id']?.toString() != oid) continue;
-      lastReminder = m;
-      break;
+      final msgOrderId = p['order_id']?.toString();
+      final msgBundleId = p['bundle_id']?.toString();
+      if (_hasAcceptedOperationalBundle && _focusedBundleId != null) {
+        if (msgBundleId != null && msgBundleId == _focusedBundleId) {
+          lastReminder = m;
+          break;
+        }
+        if (msgOrderId == oid) {
+          lastReminder = m;
+          break;
+        }
+      } else if (msgOrderId == oid) {
+        lastReminder = m;
+        break;
+      }
     }
     final now = DateTime.now();
-    if (lastReminder != null) {
-      final t = lastReminder.createdAt?.toLocal();
-      if (t != null && now.difference(t) < const Duration(hours: 24)) {
-        return;
-      }
+    final firstAnchor = switch (reminderKind) {
+      'reservation_reminder' => acceptanceAt,
+      'reservation_payment_check_reminder' =>
+        _orderLocalUpdatedAt(reminderOrder) ?? acceptanceAt,
+      'reservation_shipping_reminder' =>
+        _orderLocalUpdatedAt(reminderOrder) ?? acceptanceAt,
+      _ => acceptanceAt,
+    };
+    final lastReminderAt = lastReminder?.createdAt?.toLocal();
+    if (!shouldInsertReservationReminder(
+      now: now,
+      anchor: firstAnchor,
+      lastReminderAt: lastReminderAt,
+    )) {
+      return;
     }
 
     _reservationReminderBusy = true;
     try {
+      final payload = <String, dynamic>{
+        'kind': reminderKind,
+        'order_id': oid,
+        'v': 1,
+      };
+      if (_focusedBundleId != null && _hasAcceptedOperationalBundle) {
+        payload['bundle_id'] = _focusedBundleId;
+      }
       await ChatMessagesTable().insert({
         'sender_id': currentUserUid,
         'receiver_id': otherId,
         'is_read': false,
-        'text': _fleaberChatJsonEncode({
-          'kind': reminderKind,
-          'order_id': oid,
-          'v': 1,
-        }),
+        'text': _fleaberChatJsonEncode(payload),
         'chat_id': chatId,
         'is_reservation': true,
       });
@@ -641,7 +1775,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     final completedAt = completed?.createdAt;
     if (completedAt == null ||
         DateTime.now().difference(completedAt.toLocal()) <
-            const Duration(minutes: 5)) {
+            const Duration(hours: 48)) {
       return;
     }
     final oid = order.id!;
@@ -689,6 +1823,15 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
 
   bool _isSellerFeedbackRole(String? role) =>
       role == 'seller' || role == 'vendedor';
+
+  DateTime? _reservationAcceptanceAnchor(OrdersRow order) {
+    return reservationAcceptanceAnchor(
+      status: orderStatusRawFromData(order.data),
+      reservationExpiresAt: order.reservationExpiresAt,
+      updatedAt: _orderLocalUpdatedAt(order),
+      createdAt: order.createdAt?.toLocal(),
+    );
+  }
 
   Future<void> _maybeInsertReservationReminderFromDb() async {
     final chatId = widget.chatId;
@@ -741,17 +1884,62 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     final chatId = widget.chatId;
     final buyerId = widget.otherUserId;
     if (_reservationChatBusy ||
-        order == null ||
-        order.id == null ||
-        order.id!.isEmpty ||
         chatId == null ||
         chatId.isEmpty ||
         buyerId == null ||
         buyerId.isEmpty) {
       return;
     }
-    if (order.sellerId != currentUserUid) return;
-    if (normalizeOrderStatusKey(order.status) != 'aguarda_confirmacao') {
+
+    final bundleId = (_focusedBundleId ?? order?.bundleId)?.trim() ?? '';
+    if (bundleId.isNotEmpty) {
+      final bundleOrders = _bundleHeaderOrders.length >= 2
+          ? _bundleHeaderOrders
+          : await OrdersTable().queryRows(
+              queryFn: (q) => q.eqOrNull('bundle_id', bundleId),
+              limit: 20,
+            );
+      if (bundleOrders.length >= 2 &&
+          bundleOrders.first.sellerId == currentUserUid &&
+          (bundleOrdersAwaitingSellerPaymentConfirm(bundleOrders) ||
+              bundleOrders.any(
+                (o) => normalizeOrderStatusKey(o.status) == 'reservado',
+              ))) {
+        setState(() => _reservationChatBusy = true);
+        try {
+          await confirmSellerBundleDirectPayment(bundleId: bundleId);
+          final pid = _product?.id ?? bundleOrders.first.productId ?? '';
+          await _loadOrderForChat(pid);
+          requestMarketplaceFeedRefresh();
+          if (!mounted) return;
+          setState(() {});
+          _playBatataNotify();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Conjunto marcado como pago. Envia os artigos.'),
+            ),
+          );
+        } catch (e) {
+          print('BATATA_SELLER_BUNDLE_RECEIPT ERRO: $e');
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Erro: $e')),
+          );
+        } finally {
+          if (mounted) setState(() => _reservationChatBusy = false);
+        }
+        return;
+      }
+    }
+
+    if (order == null ||
+        order.id == null ||
+        order.id!.isEmpty ||
+        order.sellerId != currentUserUid) {
+      return;
+    }
+    final st = normalizeOrderStatusKey(order.status);
+    if (st != 'aguarda_confirmacao' && st != 'reservado') {
       return;
     }
 
@@ -763,12 +1951,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         data: {'status': 'pago'},
         matchingRows: (rows) => rows.eqOrNull('id', oid),
       );
-      if (pid.isNotEmpty) {
-        await ProductsTable().update(
-          data: {'is_sold': true},
-          matchingRows: (rows) => rows.eqOrNull('id', pid),
-        );
-      }
+      await batataSyncLiveCatalogForOrder(oid);
       await ChatMessagesTable().insert({
         'sender_id': currentUserUid,
         'receiver_id': buyerId,
@@ -819,16 +2002,27 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     final st = normalizeOrderStatusKey(order.status);
     if (st != 'reservado' && st != 'aguarda_confirmacao') return;
 
+    final bundleId = order.bundleId?.trim() ??
+        _focusedBundleId?.trim() ??
+        '';
+    final isAcceptedBundle = bundleId.isNotEmpty &&
+        _focusedBundleStatus == 'accepted' &&
+        _bundleHeaderOrders.length >= 2;
+
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(
-          'Cancelar reserva?',
+          isAcceptedBundle ? 'Cancelar reserva do conjunto?' : 'Cancelar reserva?',
           style: GoogleFonts.inter(fontWeight: FontWeight.w700),
         ),
         content: Text(
-          'O artigo volta a ficar disponível no marketplace. Esta acção não pode '
-          'ser desfeita.',
+          isAcceptedBundle
+              ? 'O conjunto volta a ficar disponível no marketplace. '
+                  'Esta acção cancela todas as linhas do conjunto e não pode '
+                  'ser desfeita.'
+              : 'O artigo volta a ficar disponível no marketplace. Esta acção não pode '
+                  'ser desfeita.',
           style: GoogleFonts.inter(height: 1.35),
         ),
         actions: [
@@ -842,7 +2036,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
               backgroundColor: FleaberColors.danger,
               foregroundColor: Colors.white,
             ),
-            child: const Text('Cancelar reserva'),
+            child: Text(isAcceptedBundle ? 'Cancelar conjunto' : 'Cancelar reserva'),
           ),
         ],
       ),
@@ -851,32 +2045,46 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
 
     setState(() => _reservationChatBusy = true);
     try {
-      final oid = order.id!;
-      final pid = order.productId ?? '';
-      await OrdersTable().update(
-        data: {'status': 'cancelado'},
-        matchingRows: (rows) => rows.eqOrNull('id', oid),
-      );
-      await ChatMessagesTable().insert({
-        'sender_id': currentUserUid,
-        'receiver_id': buyerId,
-        'is_read': false,
-        'text': _fleaberChatJsonEncode({
-          'kind': 'reservation_cancelled_by_seller',
-          'order_id': oid,
-          'v': 1,
-        }),
-        'chat_id': chatId,
-        'is_reservation': true,
-      });
-      await _touchChatLastMessage('Reserva cancelada');
-      await _loadOrderForChat(pid);
+      if (isAcceptedBundle) {
+        await cancelSellerAcceptedBundleReservation(
+          bundleId: bundleId,
+          chatId: chatId,
+          buyerId: buyerId,
+        );
+        await _loadBundleOrdersForChat();
+        await _loadOrderForChat(order.productId ?? '');
+      } else {
+        final oid = order.id!;
+        final pid = order.productId ?? '';
+        await OrdersTable().update(
+          data: {'status': 'cancelado'},
+          matchingRows: (rows) => rows.eqOrNull('id', oid),
+        );
+        await ChatMessagesTable().insert({
+          'sender_id': currentUserUid,
+          'receiver_id': buyerId,
+          'is_read': false,
+          'text': _fleaberChatJsonEncode({
+            'kind': 'reservation_cancelled_by_seller',
+            'order_id': oid,
+            'v': 1,
+          }),
+          'chat_id': chatId,
+          'is_reservation': true,
+        });
+        await _touchChatLastMessage('Reserva cancelada');
+        await _loadOrderForChat(pid);
+      }
       requestMarketplaceFeedRefresh();
       if (!mounted) return;
       setState(() {});
       _playBatataNotify();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Reserva cancelada.')),
+        SnackBar(
+          content: Text(
+            isAcceptedBundle ? 'Reserva do conjunto cancelada.' : 'Reserva cancelada.',
+          ),
+        ),
       );
     } catch (e) {
       print('BATATA_SELLER_CANCEL_RESERVATION ERRO: $e');
@@ -895,7 +2103,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     required List<ChatMessagesRow> allMessages,
   }) async {
     final chatId = widget.chatId;
-    final buyerId = widget.otherUserId;
+    final buyerId = _resolvedOtherUserId();
     if (_reservationChatBusy ||
         chatId == null ||
         chatId.isEmpty ||
@@ -962,7 +2170,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     required List<ChatMessagesRow> allMessages,
   }) async {
     final chatId = widget.chatId;
-    final buyerId = widget.otherUserId;
+    final buyerId = _resolvedOtherUserId();
     if (_reservationChatBusy ||
         chatId == null ||
         chatId.isEmpty ||
@@ -1064,20 +2272,27 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
 
   Future<void> _onBuyerRequestCancel() async {
     final order = _orderForChat;
-    final chatId = widget.chatId;
     final sellerId = widget.otherUserId;
     final orderId = order?.id;
     if (_cancelChatBusy ||
         order == null ||
         orderId == null ||
         orderId.isEmpty ||
-        chatId == null ||
-        chatId.isEmpty ||
         sellerId == null ||
         sellerId.isEmpty) {
       return;
     }
     if (order.buyerId != currentUserUid) return;
+
+    // Preferir o chat onde está a mensagem «Compra paga» desta encomenda
+    // (evita cancel noutra thread-clone).
+    var chatId = widget.chatId?.trim() ?? '';
+    try {
+      final byOrder = await findChatForOrderId(orderId);
+      final resolved = byOrder?.id?.trim() ?? '';
+      if (resolved.isNotEmpty) chatId = resolved;
+    } catch (_) {}
+    if (chatId.isEmpty) return;
 
     if (orderIsCancelled(order.status)) {
       if (!mounted) return;
@@ -1129,24 +2344,49 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         'chat_id': chatId,
         'is_reservation': false,
       });
-      await ChatsTable().update(
-        data: {
-          'last_message': 'Pedido de cancelamento',
-          'last_message_time': DateTime.now().toUtc().toIso8601String(),
-        },
-        matchingRows: (rows) => rows.eqOrNull('id', chatId),
-      );
+      try {
+        await ChatsTable().update(
+          data: {
+            'last_message': 'Pedido de cancelamento',
+            'last_message_time': DateTime.now().toUtc().toIso8601String(),
+          },
+          matchingRows: (rows) => rows.eqOrNull('id', chatId),
+        );
+      } catch (previewErr) {
+        // Preview guard residual: mensagem já gravada; não falhar o cancel.
+        print('BATATA_CANCEL_NEGOCIADO preview skip: $previewErr');
+      }
       if (!mounted) return;
       print('BATATA_CANCEL_NEGOCIADO pedido enviado order=$orderId');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Pedido de cancelamento enviado.'),
+        ),
+      );
     } catch (e) {
       print('BATATA_CANCEL_NEGOCIADO ERRO pedido: $e');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erro ao enviar pedido: $e')),
+        SnackBar(
+          content: Text(_humanizeChatActionError(e)),
+        ),
       );
     } finally {
       if (mounted) setState(() => _cancelChatBusy = false);
     }
+  }
+
+  String _humanizeChatActionError(Object e) {
+    final raw = e.toString();
+    final lower = raw.toLowerCase();
+    if (lower.contains('chat_inbox_preview_forbidden') ||
+        lower.contains('42501')) {
+      return 'Não foi possível actualizar a conversa. O pedido pode ter falhado — tenta de novo.';
+    }
+    if (lower.contains('postgrest') || lower.contains('exception')) {
+      return 'Não foi possível concluir a acção no chat. Tenta novamente.';
+    }
+    return 'Não foi possível enviar o pedido de cancelamento. Tenta de novo.';
   }
 
   Future<void> _onSellerCancelDecision({
@@ -1186,13 +2426,46 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     setState(() => _cancelChatBusy = true);
     try {
       if (accept) {
-        await applyOrderCancelAndRelist(
+        final refundResult = await applyOrderCancelAndRelist(
           orderId: orderId,
           sellerUserId: currentUserUid,
         );
         print(
-          'BATATA_CANCEL_NEGOCIADO aceite order=$orderId novo listing criado',
+          'BATATA_CANCEL_NEGOCIADO aceite order=$orderId novo listing criado '
+          'stripe_refund_ok=${refundResult.stripeRefundOk} '
+          'stripe_err=${refundResult.stripeRefundError}',
         );
+
+        final pm = (order.paymentMethod ?? '').toLowerCase();
+        final isDirectPay = pm.contains('direto') ||
+            pm.contains('mb way') ||
+            pm.contains('mbway') ||
+            pm.contains('transfer');
+        String cancelDisplay;
+        if (isDirectPay) {
+          cancelDisplay =
+              'Compra cancelada — encomenda anulada. Em pagamento directo '
+              '(MB WAY/transferência), o reembolso é combinado entre comprador '
+              'e vendedor; a Fleaber não processa esse valor.';
+        } else if (refundResult.stripeRefundAttempted &&
+            (refundResult.stripeRefundOk ||
+                refundResult.stripeRefundAlready)) {
+          cancelDisplay =
+              'Compra cancelada — encomenda anulada. Reembolso Stripe iniciado '
+              'para o método de pagamento original (tipicamente até 10 dias '
+              'úteis no extrato, sujeito ao banco).';
+        } else if (refundResult.stripeRefundAttempted &&
+            (refundResult.stripeRefundError ?? '').isNotEmpty) {
+          cancelDisplay =
+              'Compra cancelada — encomenda anulada. O reembolso automático '
+              'falhou (${refundResult.stripeRefundError}). Contacte '
+              'geral@fleaber.pt com o ID da encomenda.';
+        } else {
+          cancelDisplay =
+              'Compra cancelada — encomenda anulada. Com Protecção Fleaber, '
+              'o valor retido não é libertado ao vendedor; a Fleaber processa o '
+              'reembolso conforme Reembolsos e Disputas.';
+        }
 
         await ChatMessagesTable().insert({
           'sender_id': currentUserUid,
@@ -1202,13 +2475,31 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
             'kind': 'cancel_request_outcome',
             'order_id': orderId,
             'outcome': 'accepted',
-            'display': 'Compra cancelada — encomenda anulada.',
+            'display': cancelDisplay,
             'v': 1,
           }),
           'chat_id': chatId,
           'is_reservation': false,
         });
+        // Actualizar cache local para o card «Compra paga» passar a cancelada.
+        final cached = _ordersByIdForChat[orderId];
+        if (cached != null) {
+          _ordersByIdForChat[orderId] = OrdersRow({
+            ...cached.data,
+            'status': 'cancelado',
+          });
+        }
+        if (_orderForChat?.id == orderId) {
+          _orderForChat = OrdersRow({
+            ..._orderForChat!.data,
+            'status': 'cancelado',
+          });
+        }
         requestMarketplaceFeedRefresh();
+        final pid = order.productId?.trim() ?? '';
+        if (pid.isNotEmpty) {
+          await _loadOrderForChat(pid);
+        }
       } else {
         await ChatMessagesTable().insert({
           'sender_id': currentUserUid,
@@ -1461,6 +2752,14 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                           child: FleaberPrimaryButton(
                             width: double.infinity,
                             label: 'Aceitar e Enviar Dados',
+                            height: null,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 12,
+                            ),
+                            maxLines: 2,
+                            textAlign: TextAlign.center,
+                            fontSize: 13,
                             onPressed: _reservationChatBusy
                                 ? null
                                 : () => _onSellerAcceptReservation(
@@ -1501,8 +2800,9 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                 normalizeOrderStatusKey(order?.status) != 'reserva_pendente'));
     final imBuyer = buyerId == currentUserUid;
     final imSeller = sellerId == currentUserUid;
-    final showSellerActions =
-        imSeller && orderId != null && !resolved && matchesActiveOrder;
+    // Aceitar/Recusar: não exigir que _orderForChat seja exactamente este order_id
+    // (com várias compras do mesmo artigo o pin pode ser um «pago» antigo).
+    final showSellerActions = imSeller && orderId != null && !resolved;
 
     return Padding(
       padding: const EdgeInsets.symmetric(
@@ -1588,6 +2888,14 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                           child: FleaberPrimaryButton(
                             width: double.infinity,
                             label: 'Aceitar e Enviar Dados',
+                            height: null,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 12,
+                            ),
+                            maxLines: 2,
+                            textAlign: TextAlign.center,
+                            fontSize: 13,
                             onPressed: _reservationChatBusy
                                 ? null
                                 : () => _onSellerAcceptReservation(
@@ -1609,6 +2917,37 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     );
   }
 
+  Widget _buildSoftSystemNoticeCard(
+    String line, {
+    required Color tone,
+    required Color border,
+    required Color foreground,
+  }) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: tone,
+            borderRadius: FleaberRadius.circularSm,
+            border: Border.all(color: border),
+          ),
+          child: Text(
+            line,
+            textAlign: TextAlign.center,
+            style: GoogleFonts.inter(
+              fontSize: 13,
+              height: 1.35,
+              fontWeight: FontWeight.w600,
+              color: foreground,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildReservationRequestOutcomeCard(Map<String, dynamic> payload) {
     final accepted = payload['outcome']?.toString() == 'accepted';
     final line = accepted
@@ -1619,30 +2958,17 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         horizontal: 12,
         vertical: kChatSystemSectionSpacingHalf,
       ),
-      child: Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: accepted
-                ? const Color(0xFFE6F7F5)
-                : const Color(0xFFF2F4F7),
-            borderRadius: FleaberRadius.circularSm,
-            border: Border.all(
-              color: accepted
-                  ? const Color(0xFF8EC9C5)
-                  : const Color(0xFFDDE2E7),
-            ),
-          ),
-          child: Text(
-            line,
-            textAlign: TextAlign.center,
-            style: GoogleFonts.inter(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: const Color(0xFF2D3A42),
-            ),
-          ),
-        ),
+      child: _buildSoftSystemNoticeCard(
+        line,
+        tone: accepted
+            ? HubMessagesTheme.successBg
+            : HubMessagesTheme.neutralBg,
+        border: accepted
+            ? HubMessagesTheme.successBorder
+            : HubMessagesTheme.neutralBorder,
+        foreground: accepted
+            ? HubMessagesTheme.successText
+            : HubMessagesTheme.textSecondary,
       ),
     );
   }
@@ -1651,7 +2977,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     final exp = _parseIsoDate(payload['expires_at']);
     final when = exp != null
         ? DateFormat("d MMM yyyy 'às' HH:mm", 'pt_PT').format(exp)
-        : '—';
+        : null;
     final orderId = payload['order_id']?.toString();
     final order = _orderForChat;
     final matches =
@@ -1660,6 +2986,17 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         matches && (order?.buyerId == currentUserUid);
     final imSeller =
         matches && (order?.sellerId == currentUserUid);
+    // Sem expires_at: nunca mostrar «até —» — copy sem prazo explícito.
+    final String acceptedLine;
+    if (imBuyer) {
+      acceptedLine = when != null
+          ? 'Reserva aceite! Tens até $when para pagar.'
+          : 'Reserva aceite — o prazo de pagamento foi iniciado.';
+    } else {
+      acceptedLine = when != null
+          ? 'Reserva aceite. Aguarda o pagamento do comprador até $when.'
+          : 'Reserva aceite. Aguarda o pagamento do comprador.';
+    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(
@@ -1681,9 +3018,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    imBuyer
-                        ? 'Reserva aceite! Tens até $when para pagar.'
-                        : 'Reserva aceite. Aguarda o pagamento do comprador até $when.',
+                    acceptedLine,
                     style: GoogleFonts.inter(
                       fontSize: 13.5,
                       height: 1.4,
@@ -1704,6 +3039,243 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     );
   }
 
+  /// Phase 7 — plain-text system DMs from `batata_commerce_post_reservation_dm`.
+  ///
+  /// Marcador: `[[fleaber_res:<kind>:<ref>]]` — o `<ref>` pode ser UUID **ou**
+  /// outro token opaco (ex. seeds de QA). Nunca mostrar o marcador na UI.
+  /// C1-298.2: se a LRR ligada já está rejected/expired, o cartão «garantida»
+  /// remapeia para o estado efectivo (histórico do fio preservado).
+  Widget? _tryBuildCommerceReservationDmCard(
+    String raw, {
+    required DateTime date,
+    required bool showSeparator,
+  }) {
+    final marker = _fleaberResMarkerRe;
+    final m = marker.firstMatch(raw);
+    if (m == null) {
+      // Texto cru com marcador parcial / legado — ainda esconder se parecer sistema.
+      if (raw.contains('[[fleaber_res:') ||
+          RegExp(r'Fleaber\s*[|·]\s*sistema', caseSensitive: false)
+              .hasMatch(raw)) {
+        final kindGuess = RegExp(r'fleaber_res:([a-z_]+):', caseSensitive: false)
+                .firstMatch(raw)
+                ?.group(1) ??
+            'reservation_guaranteed';
+        return _buildCommerceReservationDmColumn(
+          kind: kindGuess,
+          rawBody: raw,
+          date: date,
+          showSeparator: showSeparator,
+          marker: marker,
+        );
+      }
+      return null;
+    }
+    final rawKind = (m.group(1) ?? '').trim();
+    final ref = (m.group(2) ?? '').trim();
+    final kind = _commerceKindForLrrStatus(
+      rawKind,
+      ref.isEmpty ? null : _lrrStatusByRequestId[ref],
+    );
+    final remapped = kind != rawKind;
+    return _buildCommerceReservationDmColumn(
+      kind: kind,
+      rawBody: remapped
+          ? (kind == 'reservation_rejected'
+              ? 'Esta reserva já não está activa (recusada ou cancelada).'
+              : kind.contains('expired')
+                  ? 'Esta reserva já não está activa (expirou).'
+                  : raw)
+          : raw,
+      date: date,
+      showSeparator: showSeparator,
+      marker: marker,
+    );
+  }
+
+  String _commerceReservationHeadline(String kind) {
+    switch (kind) {
+      case 'reservation_guaranteed':
+        return 'Reserva confirmada';
+      case 'reservation_accepted':
+        return 'Reserva aceite';
+      case 'reservation_rejected':
+        return 'Reserva recusada';
+      case 'pending_expired_buyer_notice':
+        return 'Pedido de reserva expirado';
+      case 'guaranteed_expired_buyer_notice':
+        return 'Reserva expirada';
+      default:
+        return fleaberChatSystemKindLabel(kind);
+    }
+  }
+
+  /// Limpa corpo de DMs de reserva: remove marcadores, seeds e prefixos técnicos.
+  String _sanitizeCommerceReservationBody(String raw, RegExp marker) {
+    var body = raw
+        .replaceAll(marker, '')
+        .replaceAll(RegExp(r'\[\[fleaber_res:[^\]]*\]\]', caseSensitive: false), '')
+        .replaceAll(RegExp(r'\[H10_TESTE[^\]]*\]\s*'), '')
+        .replaceAll(RegExp(r'H10_TESTE_COMPLETO_\d+\s*'), '')
+        .replaceAll(RegExp(r'\(seed[^)]*\)', caseSensitive: false), '')
+        .replaceAll(RegExp(r'\bseed\b', caseSensitive: false), '')
+        .replaceAll(
+            RegExp(r'^Fleaber\s*[|·]\s*sistema\s*',
+                multiLine: true, caseSensitive: false),
+            '')
+        .replaceAll(
+            RegExp(r'^Reserva garantida\s*',
+                multiLine: true, caseSensitive: false),
+            '')
+        .trim();
+    // Normalizar linhas vazias e espaços.
+    body = body
+        .split('\n')
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty)
+        .where((l) => !l.startsWith('[[') && !l.contains('fleaber_res:'))
+        .join('\n');
+    return body.trim();
+  }
+
+  Widget _buildCommerceReservationDmColumn({
+    required String kind,
+    required String rawBody,
+    required DateTime date,
+    required bool showSeparator,
+    required RegExp marker,
+  }) {
+    final body = _sanitizeCommerceReservationBody(rawBody, marker);
+    final headline = _commerceReservationHeadline(kind);
+    final Color accent;
+    final Color tone;
+    final Color border;
+    switch (kind) {
+      case 'reservation_guaranteed':
+      case 'reservation_accepted':
+        accent = HubMessagesTheme.successText;
+        tone = HubMessagesTheme.successBg;
+        border = HubMessagesTheme.successBorder;
+        break;
+      case 'pending_expired_buyer_notice':
+      case 'guaranteed_expired_buyer_notice':
+        accent = HubMessagesTheme.warningText;
+        tone = HubMessagesTheme.warningBg;
+        border = HubMessagesTheme.warningBorder;
+        break;
+      case 'reservation_rejected':
+        accent = HubMessagesTheme.errorText;
+        tone = HubMessagesTheme.errorBg;
+        border = HubMessagesTheme.errorBorder;
+        break;
+      default:
+        accent = HubMessagesTheme.textMuted;
+        tone = HubMessagesTheme.neutralBg;
+        border = HubMessagesTheme.neutralBorder;
+    }
+    final lines = body.isEmpty
+        ? <String>[
+            if (kind == 'reservation_guaranteed')
+              '1 unidade reservada. Efetua o pagamento no saco até ao fim do prazo indicado.'
+            else
+              fleaberChatSystemKindLabel(kind),
+          ]
+        : body.split('\n');
+    return Column(
+      children: [
+        if (showSeparator)
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              vertical: kChatSystemSectionSpacing,
+            ),
+            child: Center(
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(
+                  color: HubMessagesTheme.systemChipBg,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  getDisplayDate(date),
+                  style: GoogleFonts.inter(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: HubMessagesTheme.systemChipText,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: kChatSystemSectionSpacingHalf,
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: tone,
+                  borderRadius: FleaberRadius.circularMd,
+                  border: Border.all(color: border),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        headline,
+                        style: GoogleFonts.inter(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          height: 1.25,
+                          color: accent,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      ...lines.map(
+                        (line) => Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            line,
+                            style: GoogleFonts.inter(
+                              fontSize: line == lines.first ? 13.5 : 13,
+                              height: 1.4,
+                              fontWeight: line == lines.first
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                              color: HubMessagesTheme.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: kChatSystemSectionSpacingHalf),
+          child: Center(
+            child: Text(
+              DateFormat('HH:mm').format(date),
+              style: GoogleFonts.inter(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: HubMessagesTheme.textMuted,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildReservationPaymentSubmittedCard(Map<String, dynamic> payload) {
     final notes = (payload['notes'] ?? '').toString().trim();
     final proofUrl = (payload['proof_url'] ?? '').toString().trim();
@@ -1713,8 +3285,10 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         oid != null && o?.id != null && oid == o!.id;
     final imBuyer = o?.buyerId == currentUserUid;
     final imSeller = matchesOrder && o!.sellerId == currentUserUid;
+    final sellerSt = normalizeOrderStatusKey(o?.status);
+    // Vendedor pode confirmar dinheiro sem prova prévia do comprador.
     final sellerCanConfirm = imSeller &&
-        normalizeOrderStatusKey(o?.status) == 'aguarda_confirmacao';
+        (sellerSt == 'aguarda_confirmacao' || sellerSt == 'reservado');
 
     return Padding(
       padding: const EdgeInsets.symmetric(
@@ -1786,6 +3360,14 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                 FleaberPrimaryButton(
                   width: double.infinity,
                   label: 'Confirmar Receção de Dinheiro',
+                  height: null,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 14,
+                  ),
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  fontSize: 14,
                   onPressed: _reservationChatBusy
                       ? null
                       : _confirmSellerMoneyReceivedWithDialog,
@@ -1905,7 +3487,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
             border: Border.all(color: const Color(0xFF8EC9C5)),
           ),
           child: Text(
-            'Pagamento confirmado pelo vendedor. Estado da encomenda: Pago.',
+            'Pagamento confirmado pelo vendedor. Encomenda paga.',
             textAlign: TextAlign.center,
             style: GoogleFonts.inter(
               fontSize: 13,
@@ -1918,23 +3500,137 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     );
   }
 
-  Widget _buildReservationOrderShippedCard() {
-    return _buildSimpleReservationInfoCard(
-      text: 'O vendedor confirmou o envio da encomenda.',
-      icon: Icons.local_shipping_rounded,
-      color: const Color(0xFFEFF6FF),
-      border: const Color(0xFFBFDBFE),
-      textColor: const Color(0xFF1E3A5F),
+  /// Entrega em mão do prémio (ou encomenda com shipping_method de mão).
+  bool _isHandDeliveryOrder(OrdersRow? order) {
+    if (order == null) return false;
+    return LiveRafflePrizeCopy.isHandShippingMethod(order.shippingMethod);
+  }
+
+  Widget _buildReservationOrderShippedCard([Map<String, dynamic>? payload]) {
+    final order = _orderForChat;
+    final hand = payload?['hand_delivery'] == true ||
+        _isHandDeliveryOrder(order);
+    final oid = order?.id?.trim() ?? '';
+    final showTrack = !hand && oid.isNotEmpty;
+    // C1-307 A2: fases DPD (accept/transit/pickup) via dpd_phase.
+    final phasePhrase = hand
+        ? null
+        : orderStatusDisplayPhrase(
+            order?.status,
+            shippingMethod: order?.shippingMethod,
+            paymentMethod: order?.paymentMethod,
+            dpdPhase: order?.dpdPhase,
+          );
+    final shippedBody = hand
+        ? 'A vendedora confirmou a entrega em mão. Confirma a receção quando tiveres o artigo.'
+        : (phasePhrase != null &&
+                phasePhrase != 'Artigo Enviado' &&
+                phasePhrase != 'Pago'
+            ? 'Seguimento: $phasePhrase.'
+            : 'O vendedor confirmou o envio da encomenda.');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildSimpleReservationInfoCard(
+          text: shippedBody,
+          icon: hand ? Icons.handshake_rounded : Icons.local_shipping_rounded,
+          color: const Color(0xFFEFF6FF),
+          border: const Color(0xFFBFDBFE),
+          textColor: const Color(0xFF1E3A5F),
+        ),
+        if (showTrack) ...[
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: _constrainCycleCta(
+              SizedBox(
+                height: 44,
+                child: OutlinedButton.icon(
+                  onPressed: () => unawaited(
+                    showDpdTrackingSheet(
+                      context,
+                      orderId: oid,
+                      knownGuide: order?.dpdTrackingCode,
+                    ),
+                  ),
+                  icon: const Icon(Icons.local_shipping_outlined, size: 18),
+                  label: Text(
+                    'Ver seguimento DPD',
+                    style: GoogleFonts.inter(fontWeight: FontWeight.w700),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF007782),
+                    side: const BorderSide(color: Color(0xFF007782)),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 
   Widget _buildReservationOrderCompletedCard() {
     final o = _orderForChat;
     final isBuyer = o?.buyerId == currentUserUid;
+    final canRate = o != null &&
+        !orderIsCancelled(o.status) &&
+        (isBuyer
+            ? _buyerCanLeaveFeedbackOnly(o) || _buyerCanResolveDeliveredOrder(o)
+            : true) &&
+        !_hasLocalFeedback(o, asBuyer: isBuyer);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildSimpleReservationInfoCard(
+          text: isBuyer
+              ? 'Venda concluída. Obrigado! Podes deixar avaliação ao vendedor.'
+              : 'O comprador confirmou a receção. Venda concluída. Podes avaliar o cliente.',
+          icon: Icons.verified_rounded,
+          color: const Color(0xFFE6F7F5),
+          border: const Color(0xFF8EC9C5),
+          textColor: const Color(0xFF0D3D38),
+        ),
+        if (canRate) ...[
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: OutlinedButton.icon(
+              onPressed: _feedbackBusy ? null : _onLeaveFeedback,
+              icon: const Icon(Icons.star_rounded, size: 18),
+              label: Text(
+                isBuyer ? 'Avaliar vendedor' : 'Avaliar comprador',
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _kTeal,
+                side: const BorderSide(color: _kTeal, width: 1.2),
+                shape: RoundedRectangleBorder(
+                  borderRadius: _stickyBarBtnRadius,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildBundleBuyerConfirmedReceiptCard() {
+    final imSeller = _isCurrentUserSellerInChat;
     return _buildSimpleReservationInfoCard(
-      text: isBuyer
-          ? 'Venda concluída. Obrigado! Podes deixar avaliação ao vendedor.'
-          : 'O comprador confirmou a receção. Venda concluída. Podes avaliar o cliente.',
+      text: imSeller
+          ? 'O comprador confirmou a receção do conjunto.'
+          : 'Receção do conjunto confirmada.',
       icon: Icons.verified_rounded,
       color: const Color(0xFFE6F7F5),
       border: const Color(0xFF8EC9C5),
@@ -1953,11 +3649,126 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     );
   }
 
+  Widget _buildRafflePrizeAwardedCard(Map<String, dynamic> payload) {
+    final order = _orderForChat;
+    // Card de gestão (inject) + sticky já têm os CTAs — não duplicar aqui.
+    if (order != null && _showSaleManagementCardInChat(order)) {
+      return const SizedBox.shrink();
+    }
+
+    final status = normalizeOrderStatusKey(order?.status);
+    final custom = payload['message']?.toString().trim() ?? '';
+    final String body;
+    if (status == 'premio_rifa') {
+      // Ignorar copy antiga do SQL («Pagas apenas o envio») se já temos ordem.
+      body = LiveRafflePrizeCopy.chatCardBodyPending;
+    } else if (status == 'pago' &&
+        LiveRafflePrizeCopy.isHandShippingMethod(order?.shippingMethod)) {
+      body = LiveRafflePrizeCopy.chatCardBodyHand;
+    } else if (status == 'pago' ||
+        status == 'enviado' ||
+        status == 'concluido') {
+      body = LiveRafflePrizeCopy.chatCardBodyPaid;
+    } else if (custom.isNotEmpty) {
+      body = custom;
+    } else {
+      body = LiveRafflePrizeCopy.chatCardBodyPending;
+    }
+
+    final showPay = order != null &&
+        order.buyerId == currentUserUid &&
+        status == 'premio_rifa';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildSimpleReservationInfoCard(
+          text: body,
+          icon: Icons.emoji_events_rounded,
+          color: const Color(0xFFFFF8E1),
+          border: const Color(0xFFE6C35C),
+          textColor: const Color(0xFF5D4037),
+        ),
+        if (showPay) ...[
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: FleaberPrimaryButton(
+              width: double.infinity,
+              label: 'Pagar envio do prémio',
+              height: 44,
+              borderRadius: 10,
+              onPressed: () => unawaited(_onBuyerPayRafflePrizeShipping()),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: OutlinedButton(
+              onPressed: () => unawaited(_openRafflePrizeSellerShop()),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF007782),
+                side: const BorderSide(color: Color(0xFF007782)),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              child: Text(
+                'Ver loja desta vendedora',
+                style: GoogleFonts.inter(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildOrderReviewSubmittedCard(Map<String, dynamic> payload) {
+    final authorRole = payload['author_role']?.toString() ?? '';
+    final stars = payload['stars'];
+    final starsLabel = stars == null ? '' : ' ($stars★)';
+    final bundleSellerId =
+        _bundleAnchorOrder()?.sellerId ?? _orderForChat?.sellerId;
+    final bundleBuyerId =
+        _bundleAnchorOrder()?.buyerId ?? _orderForChat?.buyerId;
+    final imSeller = bundleSellerId == currentUserUid;
+    final imBuyer = bundleBuyerId == currentUserUid;
+
+    if (authorRole == 'comprador' && imSeller) {
+      return _buildSimpleReservationInfoCard(
+        text:
+            'Avaliação recebida$starsLabel. O valor ficará disponível na tua carteira.',
+        icon: Icons.star_rounded,
+        color: const Color(0xFFF5F5F5),
+        border: const Color(0xFFE0E0E0),
+        textColor: const Color(0xFF101518),
+      );
+    }
+    if (authorRole == 'comprador' && imBuyer) {
+      return _buildSimpleReservationInfoCard(
+        text: 'Avaliação enviada$starsLabel. Obrigado pelo teu feedback.',
+        icon: Icons.star_rounded,
+        color: const Color(0xFFF5F5F5),
+        border: const Color(0xFFE0E0E0),
+        textColor: const Color(0xFF101518),
+      );
+    }
+    return _buildSimpleReservationInfoCard(
+      text: 'Avaliação registada$starsLabel.',
+      icon: Icons.star_rounded,
+      color: const Color(0xFFF5F5F5),
+      border: const Color(0xFFE0E0E0),
+      textColor: const Color(0xFF101518),
+    );
+  }
+
   Widget _buildOrderDisputeOpenedCard(Map<String, dynamic> payload) {
     final orderId =
         (payload['order_id'] ?? _orderForChat?.id ?? '').toString().trim();
     if (orderId.isEmpty) {
-      final reason = (payload['reason'] ?? 'problema').toString();
+      final reason =
+          _disputeReasonLabel((payload['reason'] ?? 'problema').toString());
       return _buildSimpleReservationInfoCard(
         text:
             'O comprador abriu uma disputa. Motivo: $reason. O saldo desta transação encontra-se temporariamente bloqueado.',
@@ -1992,9 +3803,27 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
 
   Widget _buildDisputeThreadCard(_DisputeThread thread) {
     final dispute = thread.dispute;
-    final currentOrder = _orderForChat;
-    final isBuyer = currentOrder?.buyerId == currentUserUid;
-    final isSeller = currentOrder?.sellerId == currentUserUid;
+    // Multi-encomenda no mesmo chat: botões/estado devem seguir a encomenda
+    // da disputa (não outra venda no mesmo product_id) — SEC-025 / BUG-043 sibling.
+    final disputeOrderId = (dispute.orderId ?? dispute.data['order_id'] ?? '')
+        .toString()
+        .trim();
+    final OrdersRow? currentOrder = disputeOrderId.isNotEmpty
+        ? (_ordersByIdForChat[disputeOrderId] ??
+            (_orderForChat?.id == disputeOrderId ? _orderForChat : null))
+        : _orderForChat;
+    final disputeBuyerId =
+        (dispute.buyerId ?? dispute.data['buyer_id'] ?? '').toString().trim();
+    final chatSellerId = (_orderForChat?.sellerId ?? '').trim();
+    // Comprador = dono da disputa OU (no chat) não somos o vendedor da encomenda.
+    final isBuyer = currentUserUid.isNotEmpty &&
+        (disputeBuyerId == currentUserUid ||
+            (currentOrder?.buyerId ?? '').trim() == currentUserUid ||
+            (chatSellerId.isNotEmpty && chatSellerId != currentUserUid));
+    final isSeller = currentUserUid.isNotEmpty &&
+        !isBuyer &&
+        ((currentOrder?.sellerId ?? '').trim() == currentUserUid ||
+            chatSellerId == currentUserUid);
     final deadline = dispute.nextDeadline?.toLocal();
     final deadlineText = deadline == null
         ? 'Sem prazo definido'
@@ -2016,18 +3845,48 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     final blocked = dispute.currentTurn == 'administracao' ||
         dispute.status == 'escalada_fleaber' ||
         dispute.status == 'resolvida';
-    final buyerHasOpenDecision =
-        isBuyer && !blocked && (canBuyerAct || hasReturnOffer || hasPartialRefundOffer);
+    final buyerDecisionKey = (dispute.buyerDecision ?? '').trim();
+    final buyerAlreadyDecided = buyerDecisionKey.isNotEmpty;
+    // Ofertas Aceitar/Recusar: turno comprador + oferta pendente.
+    // A disputa (não o cache de status da encomenda) manda nos botões — SEC-025:
+    // cache stale `enviado` escondia Aceitar/Recusar com proposta já visível.
+    final offerPendingForBuyer = (hasReturnOffer || hasPartialRefundOffer) &&
+        dispute.currentTurn == 'comprador' &&
+        !buyerAlreadyDecided &&
+        !blocked;
+    final buyerCanDecideOffers = offerPendingForBuyer &&
+        currentUserUid.isNotEmpty &&
+        (isBuyer ||
+            (chatSellerId.isNotEmpty && chatSellerId != currentUserUid) ||
+            (disputeBuyerId.isNotEmpty && disputeBuyerId == currentUserUid));
+    final buyerReturnInProgress =
+        isBuyer && !blocked && orderStatus == 'em_devolucao';
     final turnOwner = dispute.currentTurn == 'administracao'
         ? 'Administração Fleaber'
         : dispute.currentTurn == 'vendedor'
             ? 'Vendedor'
             : 'Comprador';
+    // Título: só «fechada» quando resolvida/recusada.
+    // Escalada à administração = em análise (não fechada) — auditoria C26 APP-072.
+    final disputeTitle = fleaberDisputeCardTitle(
+      status: dispute.status,
+      currentTurn: dispute.currentTurn,
+    );
+    final disputeResolved = disputeTitle == 'Disputa fechada';
+    final disputeEscalated = disputeTitle == 'Disputa em análise';
+    final disputeTitleIcon = disputeResolved
+        ? Icons.check_circle_outline_rounded
+        : disputeEscalated
+            ? Icons.manage_search_rounded
+            : Icons.report_problem_rounded;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: kChatSystemSectionSpacingHalf,
+      padding: EdgeInsets.fromLTRB(
+        12,
+        kChatSystemSectionSpacingHalf,
+        12,
+        // Espaço extra para Aceitar/Recusar não ficarem atrás do composer.
+        buyerCanDecideOffers ? 96 : kChatSystemSectionSpacingHalf,
       ),
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -2042,15 +3901,15 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
             children: [
               Row(
                 children: [
-                  const Icon(
-                    Icons.report_problem_rounded,
-                    color: Color(0xFFB45309),
+                  Icon(
+                    disputeTitleIcon,
+                    color: const Color(0xFFB45309),
                     size: 20,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Disputa aberta',
+                      disputeTitle,
                       style: GoogleFonts.inter(
                         fontSize: 15,
                         fontWeight: FontWeight.w900,
@@ -2132,6 +3991,8 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
               ],
               if (!blocked && canSellerAct) ...[
                 const SizedBox(height: kChatSystemSectionSpacing),
+                // Após proposta já enviada (turno comprador), só «Adicionar informação».
+                // Não reabrir Aceitar devolução / reembolso parcial — BUG-C25-DISPUTE-SELLER-OFFER.
                 Row(
                   children: [
                     Expanded(
@@ -2146,8 +4007,9 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    if (orderStatus == 'pedido_devolucao')
+                    if (orderStatus == 'pedido_devolucao' &&
+                        !hasReturnOffer) ...[
+                      const SizedBox(width: 8),
                       Expanded(
                         child: FilledButton(
                           onPressed: _disputeBusy
@@ -2160,9 +4022,13 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                           child: const Text('Aceitar devolução'),
                         ),
                       ),
+                    ],
                   ],
                 ),
-                if (orderStatus == 'pedido_devolucao') ...[
+                // Só oferece se ainda não há oferta de return nem parcial.
+                if (orderStatus == 'pedido_devolucao' &&
+                    !hasReturnOffer &&
+                    !hasPartialRefundOffer) ...[
                   const SizedBox(height: kChatMessageItemSpacing),
                   OutlinedButton(
                     onPressed: _disputeBusy
@@ -2172,7 +4038,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                   ),
                 ],
               ],
-              if (buyerHasOpenDecision) ...[
+              if (buyerCanDecideOffers) ...[
                 const SizedBox(height: kChatSystemSectionSpacing),
                 if (hasReturnOffer) ...[
                   FleaberPrimaryButton(
@@ -2239,6 +4105,17 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                   ),
                 ],
               ],
+              // Em devolução: etiqueta + Cancelar disputa (desistir da devolução).
+              // Sem Aceitar/Recusar/Escalar — BUG-C25-BUYER-OFFER-BUTTONS.
+              if (buyerReturnInProgress) ...[
+                const SizedBox(height: kChatSystemSectionSpacing),
+                OutlinedButton(
+                  onPressed: _disputeBusy
+                      ? null
+                      : () => _buyerCancelDispute(thread),
+                  child: const Text('Cancelar disputa'),
+                ),
+              ],
               if (!blocked && sellerReviewingReturn) ...[
                 const SizedBox(height: kChatSystemSectionSpacing),
                 FleaberPrimaryButton(
@@ -2255,12 +4132,10 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                   child: const Text('Abrir problema com a devolução'),
                 ),
               ],
-              if (blocked) ...[
+              if (blocked && dispute.status == 'escalada_fleaber') ...[
                 const SizedBox(height: kChatSystemSectionSpacing),
                 Text(
-                  dispute.status == 'escalada_fleaber'
-                      ? 'Disputa entregue à Administração do Fleaber.'
-                      : 'Disputa fechada.',
+                  'Disputa entregue à Administração do Fleaber.',
                   style: GoogleFonts.inter(
                     fontSize: 13,
                     color: const Color(0xFF7C3E00),
@@ -2353,11 +4228,82 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                 ? 'Descarregar etiqueta ($feeText)'
                 : 'Descarregar etiqueta',
             icon: const Icon(Icons.download_rounded, size: 20, color: Colors.white),
-            onPressed: _disputeBusy ? null : () => _openReturnLabelUrl(labelUrl),
+            loading: _disputeBusy,
+            onPressed: _disputeBusy
+                ? null
+                : () => _onBuyerDownloadReturnLabel(thread),
           ),
         ],
       ),
     );
+  }
+
+  /// Stub staging (= envio vendedor): toque marca devolução como enviada/entregue.
+  /// Quando houver API real de etiqueta, abrir PDF/URL e só depois marcar.
+  Future<void> _onBuyerDownloadReturnLabel(_DisputeThread thread) async {
+    final order = _orderForChat;
+    final dispute = thread.dispute;
+    final disputeId = dispute.id;
+    final orderId = order?.id;
+    if (order == null ||
+        disputeId == null ||
+        orderId == null ||
+        normalizeOrderStatusKey(order.status) != 'em_devolucao') {
+      return;
+    }
+    if (_disputeBusy) return;
+    setState(() => _disputeBusy = true);
+    try {
+      // Placeholder fleaber.app → não abrir Chrome (página inexistente).
+      final rawUrl = (dispute.returnLabelUrl ?? '').trim();
+      final isPlaceholder = rawUrl.isEmpty ||
+          rawUrl.contains('fleaber.app/return-label/');
+      if (!isPlaceholder) {
+        await _openReturnLabelUrl(rawUrl);
+      }
+
+      final now = DateTime.now().toUtc();
+      await OrdersTable().update(
+        data: {'status': 'devolucao_entregue'},
+        matchingRows: (rows) => rows.eqOrNull('id', orderId),
+      );
+      await OrderDisputesTable().update(
+        data: {
+          'return_delivered_at': now.toIso8601String(),
+          'seller_inspection_deadline':
+              now.add(const Duration(days: 2)).toIso8601String(),
+          'current_turn': 'vendedor',
+          'next_deadline': now.add(const Duration(days: 2)).toIso8601String(),
+        },
+        matchingRows: (rows) => rows.eqOrNull('id', disputeId),
+      );
+      await OrderDisputeRepliesTable().insert({
+        'dispute_id': disputeId,
+        'sender_id': currentUserUid,
+        'message':
+            'O comprador descarregou a etiqueta e enviou a devolução. O vendedor tem 2 dias para conferir o artigo.',
+        'proof_photos': const <String>[],
+      });
+      await _touchChatLastMessage('Devolução enviada pelo comprador');
+      await _loadOrderForChat(order.productId ?? '');
+      await _refreshDisputeThreadForOrder(orderId);
+      if (!mounted) return;
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Devolução marcada como enviada. O vendedor vai conferir o artigo.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Não foi possível marcar o envio: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _disputeBusy = false);
+    }
   }
 
   Widget _buildDisputePhotos(List<String> urls) {
@@ -2459,14 +4405,76 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     );
   }
 
+  Widget _buildBundleReservationCancelledBySellerCard() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: kChatSystemSectionSpacingHalf,
+      ),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFDECEC),
+            borderRadius: FleaberRadius.circularSm,
+            border: Border.all(color: const Color(0xFFF1B0B0)),
+          ),
+          child: Text(
+            'O vendedor cancelou a reserva do conjunto.',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.inter(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: const Color(0xFF7A1F1F),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget? _buildReservationStickyBar() {
+    if (_bundleActivePaidOrders.length >= 2 &&
+        _sellerCanSimulateBundleShipment() &&
+        _bundleActivePaidOrders.first.sellerId == currentUserUid) {
+      return _buildBundleSellerShipStickyBar();
+    }
+    if (_hasQuotedAwaitingPaymentBundle) {
+      final meta = _focusedBundleMeta;
+      final buyerId = meta?['buyer_id']?.toString();
+      final sellerId = meta?['seller_id']?.toString();
+      if (buyerId == currentUserUid) {
+        return _buildQuotedBundleBuyerStickyBar();
+      }
+      if (sellerId == currentUserUid) {
+        return _buildQuotedBundleSellerStickyBar();
+      }
+    }
+    if (_hasAcceptedOperationalBundle) {
+      final ref = _bundleHeaderOrders.first;
+      if (ref.buyerId == currentUserUid) {
+        return _buildBundleBuyerOperationalStickyBar();
+      }
+      if (ref.sellerId == currentUserUid) {
+        return _buildBundleSellerOperationalStickyBar();
+      }
+    }
+
     final o = _orderForChat;
+    if (o != null &&
+        o.bundleId?.trim().isNotEmpty == true &&
+        o.bundleId!.trim() == (_focusedBundleId?.trim() ?? '') &&
+        _focusedBundleStatus == 'accepted') {
+      return null;
+    }
     if (o == null) return null;
     final st = normalizeOrderStatusKey(o.status);
     if (st != 'reservado' &&
         st != 'aguarda_confirmacao' &&
         st != 'enviado' &&
-        st != 'concluido') {
+        st != 'concluido' &&
+        st != 'premio_rifa' &&
+        !(st == 'pago' && _isHandDeliveryOrder(o))) {
       return null;
     }
     final imBuyer = o.buyerId == currentUserUid;
@@ -2553,6 +4561,18 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                 ),
                 if (_shouldShowProofButton) ...[
                   const SizedBox(height: kChatMessageItemSpacing),
+                  FleaberPrimaryButton(
+                    width: double.infinity,
+                    height: 44,
+                    borderRadius: 10,
+                    label: 'Ver dados de pagamento',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    onPressed: _reservationChatBusy
+                        ? null
+                        : () => _openOrderDirectPaymentDetails(o),
+                  ),
+                  const SizedBox(height: kChatMessageItemSpacing),
                   SizedBox(
                     width: double.infinity,
                     height: 44,
@@ -2575,12 +4595,74 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                         foregroundColor: _kTeal,
                         side: const BorderSide(color: _kTeal, width: 1.2),
                         shape: RoundedRectangleBorder(
-                          borderRadius: FleaberRadius.circularSm,
+                          borderRadius: _stickyBarBtnRadius,
                         ),
                       ),
                     ),
                   ),
                 ],
+              ],
+              if (imBuyer && st == 'premio_rifa') ...[
+                FleaberPrimaryButton(
+                  width: double.infinity,
+                  height: 44,
+                  borderRadius: 10,
+                  label: 'Pagar envio do prémio',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  onPressed: _reservationChatBusy
+                      ? null
+                      : () => unawaited(_onBuyerPayRafflePrizeShipping()),
+                ),
+                const SizedBox(height: kChatMessageItemSpacing),
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: OutlinedButton(
+                    onPressed:
+                        _reservationChatBusy ? null : _openJuntarAoPremio,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _kTeal,
+                      side: const BorderSide(color: _kTeal, width: 1.2),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: _stickyBarBtnRadius,
+                      ),
+                    ),
+                    child: Text(
+                      'Juntar mais peças ao envio',
+                      style: GoogleFonts.inter(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: kChatMessageItemSpacing),
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: OutlinedButton(
+                    onPressed: _reservationChatBusy
+                        ? null
+                        : () => unawaited(_openRafflePrizeSellerShop()),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _kTeal,
+                      side: const BorderSide(color: _kTeal, width: 1.2),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: _stickyBarBtnRadius,
+                      ),
+                    ),
+                    child: Text(
+                      'Ver loja desta vendedora',
+                      style: GoogleFonts.inter(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
               ],
               if (imSeller &&
                   (st == 'reservado' || st == 'aguarda_confirmacao')) ...[
@@ -2601,6 +4683,9 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
                             vertical: 8,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: _stickyBarBtnRadius,
                           ),
                         ),
                         child: Text(
@@ -2632,15 +4717,16 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                         onPressed: _reservationChatBusy
                             ? null
                             : () {
-                                if (st == 'aguarda_confirmacao') {
+                                if (st == 'aguarda_confirmacao' ||
+                                    st == 'reservado') {
                                   _confirmSellerMoneyReceivedWithDialog();
                                 } else {
                                   if (!mounted) return;
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     const SnackBar(
                                       content: Text(
-                                        'Aguarda que o comprador envie a prova de '
-                                        'pagamento no chat. Depois podes confirmar a receção.',
+                                        'Só podes confirmar quando o pedido '
+                                        'estiver a aguardar pagamento.',
                                       ),
                                     ),
                                   );
@@ -2651,18 +4737,24 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                   ],
                 ),
               ],
-              if (imBuyer && st == 'enviado') ...[
+              if (imBuyer &&
+                  (st == 'enviado' ||
+                      (st == 'pago' && _isHandDeliveryOrder(o)))) ...[
                 if (showPaymentCountdown) const SizedBox(height: 8),
-                FleaberPrimaryButton(
-                  width: double.infinity,
-                  height: 44,
-                  borderRadius: 10,
-                  label: 'Confirmar receção da encomenda',
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  onPressed: _reservationChatBusy
-                      ? null
-                      : _onBuyerConfirmOrderReceived,
+                _constrainCycleCta(
+                  FleaberPrimaryButton(
+                    width: double.infinity,
+                    height: 44,
+                    borderRadius: 10,
+                    label: _isHandDeliveryOrder(o)
+                        ? 'Confirmei receção em mão'
+                        : 'Confirmar receção da encomenda',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    onPressed: _reservationChatBusy
+                        ? null
+                        : _onBuyerConfirmOrderReceived,
+                  ),
                 ),
               ],
               if (_buyerCanResolveDeliveredOrder(o)) ...[
@@ -2684,7 +4776,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                       foregroundColor: _kTeal,
                       side: const BorderSide(color: _kTeal, width: 1.2),
                       shape: RoundedRectangleBorder(
-                        borderRadius: FleaberRadius.circularSm,
+                        borderRadius: _stickyBarBtnRadius,
                       ),
                     ),
                   ),
@@ -2717,7 +4809,683 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                   ),
                 ),
               ],
+              if (_buyerCanStartConsumerWithdrawal(o)) ...[
+                const SizedBox(height: kChatMessageItemSpacing),
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: OutlinedButton.icon(
+                    onPressed: _feedbackBusy
+                        ? null
+                        : () => _onStartConsumerWithdrawal(o),
+                    icon: const Icon(Icons.undo_rounded, size: 18),
+                    label: Text(
+                      'Exercer livre resolução (14 dias)',
+                      style: GoogleFonts.inter(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF0F766E),
+                      side: const BorderSide(
+                        color: Color(0xFF0F766E),
+                        width: 1.2,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: FleaberRadius.circularSm,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              if (imSeller && _sellerCanLeaveFeedback(o)) ...[
+                if (showPaymentCountdown) const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: OutlinedButton.icon(
+                    onPressed: _feedbackBusy ? null : _onLeaveFeedback,
+                    icon: const Icon(Icons.star_rounded, size: 18),
+                    label: Text(
+                      'Deixar avaliação',
+                      style: GoogleFonts.inter(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _kTeal,
+                      side: const BorderSide(color: _kTeal, width: 1.2),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: _stickyBarBtnRadius,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuotedBundleBuyerStickyBar() {
+    final bundleId = _focusedBundleId ?? '';
+    final meta = _focusedBundleMeta ?? {};
+    final total = centsToEur(meta['grand_total_cents']);
+    final until = formatBundleDeadlinePt(meta['pay_expires_at']);
+    return Material(
+      elevation: 0,
+      color: const Color(0xFFF0F7F8),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Portes confirmados — já podes pagar',
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xFF101518),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                until == null
+                    ? 'Total ${formatBundleEur(total)}. Tens 48 horas para concluir a compra.'
+                    : 'Total ${formatBundleEur(total)}. Paga até $until.',
+                style: GoogleFonts.inter(
+                  fontSize: 12,
+                  height: 1.35,
+                  color: const Color(0xFF57636C),
+                ),
+              ),
+              const SizedBox(height: 10),
+              FleaberPrimaryButton(
+                width: double.infinity,
+                height: 44,
+                borderRadius: 10,
+                label: _reservationChatBusy ? 'A abrir…' : 'Pagar',
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                onPressed: _reservationChatBusy || bundleId.isEmpty
+                    ? null
+                    : () async {
+                        setState(() => _reservationChatBusy = true);
+                        try {
+                          await payQuotedBundleCheckout(bundleId: bundleId);
+                        } catch (e) {
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(e.toString())),
+                          );
+                          await _loadOrderForChat(_product?.id ?? '');
+                        } finally {
+                          if (mounted) {
+                            setState(() => _reservationChatBusy = false);
+                          }
+                        }
+                      },
+              ),
+              TextButton(
+                onPressed: _reservationChatBusy || bundleId.isEmpty
+                    ? null
+                    : () async {
+                        setState(() => _reservationChatBusy = true);
+                        try {
+                          final res = await batataBundleAbandon(
+                            bundleId: bundleId,
+                            reason: 'buyer_abandon',
+                          );
+                          if (res['ok'] != true) {
+                            throw Exception(humanizeBundleQuoteError(res));
+                          }
+                          if (mounted) {
+                            await _loadOrderForChat(_product?.id ?? '');
+                            setState(() {});
+                          }
+                        } catch (e) {
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(e.toString())),
+                          );
+                        } finally {
+                          if (mounted) {
+                            setState(() => _reservationChatBusy = false);
+                          }
+                        }
+                      },
+                child: Text(
+                  'Desistir',
+                  style: GoogleFonts.inter(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuotedBundleSellerStickyBar() {
+    final meta = _focusedBundleMeta ?? {};
+    final until = formatBundleDeadlinePt(meta['pay_expires_at']);
+    return Material(
+      elevation: 0,
+      color: const Color(0xFFF0F7F8),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Text(
+            until == null
+                ? 'À espera do pagamento da compradora. Os artigos continuam disponíveis para venda.'
+                : 'À espera do pagamento até $until. Os artigos continuam disponíveis para venda.',
+            style: GoogleFonts.inter(
+              fontSize: 12.5,
+              height: 1.35,
+              fontWeight: FontWeight.w600,
+              color: const Color(0xFF1A3D40),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBundleBuyerOperationalStickyBar() {
+    final orders = _bundleHeaderOrders;
+    final primary = _bundlePrimaryReservationOrder ?? orders.first;
+    final st = normalizeOrderStatusKey(primary.status);
+    final exp = primary.reservationExpiresAt?.toLocal();
+    final showPaymentCountdown =
+        exp != null && (st == 'reservado' || st == 'aguarda_confirmacao');
+    final awaitingCheckout = bundleOrdersAwaitingCheckoutChoice(orders);
+    final directPending = bundleOrdersDirectPaymentPending(orders);
+    final awaitingSellerConfirm = bundleOrdersAwaitingSellerPaymentConfirm(orders);
+    final bundleId = _focusedBundleId ?? '';
+
+    return Material(
+      elevation: 0,
+      color: const Color(0xFFF0F7F8),
+      child: Container(
+        decoration: const BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: Color(0xFFD5E4E6), width: 1),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 10,
+            vertical: kChatSystemSectionSpacingHalf,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showPaymentCountdown)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Icon(
+                        Icons.timer_outlined,
+                        size: 18,
+                        color: _kTeal.withValues(alpha: 0.9),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Tempo limite para pagar: ${_formatCountdownTo(exp)} – '
+                        'Após este tempo, os artigos voltam ao Marketplace.',
+                        style: GoogleFonts.inter(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          height: 1.35,
+                          color: const Color(0xFF1A3D40),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              if (awaitingSellerConfirm) ...[
+                if (showPaymentCountdown) const SizedBox(height: 8),
+                Text(
+                  'Prova de pagamento enviada — aguarda a confirmação do vendedor.',
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    height: 1.35,
+                    color: const Color(0xFF1A3D40),
+                  ),
+                ),
+              ],
+              if (awaitingCheckout) ...[
+                if (showPaymentCountdown) const SizedBox(height: 8),
+                FleaberPrimaryButton(
+                  width: double.infinity,
+                  height: 44,
+                  borderRadius: 10,
+                  label: 'Concluir compra',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  onPressed: _reservationChatBusy || bundleId.isEmpty
+                      ? null
+                      : () => showBundleAcceptedCheckoutSheet(
+                            context: context,
+                            bundleId: bundleId,
+                            bundleMeta: _focusedBundleMeta,
+                            onUpdated: () async {
+                              await _loadOrderForChat(_product?.id ?? '');
+                              if (mounted) setState(() {});
+                            },
+                          ),
+                ),
+              ] else if (directPending && !awaitingSellerConfirm) ...[
+                if (showPaymentCountdown) const SizedBox(height: 8),
+                FleaberPrimaryButton(
+                  width: double.infinity,
+                  height: 44,
+                  borderRadius: 10,
+                  label: 'Ver dados de pagamento',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  onPressed: _reservationChatBusy || bundleId.isEmpty
+                      ? null
+                      : () => _openBundleDirectPaymentDetails(bundleId),
+                ),
+                const SizedBox(height: kChatMessageItemSpacing),
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: OutlinedButton.icon(
+                    onPressed:
+                        _reservationChatBusy ? null : _showSubmitProofDialog,
+                    icon: const Icon(Icons.upload_file_rounded, size: 18),
+                    label: Text(
+                      'Confirmo pagamento',
+                      style: GoogleFonts.inter(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _kTeal,
+                      side: const BorderSide(color: _kTeal, width: 1.2),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: _stickyBarBtnRadius,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: kChatMessageItemSpacing),
+                TextButton(
+                  onPressed: _reservationChatBusy || bundleId.isEmpty
+                      ? null
+                      : () => showBundleAcceptedCheckoutSheet(
+                            context: context,
+                            bundleId: bundleId,
+                            bundleMeta: _focusedBundleMeta,
+                            onUpdated: () async {
+                              await _loadOrderForChat(_product?.id ?? '');
+                              if (mounted) setState(() {});
+                            },
+                          ),
+                  child: Text(
+                    'Mudar para Seguro Fleaber',
+                    style: GoogleFonts.inter(
+                      fontWeight: FontWeight.w700,
+                      color: _kTeal,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    'Recomendamos o Seguro Fleaber para maior protecção '
+                    'na compra em conjunto.',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.inter(
+                      fontSize: 11.5,
+                      height: 1.35,
+                      color: const Color(0xFF57636C),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBundleSellerOperationalStickyBar() {
+    final orders = _bundleHeaderOrders;
+    if (orders.length < 2 || orders.first.sellerId != currentUserUid) {
+      return const SizedBox.shrink();
+    }
+    final awaitingConfirm = bundleOrdersAwaitingSellerPaymentConfirm(orders);
+    final primary = _bundlePrimaryReservationOrder ?? orders.first;
+    final st = normalizeOrderStatusKey(primary.status);
+    if (!awaitingConfirm &&
+        st != 'reservado' &&
+        st != 'aguarda_confirmacao') {
+      return const SizedBox.shrink();
+    }
+    final exp = primary.reservationExpiresAt?.toLocal();
+    final showPaymentCountdown =
+        exp != null && (awaitingConfirm || st == 'reservado');
+
+    return Material(
+      elevation: 0,
+      color: const Color(0xFFF0F7F8),
+      child: Container(
+        decoration: const BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: Color(0xFFD5E4E6), width: 1),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 10,
+            vertical: kChatSystemSectionSpacingHalf,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showPaymentCountdown)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Icon(
+                        Icons.timer_outlined,
+                        size: 18,
+                        color: _kTeal.withValues(alpha: 0.9),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Tempo limite do comprador para pagar: '
+                        '${_formatCountdownTo(exp)} – Após este tempo, '
+                        'os artigos voltam ao Marketplace.',
+                        style: GoogleFonts.inter(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          height: 1.35,
+                          color: const Color(0xFF1A3D40),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              if (awaitingConfirm) ...[
+                if (showPaymentCountdown) const SizedBox(height: 8),
+                Text(
+                  'Prova de pagamento enviada — confirma quando o valor '
+                  'estiver no teu banco ou MB WAY.',
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    height: 1.35,
+                    color: const Color(0xFF1A3D40),
+                  ),
+                ),
+              ],
+              if (showPaymentCountdown || awaitingConfirm)
+                const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _reservationChatBusy
+                          ? null
+                          : _onSellerCancelReservationWithDialog,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: FleaberColors.danger,
+                        side: const BorderSide(
+                          color: FleaberColors.danger,
+                          width: 1.1,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 8,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: _stickyBarBtnRadius,
+                        ),
+                      ),
+                      child: Text(
+                        'Cancelar Reserva',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.inter(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: FleaberPrimaryButton(
+                      width: double.infinity,
+                      label: 'Confirmar Receção de Dinheiro',
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 8,
+                      ),
+                      height: null,
+                      onPressed: _reservationChatBusy
+                          ? null
+                          : () {
+                              // Vendedor confirma que recebeu o dinheiro — não
+                              // exige prova prévia do comprador.
+                              _confirmSellerMoneyReceivedWithDialog();
+                            },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBundleSellerShipStickyBar() {
+    final orders = _bundleActivePaidOrders;
+    if (orders.isEmpty || orders.first.sellerId != currentUserUid) {
+      return const SizedBox.shrink();
+    }
+    final shipLabel = bundleSellerShipButtonLabel(orders);
+
+    return Material(
+      elevation: 0,
+      color: const Color(0xFFF0F7F8),
+      child: Container(
+        decoration: const BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: Color(0xFFD5E4E6), width: 1),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 10,
+            vertical: kChatSystemSectionSpacingHalf,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _bundleSaleCardPrimaryLine(false, shippedPhase: false),
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFF1A3D40),
+                ),
+              ),
+              const SizedBox(height: 8),
+              FleaberPrimaryButton(
+                width: double.infinity,
+                height: 44,
+                borderRadius: 10,
+                label: shipLabel,
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                loading: _shippingLabelActionBusy,
+                onPressed: _shippingLabelActionBusy
+                    ? null
+                    : _onSellerConfirmShipment,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openBundleDirectPaymentDetails(String bundleId) async {
+    try {
+      final details =
+          await buildBundleDirectPaymentDetails(bundleId: bundleId);
+      if (!mounted) return;
+      await showBundleDirectPaymentDetailsSheet(context, details: details);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$e')),
+      );
+    }
+  }
+
+  Future<void> _openOrderDirectPaymentDetails(OrdersRow order) async {
+    final oid = order.id?.trim() ?? '';
+    final sellerId = order.sellerId?.trim() ?? '';
+    if (oid.isEmpty || sellerId.isEmpty) return;
+    try {
+      final details = await buildOrderDirectPaymentDetails(
+        orderId: oid,
+        sellerId: sellerId,
+        amountEur: order.priceTotal ?? 0,
+      );
+      if (!mounted) return;
+      await showBundleDirectPaymentDetailsSheet(context, details: details);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$e')),
+      );
+    }
+  }
+
+  Widget _buildBundleDirectPaymentDetailsCard(Map<String, dynamic> payload) {
+    final amount = (payload['amount_eur'] as num?)?.toDouble() ?? 0.0;
+    final bundleId = payload['bundle_id']?.toString() ?? '';
+    final orderId = payload['order_id']?.toString() ?? '';
+    final imBuyer = (_bundleHeaderOrders.isNotEmpty &&
+            _bundleHeaderOrders.first.buyerId == currentUserUid) ||
+        _orderForChat?.buyerId == currentUserUid;
+    final orderSt = normalizeOrderStatusKey(
+      _orderForChat?.status ??
+          (_bundleHeaderOrders.isNotEmpty
+              ? _bundleHeaderOrders.first.status
+              : null),
+    );
+    final stillNeedsDirectPay = orderSt == 'reservado' ||
+        orderSt == 'aguarda_confirmacao' ||
+        orderSt.isEmpty;
+    final showDetailsButton = imBuyer &&
+        stillNeedsDirectPay &&
+        (bundleId.isNotEmpty || orderId.isNotEmpty);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: kChatSystemSectionSpacingHalf,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: const Color(0xFFF0F7F8),
+              borderRadius: FleaberRadius.circularMd,
+              border: Border.all(color: const Color(0xFFB8D5D8)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    bundleId.isNotEmpty
+                        ? 'Pagamento directo — conjunto'
+                        : 'Pagamento directo',
+                    style: GoogleFonts.inter(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14,
+                      color: const Color(0xFF101518),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    stillNeedsDirectPay
+                        ? 'Valor a transferir: ${formatEuros(amount)}'
+                        : 'Valor: ${formatEuros(amount)}',
+                    style: GoogleFonts.inter(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                      color: const Color(0xFF007782),
+                    ),
+                  ),
+                  if (stillNeedsDirectPay) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      'Toca em «Ver dados de pagamento» para ver MB WAY ou IBAN '
+                      'do vendedor. Depois usa «Confirmo pagamento» no topo do chat.',
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        height: 1.35,
+                        color: const Color(0xFF57636C),
+                      ),
+                    ),
+                  ],
+                  if (showDetailsButton) ...[
+                    const SizedBox(height: 10),
+                    FleaberPrimaryButton(
+                      width: double.infinity,
+                      height: 40,
+                      label: 'Ver dados de pagamento',
+                      fontSize: 12.5,
+                      onPressed: () {
+                        if (bundleId.isNotEmpty) {
+                          _openBundleDirectPaymentDetails(bundleId);
+                        } else if (_orderForChat != null) {
+                          _openOrderDirectPaymentDetails(_orderForChat!);
+                        }
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -2742,6 +5510,16 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     final isSeller = order?.sellerId == currentUserUid;
     final showSellerActions =
         isSeller && orderId != null && !resolved && matchesActiveOrder;
+    final cancelReasonRaw = (p?['reason'] ?? '').toString().trim();
+    final cancelReason = cancelReasonRaw
+        .replaceAll(RegExp(r'\(seed[^)]*\)', caseSensitive: false), '')
+        .replaceAll(RegExp(r'\bseed\b', caseSensitive: false), '')
+        .replaceAll(RegExp(r'H10_TESTE_COMPLETO_\d+'), '')
+        .trim();
+    final cancelHeadline = cancelReason.isNotEmpty
+        ? 'Pedido de cancelamento: $cancelReason'
+        : 'Pedido de cancelamento: o comprador deseja anular a compra. '
+            'Vendedor, já enviaste o artigo?';
 
     return Padding(
       padding: const EdgeInsets.symmetric(
@@ -2773,8 +5551,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Pedido de Cancelamento: O comprador deseja anular a '
-                          'compra. Vendedor, já enviaste o artigo?',
+                          cancelHeadline,
                           style: GoogleFonts.inter(
                             fontSize: 13,
                             height: 1.35,
@@ -2881,8 +5658,22 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
   }
 
   bool get _shouldShowProofButton {
+    if (_hasAcceptedOperationalBundle &&
+        bundleOrdersAwaitingSellerPaymentConfirm(_bundleHeaderOrders)) {
+      return false;
+    }
+    if (_hasAcceptedOperationalBundle &&
+        bundleOrdersDirectPaymentPending(_bundleHeaderOrders) &&
+        _bundleHeaderOrders.first.buyerId == currentUserUid) {
+      return true;
+    }
     final order = _orderForChat;
     if (order == null) return false;
+    if (order.bundleId?.trim().isNotEmpty == true &&
+        order.bundleId!.trim() == (_focusedBundleId?.trim() ?? '') &&
+        _focusedBundleStatus == 'accepted') {
+      return false;
+    }
     final status = normalizeOrderStatusKey(order.status);
     final paymentMethod = (order.paymentMethod ?? '').toLowerCase();
     return order.buyerId == currentUserUid &&
@@ -2900,8 +5691,101 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     return order.buyerId == currentUserUid &&
         deliveredForValidation &&
         _orderWalletReleaseStillRetained(order) &&
-        _localFeedbackSubmittedOrderId != order.id &&
+        !_hasLocalFeedback(order, asBuyer: true) &&
         _localDisputeOpenedOrderId != order.id;
+  }
+
+  bool _buyerCanStartConsumerWithdrawal(OrdersRow order) {
+    if (order.buyerId != currentUserUid) return false;
+    if (!order.isB2cChannel) return false;
+    final exc = (order.withdrawalExceptionCode ?? '').trim();
+    if (exc.isNotEmpty) return false;
+    final st = (order.consumerWithdrawalStatus ?? '').trim().toLowerCase();
+    if (st == 'requested' ||
+        st == 'return_in_transit' ||
+        st == 'open' ||
+        st == 'refunded') {
+      return false;
+    }
+    final deadline = order.consumerWithdrawalDeadlineAt;
+    if (deadline == null || deadline.isBefore(DateTime.now())) return false;
+    final status = normalizeOrderStatusKey(order.status);
+    return status == 'concluido' || status == 'entregue';
+  }
+
+  Future<void> _onStartConsumerWithdrawal(OrdersRow order) async {
+    final id = order.id?.trim();
+    if (id == null || id.isEmpty) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Exercer livre resolução'),
+        content: const Text(
+          'Tens 14 dias após a receção para desistir da compra sem indicar '
+          'motivo (salvo excepções legais). Vais devolver o artigo; a Fleaber '
+          'executa o reembolso Stripe quando a devolução estiver concluída. '
+          'Isto é distinto de «Tenho um problema» (Proteção Fleaber, 48 h).',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FleaberPrimaryButton(
+            label: 'Confirmar pedido',
+            height: 40,
+            onPressed: () => Navigator.pop(ctx, true),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      final res = await SupaFlow.client.rpc(
+        'batata_start_consumer_withdrawal',
+        params: {'p_order_id': id},
+      );
+      final map = res is Map ? Map<String, dynamic>.from(res) : null;
+      if (map?['ok'] != true) {
+        final err = map?['error']?.toString() ?? 'pedido_falhou';
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível abrir a livre resolução ($err).')),
+        );
+        return;
+      }
+      order.data['consumer_withdrawal_status'] = 'requested';
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Livre resolução pedida. Segue as instruções de devolução no chat.',
+          ),
+        ),
+      );
+      setState(() {});
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erro na livre resolução: $e')),
+      );
+    }
+  }
+
+  bool _hasLocalFeedback(OrdersRow order, {required bool asBuyer}) {
+    return asBuyer ? _buyerFeedbackDone : _sellerFeedbackDone;
+  }
+
+  bool _sellerCanLeaveFeedback(OrdersRow order) {
+    if (order.sellerId != currentUserUid) return false;
+    if (normalizeOrderStatusKey(order.status) != 'concluido') return false;
+    return !_sellerFeedbackDone;
+  }
+
+  bool _buyerCanLeaveFeedbackOnly(OrdersRow order) {
+    if (order.buyerId != currentUserUid) return false;
+    if (normalizeOrderStatusKey(order.status) != 'concluido') return false;
+    return !_buyerFeedbackDone;
   }
 
   String _disputeReasonLabel(String reason) {
@@ -2926,6 +5810,18 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     );
     if (disputes.isEmpty) return null;
     final dispute = disputes.first;
+    // Sempre refrescar a encomenda da disputa (evita status stale no cache).
+    final oid = orderId.trim();
+    if (oid.isNotEmpty) {
+      try {
+        final orows = await OrdersTable().querySingleRow(
+          queryFn: (q) => q.eqOrNull('id', oid),
+        );
+        if (orows.isNotEmpty) {
+          _ordersByIdForChat[oid] = orows.first;
+        }
+      } catch (_) {}
+    }
     final disputeId = dispute.id;
     final replies = disputeId == null || disputeId.isEmpty
         ? <OrderDisputeRepliesRow>[]
@@ -3013,19 +5909,20 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       final photo = photos[i];
       final bytes = await photo.readAsBytes();
       final safeName = photo.name.replaceAll(RegExp(r'[^\w.\-]'), '_');
-      final path =
-          'order_disputes/${currentUserUid}_${disputeOrOrderId}_${DateTime.now().millisecondsSinceEpoch}_${i}_$safeName';
-      await SupaFlow.client.storage.from('chat_media').uploadBinary(path, bytes);
       urls.add(
-        SupaFlow.client.storage.from('chat_media').getPublicUrl(path),
+        await FleaberPrivateStorage.uploadOrderDisputePhoto(
+          bytes: bytes,
+          fileName: safeName,
+          disputeOrOrderId: disputeOrOrderId,
+          index: i,
+        ),
       );
     }
     return urls;
   }
 
   Future<void> _showSubmitProofDialog() async {
-    final order = _orderForChat;
-    if (order == null || order.id == null || widget.chatId == null) return;
+    if (!_shouldShowProofButton) return;
     final notesController = TextEditingController();
     XFile? selectedFile;
 
@@ -3124,6 +6021,12 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                 ),
                 FleaberPrimaryButton(
                   label: 'Confirmar',
+                  height: null,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  maxLines: 1,
                   onPressed: () => Navigator.of(dialogContext).pop(true),
                 ),
               ],
@@ -3147,18 +6050,30 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     required XFile? image,
     required String notes,
   }) async {
-    final order = _orderForChat;
     final chatId = widget.chatId;
     final sellerId = widget.otherUserId;
-    if (order == null ||
-        order.id == null ||
-        chatId == null ||
+    if (chatId == null ||
         chatId.isEmpty ||
         sellerId == null ||
         sellerId.isEmpty) {
       return;
     }
     if (!_shouldShowProofButton) return;
+
+    final bundleProof =
+        _hasAcceptedOperationalBundle &&
+            bundleOrdersDirectPaymentPending(_bundleHeaderOrders);
+    final ordersToUpdate = bundleProof
+        ? _bundleHeaderOrders
+            .where(
+              (o) => normalizeOrderStatusKey(o.status) == 'reservado',
+            )
+            .toList()
+        : <OrdersRow>[];
+    final order = bundleProof
+        ? (ordersToUpdate.isNotEmpty ? ordersToUpdate.first : null)
+        : _orderForChat;
+    if (order == null || order.id == null) return;
 
     setState(() => _reservationChatBusy = true);
     try {
@@ -3167,12 +6082,11 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         final bytes = await image.readAsBytes();
         final fileName =
             '${DateTime.now().millisecondsSinceEpoch}_${image.name}';
-        final path = 'order_proofs/$fileName';
-        await SupaFlow.client.storage
-            .from('chat_media')
-            .uploadBinary(path, bytes);
-        proofUrl =
-            SupaFlow.client.storage.from('chat_media').getPublicUrl(path);
+        proofUrl = await FleaberPrivateStorage.uploadOrderProof(
+          bytes: bytes,
+          fileName: fileName,
+          orderId: order.id!,
+        );
       }
 
       final orderUpdate = <String, dynamic>{
@@ -3181,16 +6095,30 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       if (proofUrl != null && proofUrl.isNotEmpty) {
         orderUpdate['proof_url'] = proofUrl;
       }
-      await OrdersTable().update(
-        data: orderUpdate,
-        matchingRows: (rows) => rows.eqOrNull('id', order.id),
-      );
+      if (bundleProof) {
+        for (final o in ordersToUpdate) {
+          final oid = o.id;
+          if (oid == null || oid.isEmpty) continue;
+          await OrdersTable().update(
+            data: orderUpdate,
+            matchingRows: (rows) => rows.eqOrNull('id', oid),
+          );
+        }
+      } else {
+        await OrdersTable().update(
+          data: orderUpdate,
+          matchingRows: (rows) => rows.eqOrNull('id', order.id),
+        );
+      }
       final payload = <String, dynamic>{
         'kind': 'reservation_payment_submitted',
         'order_id': order.id,
         'notes': notes,
         'v': 1,
       };
+      if (bundleProof && _focusedBundleId != null) {
+        payload['bundle_id'] = _focusedBundleId;
+      }
       if (proofUrl != null && proofUrl.isNotEmpty) {
         payload['proof_url'] = proofUrl;
       }
@@ -3203,7 +6131,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         'is_reservation': true,
       });
       await _touchChatLastMessage('Prova de pagamento enviada');
-      await _loadOrderForChat(order.productId ?? '');
+      await _loadOrderForChat(_product?.id ?? order.productId ?? '');
       requestMarketplaceFeedRefresh();
       if (!mounted) return;
       setState(() {});
@@ -3247,11 +6175,13 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       ),
       builder: (sheetContext) {
         var submitting = false;
+        var descriptionTooShort = false;
         return StatefulBuilder(
           builder: (context, setSheetState) {
             final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-            final canSubmit =
-                !submitting && descriptionController.text.trim().length >= 6;
+            final descLen = _normalizeDisputeDescription(
+              descriptionController.text,
+            ).length;
             return Padding(
               padding: EdgeInsets.fromLTRB(18, 16, 18, bottomInset + 18),
               child: SingleChildScrollView(
@@ -3333,11 +6263,36 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                       decoration: InputDecoration(
                         labelText: 'Descrição do problema',
                         hintText: 'Ex.: o artigo chegou rasgado na manga...',
+                        helperText:
+                            'Mínimo $_kDisputeDescriptionMinChars caracteres a explicar o problema.',
+                        errorText: descriptionTooShort
+                            ? 'Escreve pelo menos $_kDisputeDescriptionMinChars caracteres antes de abrir a disputa.'
+                            : null,
                         border: OutlineInputBorder(
                           borderRadius: FleaberRadius.circularMd,
                         ),
+                        enabledBorder: descriptionTooShort
+                            ? OutlineInputBorder(
+                                borderRadius: FleaberRadius.circularMd,
+                                borderSide: const BorderSide(
+                                  color: Color(0xFFC62828),
+                                  width: 1.4,
+                                ),
+                              )
+                            : null,
+                        focusedBorder: descriptionTooShort
+                            ? OutlineInputBorder(
+                                borderRadius: FleaberRadius.circularMd,
+                                borderSide: const BorderSide(
+                                  color: Color(0xFFC62828),
+                                  width: 1.6,
+                                ),
+                              )
+                            : null,
                       ),
-                      onChanged: (_) => setSheetState(() {}),
+                      onChanged: (_) => setSheetState(() {
+                        descriptionTooShort = false;
+                      }),
                     ),
                     const SizedBox(height: kChatSystemSectionSpacing),
                     OutlinedButton.icon(
@@ -3383,24 +6338,77 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                         ],
                       ),
                     ],
+                    if (descriptionTooShort) ...[
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFEBEE),
+                          borderRadius: FleaberRadius.circularSm,
+                          border: Border.all(color: const Color(0xFFEF9A9A)),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(
+                              Icons.info_outline,
+                              size: 20,
+                              color: Color(0xFFC62828),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                descLen == 0
+                                    ? 'Para abrir a disputa tens de descrever o problema (mínimo $_kDisputeDescriptionMinChars caracteres).'
+                                    : 'A descrição ainda é demasiado curta ($descLen/$_kDisputeDescriptionMinChars). Explica o que aconteceu.',
+                                style: GoogleFonts.inter(
+                                  fontSize: 13,
+                                  height: 1.35,
+                                  fontWeight: FontWeight.w600,
+                                  color: const Color(0xFFB71C1C),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 18),
                     FleaberPrimaryButton(
                       width: double.infinity,
                       label: 'Abrir disputa',
                       loading: submitting,
                       fontWeight: FontWeight.w800,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 14,
+                      ),
                       height: null,
-                      onPressed: canSubmit
-                          ? () async {
-                              setSheetState(() => submitting = true);
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      onPressed: submitting
+                          ? null
+                          : () async {
+                              final desc = _normalizeDisputeDescription(
+                                descriptionController.text,
+                              );
+                              if (desc.length < _kDisputeDescriptionMinChars) {
+                                setSheetState(() => descriptionTooShort = true);
+                                return;
+                              }
+                              setSheetState(() {
+                                descriptionTooShort = false;
+                                submitting = true;
+                              });
                               setState(() => _disputeBusy = true);
                               try {
                                 await _submitBuyerDispute(
                                   order: order,
                                   reason: reason,
-                                  description:
-                                      descriptionController.text.trim(),
+                                  description: desc,
                                   photos: List<XFile>.from(selectedPhotos),
                                 );
                                 if (!mounted) return;
@@ -3408,19 +6416,30 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                               } catch (e) {
                                 print('BATATA_DISPUTE ERRO: $e');
                                 if (!mounted) return;
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Erro ao abrir disputa: $e'),
-                                  ),
-                                );
-                                setSheetState(() => submitting = false);
+                                final msg = e.toString().replaceFirst(
+                                      'Exception: ',
+                                      '',
+                                    );
+                                final isDescError = msg.contains('caracteres');
+                                if (isDescError) {
+                                  setSheetState(() {
+                                    descriptionTooShort = true;
+                                    submitting = false;
+                                  });
+                                } else {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text('Erro ao abrir disputa: $msg'),
+                                    ),
+                                  );
+                                  setSheetState(() => submitting = false);
+                                }
                               } finally {
                                 if (mounted) {
                                   setState(() => _disputeBusy = false);
                                 }
                               }
-                            }
-                          : null,
+                            },
                     ),
                   ],
                 ),
@@ -3599,12 +6618,31 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     setState(() {});
   }
 
+  Future<bool> _refundSeguroBeforeDevolvida(String orderId) async {
+    if (!orderIsSeguroFleaberPayment(_orderForChat?.paymentMethod)) {
+      return true;
+    }
+    final refund = await requestSeguroFleaberStripeRefund(orderId: orderId);
+    if (refund.stripeRefundSucceeded) return true;
+    if (!mounted) return false;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          refund.stripeRefundError ??
+              'Não foi possível reembolsar o comprador. Tenta outra vez.',
+        ),
+      ),
+    );
+    return false;
+  }
+
   Future<void> _sellerAcceptDispute(_DisputeThread thread) async {
     final disputeId = thread.dispute.id;
     final orderId = _orderForChat?.id;
     if (disputeId == null || orderId == null) return;
     setState(() => _disputeBusy = true);
     try {
+      if (!await _refundSeguroBeforeDevolvida(orderId)) return;
       await OrderDisputesTable().update(
         data: {
           'status': 'resolvida',
@@ -3924,17 +6962,49 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
 
   Future<void> _buyerAcceptPartialRefund(_DisputeThread thread) async {
     final disputeId = thread.dispute.id;
-    final orderId = _orderForChat?.id;
-    if (disputeId == null || orderId == null) return;
+    final orderId = (thread.dispute.orderId ??
+            thread.dispute.data['order_id'] ??
+            _orderForChat?.id)
+        ?.toString()
+        .trim();
+    if (disputeId == null ||
+        disputeId.isEmpty ||
+        orderId == null ||
+        orderId.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível identificar a disputa.')),
+      );
+      return;
+    }
     setState(() => _disputeBusy = true);
     try {
-      await SupaFlow.client.rpc(
-        'batata_process_partial_refund_dispute',
-        params: {
-          'p_order_id': orderId,
-          'p_refund_percent': thread.dispute.sellerRefundPercent ?? 0,
-        },
-      );
+      final percent = thread.dispute.sellerRefundPercent ?? 0;
+      final seguroFull =
+          percent >= 100 && orderIsSeguroFleaberPayment(_orderForChat?.paymentMethod);
+      if (seguroFull) {
+        final refund = await requestSeguroFleaberStripeRefund(orderId: orderId);
+        if (!refund.stripeRefundSucceeded) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                refund.stripeRefundError ??
+                    'Não foi possível concluir o reembolso. Tenta outra vez.',
+              ),
+            ),
+          );
+          return;
+        }
+      } else {
+        await SupaFlow.client.rpc(
+          'batata_process_partial_refund_dispute',
+          params: {
+            'p_order_id': orderId,
+            'p_refund_percent': percent,
+          },
+        );
+      }
       await OrderDisputesTable().update(
         data: {
           'buyer_decision': 'accepted_partial_refund',
@@ -3945,14 +7015,26 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         matchingRows: (rows) => rows.eqOrNull('id', disputeId),
       );
       await OrdersTable().update(
-        data: {'status': 'concluido'},
+        data: {'status': seguroFull ? 'devolvida' : 'concluido'},
         matchingRows: (rows) => rows.eqOrNull('id', orderId),
       );
-      await _touchChatLastMessage('Reembolso parcial aceite');
+      await _touchChatLastMessage(
+        seguroFull ? 'Reembolso total aceite' : 'Reembolso parcial aceite',
+      );
       await _loadOrderForChat(_orderForChat?.productId ?? '');
-      await _refreshDisputeThreadForOrder(_orderForChat?.id);
+      await _refreshDisputeThreadForOrder(orderId);
       if (!mounted) return;
       setState(() {});
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Não foi possível concluir o reembolso parcial. Tenta de novo ou contacta o suporte.',
+            ),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _disputeBusy = false);
     }
@@ -3964,6 +7046,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     if (disputeId == null || orderId == null) return;
     setState(() => _disputeBusy = true);
     try {
+      if (!await _refundSeguroBeforeDevolvida(orderId)) return;
       await OrderDisputesTable().update(
         data: {
           'status': 'resolvida',
@@ -4018,6 +7101,11 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       await _refreshDisputeThreadForOrder(_orderForChat?.id);
       if (!mounted) return;
       setState(() {});
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Não foi possível reportar o problema: $e')),
+      );
     } finally {
       if (mounted) setState(() => _disputeBusy = false);
     }
@@ -4066,13 +7154,20 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       throw Exception('Esta encomenda já não permite abrir disputa.');
     }
 
+    final desc = _normalizeDisputeDescription(description);
+    if (desc.length < _kDisputeDescriptionMinChars) {
+      throw Exception(
+        'Escreve pelo menos $_kDisputeDescriptionMinChars caracteres a explicar o problema.',
+      );
+    }
+
     final proofUrls = await _uploadDisputePhotos(orderId, photos);
 
     await OrderDisputesTable().insert({
       'order_id': orderId,
       'buyer_id': currentUserUid,
       'reason': reason,
-      'description': description,
+      'description': desc,
       'proof_photos': proofUrls,
       'status': 'aberta',
       'current_turn': 'vendedor',
@@ -4096,7 +7191,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         'kind': 'order_dispute_opened',
         'order_id': orderId,
         'reason': motivo,
-        'description': description,
+        'description': desc,
         'proof_photos': proofUrls,
         'v': 1,
       }),
@@ -4140,6 +7235,79 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         _kFleaberOpenCheckoutExtra: true,
       },
     );
+  }
+
+  Future<void> _onBuyerPayRafflePrizeShipping() async {
+    final order = _orderForChat;
+    final product = _product;
+    if (order == null || product == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Abre este chat a partir do artigo do prémio para pagar o envio.',
+          ),
+        ),
+      );
+      return;
+    }
+    if (normalizeOrderStatusKey(order.status) != 'premio_rifa') return;
+    if (!mounted) return;
+
+    final sellerName = _otherUser?.fullName?.trim();
+    final result = await LiveRafflePrizeShippingSheet.show(
+      context: context,
+      order: order,
+      product: product,
+      sellerDisplayName: sellerName,
+    );
+    if (!mounted) return;
+    if (result == LiveRafflePrizeShippingResult.browseSeller) {
+      unawaited(_openRafflePrizeSellerShop());
+      return;
+    }
+    if (result == LiveRafflePrizeShippingResult.handConfirmed) {
+      final pid = order.productId?.trim() ?? _product?.id?.trim() ?? '';
+      final chatId = widget.chatId?.trim() ?? '';
+      final sellerId = order.sellerId?.trim() ?? '';
+      if (chatId.isNotEmpty && sellerId.isNotEmpty) {
+        try {
+          await ChatMessagesTable().insert({
+            'sender_id': currentUserUid,
+            'receiver_id': sellerId,
+            'chat_id': chatId,
+            'text':
+                'Escolhi entrega em mão para o Prémio da Rifa. Combinamos o encontro.',
+            'is_read': false,
+            'is_reservation': false,
+          });
+          await _touchChatLastMessage(
+            'Prémio da Rifa · entrega em mão combinada',
+          );
+        } catch (_) {}
+      }
+      if (pid.isNotEmpty) {
+        await _loadOrderForChat(pid);
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Entrega em mão confirmada. Combina o encontro com a vendedora. '
+            'Quando receberes, confirma a receção no chat para deixar feedback.',
+          ),
+        ),
+      );
+      setState(() {});
+      return;
+    }
+    if (result == LiveRafflePrizeShippingResult.paidStripeOpened) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Conclui o pagamento do envio no ecrã Stripe.'),
+        ),
+      );
+    }
   }
 
   void _openProductDetails(ProductsRow p) {
@@ -4213,21 +7381,21 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     _openProductDetails(p);
   }
 
-  // Lógica para enviar imagem/vídeo (Bucket: chat_media)
+  // Media de chat → fleaber_private (URL assinada; sem CDN público).
   Future<void> pickMedia() async {
     try {
       final XFile? media = await _picker.pickMedia();
       if (media != null) {
+        final chatId = widget.chatId?.trim() ?? '';
+        if (chatId.isEmpty) return;
         final bytes = await media.readAsBytes();
         final String fileName =
             '${DateTime.now().millisecondsSinceEpoch}_${media.name}';
-        final String path = 'chat_uploads/$fileName';
-
-        await SupaFlow.client.storage
-            .from('chat_media')
-            .uploadBinary(path, bytes);
-        final String publicUrl =
-            SupaFlow.client.storage.from('chat_media').getPublicUrl(path);
+        final uploaded = await FleaberPrivateStorage.uploadChatMedia(
+          bytes: bytes,
+          fileName: fileName,
+          chatId: chatId,
+        );
 
         await ChatMessagesTable().insert({
           'sender_id': currentUserUid,
@@ -4235,8 +7403,9 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
           'is_read': false,
           'text': _fleaberChatJsonEncode({
             'kind': 'chat_image',
-            'url': publicUrl,
-            'v': 1,
+            'path': uploaded.path,
+            'url': uploaded.signedUrl,
+            'v': 2,
           }),
           'chat_id': widget.chatId,
           'is_reservation': false,
@@ -4253,7 +7422,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
             content: Text(
-                'Erro ao carregar ficheiro. Garante que o bucket "chat_media" existe no Supabase.')),
+                'Erro ao carregar ficheiro. Tenta outra vez ou verifica a ligação.')),
       );
     }
   }
@@ -4302,16 +7471,82 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       );
       return;
     }
+    unawaited(HubActions.openPublicProfile(context, sellerId: uid));
+  }
+
+  /// CTA «Ver loja» / «Ver mais desta vendedora» no prémio da rifa —
+  /// abre o perfil na aba Marketplace se houver artigos; senão Diretos.
+  Future<void> _openRafflePrizeSellerShop() async {
+    final fromOrder = _orderForChat?.sellerId?.trim() ?? '';
+    final fromProduct = _product?.sellerId?.trim() ?? '';
+    final sellerId =
+        (fromOrder.isNotEmpty ? fromOrder : fromProduct).trim();
+    if (sellerId.isEmpty || sellerId == currentUserUid) {
+      _openOtherUserProfile();
+      return;
+    }
+
+    var tab = 'diretos';
+    try {
+      final rows = await ProductsTable().queryRows(
+        queryFn: (q) => q
+            .eqOrNull('seller_id', sellerId)
+            .eq('list_on_marketplace', true)
+            .eq('is_sold', false),
+        limit: 1,
+      );
+      if (rows.isNotEmpty) tab = 'marketplace';
+    } catch (_) {
+      tab = 'marketplace';
+    }
+
+    if (!mounted) return;
+    await HubActions.openPublicProfile(
+      context,
+      sellerId: sellerId,
+      initialTab: tab,
+    );
+  }
+
+  /// Abre a página gémea do conjunto para juntar peças ao envio do prémio.
+  void _openJuntarAoPremio() {
+    final order = _orderForChat;
+    final sellerId = order?.sellerId?.trim() ??
+        _product?.sellerId?.trim() ??
+        '';
+    final chatId = widget.chatId?.trim() ?? '';
+    final prizeOrderId = order?.id?.trim() ?? '';
+    final prizeProductId = order?.productId?.trim() ?? _product?.id?.trim();
+    if (sellerId.isEmpty || chatId.isEmpty || prizeOrderId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Não foi possível abrir a loja do prémio. Reabre o chat.'),
+        ),
+      );
+      return;
+    }
     context.pushNamed(
-      PerfilVendedorWidget.routeName,
+      JuntarAoPremioPageWidget.routeName,
       queryParameters: {
-        'sellerID': serializeParam(uid, ParamType.String),
+        'sellerId': serializeParam(sellerId, ParamType.String),
+        'chatId': serializeParam(chatId, ParamType.String),
+        'prizeOrderId': serializeParam(prizeOrderId, ParamType.String),
+        if (prizeProductId != null && prizeProductId.isNotEmpty)
+          'prizeProductId': serializeParam(prizeProductId, ParamType.String),
       }.withoutNulls,
     );
   }
 
+  /// @Deprecated — usar [_openRafflePrizeSellerShop].
+  void _openRafflePrizeSellerProfile() {
+    unawaited(_openRafflePrizeSellerShop());
+  }
+
   /// Esconde «Fazer proposta» / «Comprar» (artigo nosso, vendido, férias ou com encomenda).
   bool _suppressMarketplacePurchaseRow(ProductsRow p) {
+    // Proposta de conjunto pendente: manter Comprar/Proposta no artigo principal.
+    // Só esconder quando o conjunto já está aceite / em checkout.
+    if (_isBundleChatContext && _focusedBundleStatus != 'pending') return true;
     if (_isProductSoldForCurrentChat(p)) return true;
     if (_otherUser?.vacationMode == true) return true;
     final sellerId = p.sellerId?.trim() ?? '';
@@ -4323,319 +7558,169 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
   }
 
   bool _isProductSoldForCurrentChat(ProductsRow p) {
-    final o = _orderForChat;
-    final pid = p.id;
-    if (o == null || pid == null || pid.isEmpty || o.productId != pid) {
-      return false;
-    }
-    // Regra: tratado como vendido quando pago ou com reserva aceite.
-    final status = normalizeOrderStatusKey(o.status);
-    return status == 'pago' ||
-        status == 'reservado' ||
-        status == 'aguarda_confirmacao' ||
-        status == 'enviado' ||
-        status == 'concluido';
+    // Multi-qty: stock restante > 0 continua comprável — não marcar «vendido»
+    // só porque existe uma encomenda paga neste chat.
+    if (p.isSold || p.quantity <= 0) return true;
+    if (_isBundleChatContext) return _bundleChatFullySold();
+    return false;
+  }
+
+  Widget _buildBundleChatHeaderCard() {
+    final orders = _bundleHeaderOrders;
+    if (orders.length < 2) return const SizedBox.shrink();
+    final totalLabel = _bundleChatTotalLabel(orders);
+    final totalSubtitle = _bundleChatTotalSubtitle(orders);
+    final totalCaption = _bundleChatTotalCaption(orders);
+    // Pedido/proposta pendente: não usar frase de encomenda individual.
+    // Cancelado/expirado quote-before-pay: não cair em «Pedido de Reserva»
+    // (ordens sintéticas do meta não são reservas reais).
+    final statusPhrase = _focusedBundleStatus == 'pending'
+        ? 'Pedido enviado — sem reserva de artigos'
+        : _focusedBundleStatus == 'awaiting_payment'
+            ? 'Portes confirmados — pronto a pagar'
+            : _focusedBundleStatus == 'expired'
+                ? 'Pedido de conjunto expirado'
+                : _focusedBundleStatus == 'cancelled'
+                    ? 'Pedido de conjunto cancelado'
+                    : _focusedBundleStatus == 'purchased'
+                        ? 'Conjunto pago'
+                        : bundleGroupAggregatedStatusPhrase(orders);
+    final subtitle = _bundleChatFullySold()
+        ? 'Este conjunto já não está disponível nas condições anteriores.'
+        : (_focusedBundleStatus == 'pending'
+            ? 'Os artigos não ficam reservados — continuam à venda.'
+            : _focusedBundleStatus == 'awaiting_payment'
+                ? 'Pagamento único (artigos + portes + Proteção Fleaber).'
+                : totalSubtitle);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      child: BundleExpandableSummary(
+        orders: orders,
+        productsById: _bundleChatProducts,
+        totalLabel: totalLabel,
+        totalCaption: totalCaption,
+        statusPhrase: statusPhrase,
+        subtitle: subtitle,
+        expanded: _bundleHeaderExpanded,
+        onExpandedChanged: (v) => setState(() => _bundleHeaderExpanded = v),
+      ),
+    );
   }
 
   Widget _buildProductHeaderCard(ProductsRow p) {
-    final url = p.imageUrls.isNotEmpty ? p.imageUrls.first : null;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-      child: Material(
-        color: Colors.white,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: FleaberRadius.circularMd,
-          side: const BorderSide(color: Color(0xFFE0E3E7)),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              InkWell(
-                onTap: () => _openProductDetails(p),
-                borderRadius: FleaberRadius.circularSm,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ClipRRect(
-                        borderRadius: FleaberRadius.circularSm,
-                        child: SizedBox(
-                          width: 64,
-                          height: 64,
-                          child: url != null && url.isNotEmpty
-                              ? BatataCachedNetworkImage(
-                                  imageUrl: url,
-                                  fit: BoxFit.cover,
-                                  placeholderColor: const Color(0xFFF1F4F8),
-                                  errorWidget: ColoredBox(
-                                    color: const Color(0xFFF1F4F8),
-                                    child: Icon(
-                                        Icons.image_not_supported_outlined,
-                                        color: Colors.grey.shade500,
-                                        size: 28),
-                                  ),
-                                )
-                              : ColoredBox(
-                                  color: const Color(0xFFF1F4F8),
-                                  child: Icon(Icons.inventory_2_outlined,
-                                      color: Colors.grey.shade500, size: 28),
-                                ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              p.title ?? 'Artigo',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.inter(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 15,
-                                height: 1.25,
-                                color: const Color(0xFF101518),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              _formatProductPrice(p.price),
-                              style: GoogleFonts.inter(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 16,
-                                color: _kTeal,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+    // Conjunto com ≥2 artigos: cabeçalho «Conjunto · N artigos» também em
+    // pending (pedido de compra / proposta). O product_id do chat é só âncora
+    // interna — não deve substituir o assunto visual do conjunto (H10 / Android).
+    if (_isBundleChatContext && _bundleHeaderOrders.length >= 2) {
+      return _buildBundleChatHeaderCard();
+    }
+
+    String? statusNote;
+    if (_suppressMarketplacePurchaseRow(p)) {
+      if (_isProductSoldForCurrentChat(p)) {
+        statusNote = 'Este artigo já foi vendido.';
+      } else if (_otherUser?.vacationMode == true) {
+        statusNote =
+            'Este vendedor está de férias — não é possível comprar nem fazer propostas novas.';
+      } else if (_orderForChat?.productId == p.id) {
+        statusNote = 'Compra ou reserva associada a esta conversa.';
+      }
+    }
+
+    return FleaberChatProductHeaderCard(
+      product: p,
+      priceLabel: _formatProductPrice(p.price),
+      showPurchaseActions: !_suppressMarketplacePurchaseRow(p),
+      offerLabel: _pendingBuyerOffer != null
+          ? 'Alterar proposta'
+          : 'Fazer proposta',
+      onOpenDetails: () => _openProductDetails(p),
+      onBuy: () => _onComprar(p),
+      onOffer: () => _onFazerProposta(p),
+      actionsTrailing: widget.hubPanelMode,
+      embedded: widget.hubPanelMode,
+      statusNote: statusNote,
+      proofButton: _shouldShowProofButton
+          ? OutlinedButton(
+              onPressed:
+                  _reservationChatBusy ? null : _showSubmitProofDialog,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _kTeal,
+                side: const BorderSide(color: _kTeal, width: 1.2),
+                minimumSize: const Size(0, 40),
+                shape: RoundedRectangleBorder(
+                  borderRadius: FleaberRadius.circularSm,
                 ),
               ),
-              const SizedBox(height: kChatSystemSectionSpacing),
-              if (!_suppressMarketplacePurchaseRow(p))
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => _onFazerProposta(p),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: _kTeal,
-                          side: const BorderSide(color: _kTeal, width: 1.2),
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          minimumSize: const Size(0, 36),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: FleaberRadius.circularSm,
-                          ),
-                        ),
-                        child: Text(
-                          _pendingBuyerOffer != null
-                              ? 'Alterar proposta'
-                              : 'Fazer proposta',
-                          style: GoogleFonts.inter(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FleaberPrimaryButton(
-                        width: double.infinity,
-                        label: 'Comprar',
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        borderRadius: 10,
-                        height: null,
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        disabledBackgroundColor: const Color(0xFFE8EDF2),
-                        onPressed: () => _onComprar(p),
-                      ),
-                    ),
-                  ],
-                )
-              else if (_isProductSoldForCurrentChat(p))
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    'Este artigo já foi vendido.',
-                    style: GoogleFonts.inter(
-                      fontSize: 12,
-                      color: const Color(0xFF57636C),
-                    ),
-                  ),
-                )
-              else if (_otherUser?.vacationMode == true)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    'Este vendedor está de férias — não é possível comprar nem fazer propostas novas.',
-                    style: GoogleFonts.inter(
-                      fontSize: 12,
-                      color: const Color(0xFF57636C),
-                    ),
-                  ),
-                )
-              else if (_orderForChat?.productId == p.id)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    'Compra ou reserva associada a esta conversa.',
-                    style: GoogleFonts.inter(
-                      fontSize: 12,
-                      color: const Color(0xFF57636C),
-                    ),
-                  ),
-                ),
-              if (_shouldShowProofButton)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton(
-                      onPressed: _reservationChatBusy
-                          ? null
-                          : _showSubmitProofDialog,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: _kTeal,
-                        side: const BorderSide(color: _kTeal, width: 1.2),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: FleaberRadius.circularSm,
-                        ),
-                      ),
-                      child: const Text('Enviar Prova de Pagamento'),
-                    ),
-                  ),
-                ),
-              if (_canBuyerShowCancelButton)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton(
-                      onPressed:
-                          _cancelChatBusy ? null : () => _onBuyerRequestCancel(),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: _kTeal,
-                        side: const BorderSide(color: _kTeal, width: 1.2),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: FleaberRadius.circularSm,
-                        ),
-                      ),
-                      child: Text(
-                        'Cancelar',
-                        style: GoogleFonts.inter(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                          color: _kTeal,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              const Padding(
-                padding: EdgeInsets.only(top: 10),
-                child: Divider(
-                  height: 1,
-                  thickness: 0.5,
-                  color: Color(0xFFD9DEE3),
+              child: const Text('Enviar Prova de Pagamento'),
+            )
+          : null,
+      // Cancelar só quando a encomenda cancelável é a do artigo do cabeçalho
+      // e não há Comprar/Proposta (evita barra permanente a competir com o CTA).
+      cancelButton: _shouldShowHeaderCancelForProduct(p)
+          ? TextButton(
+              onPressed:
+                  _cancelChatBusy ? null : () => _onBuyerRequestCancel(),
+              style: TextButton.styleFrom(
+                foregroundColor: HubMessagesTheme.textMuted,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              ),
+              child: Text(
+                'Cancelar encomenda',
+                style: GoogleFonts.inter(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12.5,
+                  color: HubMessagesTheme.textMuted,
+                  decoration: TextDecoration.underline,
+                  decorationColor: HubMessagesTheme.textMuted,
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
+            )
+          : null,
     );
   }
 
-  Widget _buildParticipantStrip(ProfilesRow user) {
-    final loc = user.location?.trim();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-      child: Material(
-        color: const Color(0xFFFAFBFC),
-        borderRadius: FleaberRadius.circularMd,
-        child: InkWell(
-          onTap: _openOtherUserProfile,
-          borderRadius: FleaberRadius.circularMd,
-          child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          borderRadius: FleaberRadius.circularMd,
-          border: Border.all(
-            color: const Color(0xFFDDE2E7),
-            width: 0.5,
-          ),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            FleaberProfileAvatar(
-              userId: user.id,
-              fullName: user.fullName,
-              photoUrl: user.photoUrl,
-              radius: 22,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    user.fullName ?? 'Utilizador',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.inter(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
-                      color: const Color(0xFF101518),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    (loc != null && loc.isNotEmpty)
-                        ? loc
-                        : 'Localização não indicada',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.inter(
-                      fontSize: 12.5,
-                      color: const Color(0xFF57636C),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Visto pela última vez · ${_lastSeenLine()}',
-                    maxLines: 2,
-                    style: GoogleFonts.inter(
-                      fontSize: 11.5,
-                      color: const Color(0xFF57636C),
-                      height: 1.3,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-          ),
-        ),
-      ),
-    );
+  /// Cancelamento contextual no cabeçalho: mesma encomenda do artigo, sem CTAs.
+  bool _shouldShowHeaderCancelForProduct(ProductsRow p) {
+    if (!_canBuyerShowCancelButton) return false;
+    if (!_suppressMarketplacePurchaseRow(p)) return false;
+    final order = _orderForChat;
+    final pid = p.id?.trim() ?? '';
+    if (order == null || pid.isEmpty) return false;
+    return (order.productId?.trim() ?? '') == pid;
   }
 
   static const Color _kShippingCardBg = Color(0xFFF5F5F5);
   static const Color _kShippingCardBorder = Color(0xFFE0E0E0);
 
   bool _showSaleManagementCardInChat(OrdersRow order) {
+    if (_isBundleChatContext &&
+        (order.bundleId ?? '').trim().isNotEmpty &&
+        _bundleOrdersForChat.isNotEmpty) {
+      final imSeller = order.sellerId == currentUserUid;
+      final imBuyer = order.buyerId == currentUserUid;
+      if (!imSeller && !imBuyer) return false;
+      final s = normalizeOrderStatusKey(order.status);
+      const allowed = {
+        'pago',
+        'premio_rifa',
+        'reservado',
+        'aguarda_confirmacao',
+        'enviado',
+        'concluido',
+        'pedido_devolucao',
+        'em_devolucao',
+        'devolucao_entregue',
+        'disputa_devolucao_vendedor',
+        'devolvida',
+        'cancelado',
+      };
+      return allowed.contains(s);
+    }
     final pid = _product?.id;
     if (pid == null || order.productId != pid) return false;
     final imSeller = order.sellerId == currentUserUid;
@@ -4644,6 +7729,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     final s = (order.status ?? '').toLowerCase();
     const sellerAllowed = {
       'pago',
+      'premio_rifa',
       'reservado',
       'aguarda_confirmacao',
       'reserva_pendente',
@@ -4654,10 +7740,12 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       'devolucao_entregue',
       'disputa_devolucao_vendedor',
       'devolvida',
-      'cancelado',
+      // cancelado: não injectar card de gestão — a compra cancelada fica
+      // no card «Compra paga» / mensagem de cancelamento (CHAT-MULTI).
     };
     const buyerAllowed = {
       'pago',
+      'premio_rifa',
       'reservado',
       'aguarda_confirmacao',
       'enviado',
@@ -4667,7 +7755,6 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       'devolucao_entregue',
       'disputa_devolucao_vendedor',
       'devolvida',
-      'cancelado',
     };
     if (imSeller) return sellerAllowed.contains(s);
     return buyerAllowed.contains(s);
@@ -4680,12 +7767,216 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     if (orderIsCancelled(order.status)) return false;
     final s = normalizeOrderStatusKey(order.status);
     if (s == 'enviado') return false;
+    // Só depois do porte pago (premio_rifa → pago).
     return s == 'pago';
   }
 
   bool _isDirectReservationOrder(OrdersRow order) =>
       order.isReservation == true &&
       (order.paymentMethod ?? '').toLowerCase().contains('direto');
+
+  DateTime? _bundlePurchaseAnchorTime() {
+    final messages = _lastChatMessagesForMerge;
+    DateTime? earliestMsg;
+    if (messages.isNotEmpty) {
+      for (var i = 0; i < messages.length; i++) {
+        final payload = _tryParseFleaberChatJson(messages[i].text);
+        final kind = payload?['kind']?.toString();
+        if (kind != 'reservation_payment_submitted' &&
+            kind != 'reservation_seller_confirmed_receipt' &&
+            kind != 'marketplace_bag_paid') {
+          continue;
+        }
+        final t = messages[i].createdAt;
+        if (t == null) continue;
+        if (earliestMsg == null || t.isBefore(earliestMsg)) earliestMsg = t;
+      }
+    }
+    if (earliestMsg != null) return earliestMsg;
+    final orders = _bundleActivePaidOrders;
+    if (orders.isEmpty) return null;
+    DateTime? earliest;
+    for (final o in orders) {
+      final t = o.createdAt;
+      if (t == null) continue;
+      if (earliest == null || t.isBefore(earliest)) earliest = t;
+    }
+    return earliest ?? _orderForChat?.createdAt;
+  }
+
+  /// Posição cronológica na timeline; mensagens sem `created_at` vão para o fim.
+  int _computeInsertIndexForTime(
+    List<ChatMessagesRow> messages,
+    DateTime? anchor,
+  ) {
+    if (anchor == null) return messages.length;
+    for (var i = 0; i < messages.length; i++) {
+      final t = messages[i].createdAt;
+      if (t != null && !t.isBefore(anchor)) return i;
+    }
+    return messages.length;
+  }
+
+  int _computeBundleShippedCardInsertIndex(List<ChatMessagesRow> messages) {
+    if (!_bundleTimelineIsShipped()) return -1;
+    var last = -1;
+    for (var i = 0; i < messages.length; i++) {
+      final payload = _tryParseFleaberChatJson(messages[i].text);
+      final kind = payload?['kind']?.toString();
+      if (kind == 'reservation_order_shipped' ||
+          kind == 'reservation_payment_submitted') {
+        last = i;
+      }
+    }
+    if (last >= 0) return last + 1;
+    return _computeInsertIndexForTime(
+      messages,
+      _bundleShippedAnchorTimeFromOrders() ?? _bundlePurchaseAnchorTime(),
+    );
+  }
+
+  DateTime? _bundleShippedAnchorTimeFromOrders() {
+    DateTime? latest;
+    for (final o in _bundleActivePaidOrders) {
+      final s = normalizeOrderStatusKey(o.status);
+      if (s != 'enviado' && s != 'concluido') continue;
+      final rawUpdated = o.data['updated_at'];
+      DateTime? t;
+      if (rawUpdated is DateTime) {
+        t = rawUpdated;
+      } else if (rawUpdated != null) {
+        t = DateTime.tryParse(rawUpdated.toString());
+      }
+      t ??= o.createdAt;
+      if (t != null && (latest == null || t.isAfter(latest))) latest = t;
+    }
+    return latest;
+  }
+
+  bool _isBundleShippedChatMessage(ChatMessagesRow message) {
+    final payload = _tryParseFleaberChatJson(message.text);
+    return payload?['kind']?.toString() == 'reservation_order_shipped';
+  }
+
+  OrdersRow? _bundleAnchorOrder() {
+    final orders = _bundleActivePaidOrders;
+    return orders.isNotEmpty ? orders.first : null;
+  }
+
+  bool _bundleAllHaveStatus(String status) {
+    final orders = _bundleActivePaidOrders;
+    if (orders.length < 2) return false;
+    return orders.every(
+      (o) => normalizeOrderStatusKey(o.status) == status,
+    );
+  }
+
+  bool _buyerCanConfirmBundleReceipt() {
+    final anchor = _bundleAnchorOrder();
+    if (anchor == null || anchor.buyerId != currentUserUid) return false;
+    if (_bundleAllHaveStatus('enviado')) return true;
+    // Mão: comprador pode confirmar receção sem esperar o vendedor marcar enviado.
+    if (_bundleOrdersAreHandDelivery() &&
+        _bundleActivePaidOrders.every((o) {
+          final s = normalizeOrderStatusKey(o.status);
+          return s == 'pago' || s == 'enviado';
+        })) {
+      return true;
+    }
+    return false;
+  }
+
+  bool _buyerCanLeaveFeedbackForBundle() {
+    final anchor = _bundleAnchorOrder();
+    if (anchor == null || anchor.buyerId != currentUserUid) return false;
+    if (!_bundleAllHaveStatus('concluido')) return false;
+    return _buyerCanLeaveFeedbackOnly(anchor);
+  }
+
+  bool _sellerCanLeaveFeedbackForBundle() {
+    final anchor = _bundleAnchorOrder();
+    if (anchor == null || anchor.sellerId != currentUserUid) return false;
+    if (!_bundleAllHaveStatus('concluido')) return false;
+    return _sellerCanLeaveFeedback(anchor);
+  }
+
+  OrdersRow? _resolveFeedbackOrder() {
+    final single = _orderForChat;
+    if (single != null &&
+        normalizeOrderStatusKey(single.status) == 'concluido' &&
+        (single.buyerId == currentUserUid || single.sellerId == currentUserUid)) {
+      return single;
+    }
+    if (_buyerCanLeaveFeedbackForBundle() || _sellerCanLeaveFeedbackForBundle()) {
+      return _bundleAnchorOrder();
+    }
+    return null;
+  }
+
+  DateTime? _bundleShippedAnchorTime(List<ChatMessagesRow> messages) {
+    for (var i = messages.length - 1; i >= 0; i--) {
+      final payload = _tryParseFleaberChatJson(messages[i].text);
+      if (payload?['kind']?.toString() == 'reservation_order_shipped') {
+        return messages[i].createdAt;
+      }
+    }
+    return null;
+  }
+
+  bool _bundleTimelineIsShipped() {
+    for (final o in _bundleActivePaidOrders) {
+      final s = normalizeOrderStatusKey(o.status);
+      if (s == 'enviado' || s == 'concluido') return true;
+    }
+    return false;
+  }
+
+  List<OrdersRow> get _bundleActivePaidOrders {
+    if (_focusedBundleStatus == 'pending' ||
+        _focusedBundleStatus == 'awaiting_payment' ||
+        _focusedBundleStatus == 'accepted') {
+      return _bundleOrdersForChat.length >= 2 ? _bundleOrdersForChat : const [];
+    }
+    if (_bundlePaidTimelineOrders.length >= 2 &&
+        (_focusedBundleId == null ||
+            _focusedBundleId == _bundlePaidTimelineBundleId)) {
+      return _bundlePaidTimelineOrders;
+    }
+    return _bundleOrdersForChat.length >= 2
+        ? _bundleOrdersForChat
+        : const [];
+  }
+
+  bool get _shouldInjectPaidBundleTimeline =>
+      _bundlePaidTimelineOrders.length >= 2 &&
+      bundleAllOrdersPaidOrBeyond(_bundlePaidTimelineOrders) &&
+      (_focusedBundleId == null ||
+          _focusedBundleId == _bundlePaidTimelineBundleId);
+
+  bool _isBundleReservationOutcomeMessage(Map<String, dynamic>? payload) {
+    final orderId = payload?['order_id']?.toString().trim() ?? '';
+    if (orderId.isEmpty) return false;
+    return _bundleLinkedOrderIds.contains(orderId);
+  }
+
+  bool _bundleOrdersEligibleForShipButton(List<OrdersRow> orders) {
+    if (orders.length < 2) return false;
+    for (final o in orders) {
+      if (orderIsCancelled(o.status)) return false;
+      if (normalizeOrderStatusKey(o.status) != 'pago' &&
+          normalizeOrderStatusKey(o.status) != 'premio_rifa') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool _sellerCanSimulateBundleShipment() {
+    final orders = _bundleActivePaidOrders;
+    if (!_bundleOrdersEligibleForShipButton(orders)) return false;
+    final sellerId = orders.first.sellerId?.trim() ?? '';
+    return sellerId.isNotEmpty && sellerId == currentUserUid;
+  }
 
   int _computeShippingCardInsertIndex(
     List<ChatMessagesRow> messages,
@@ -4719,29 +8010,73 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     final order = _orderForChat;
     final pid = _product?.id;
 
-    var filtered = messages;
-    if (order != null &&
+    var filtered = messages.where((m) {
+      return !_shouldHideMarketplaceBagChatMessage(m.text);
+    }).toList();
+    filtered = filtered.where((m) => !_shouldOmitChatMessage(m)).toList();
+
+    final canInjectReservationPending = order != null &&
         order.id != null &&
         order.id!.isNotEmpty &&
-        normalizeOrderStatusKey(order.status) == 'reserva_pendente') {
-      final oid = order.id!;
-      filtered = messages.where((m) {
+        order.isReservation == true &&
+        normalizeOrderStatusKey(order.status) == 'reserva_pendente' &&
+        pid != null &&
+        order.productId == pid;
+
+    // Só esconder o JSON raw se vamos injectar o card — senão a reserva some
+    // do chat (APP-SEC-MBWAY-B regressão com vários «pago» no mesmo artigo).
+    if (canInjectReservationPending) {
+      final oid = order!.id!;
+      filtered = filtered.where((m) {
         final p = _tryParseFleaberChatJson(m.text);
         if (p == null || p['kind'] != 'reservation_request') return true;
         return p['order_id']?.toString() != oid;
       }).toList();
     }
 
-    if (order == null || pid == null || order.productId != pid) {
+    if (order == null) {
       return [
         for (var i = 0; i < filtered.length; i++)
           _MergedChatItem.message(filtered[i], i),
       ];
     }
 
-    final showShipping = _showSaleManagementCardInChat(order);
-    final showPendingInject = order.isReservation == true &&
-        normalizeOrderStatusKey(order.status) == 'reserva_pendente';
+    if (_shouldInjectPaidBundleTimeline && _bundleActivePaidOrders.length >= 2) {
+      return _mergeBundleTimelineCards(filtered, order);
+    }
+
+    if (pid == null || order.productId != pid) {
+      return [
+        for (var i = 0; i < filtered.length; i++)
+          _MergedChatItem.message(filtered[i], i),
+      ];
+    }
+
+    final showShippingRaw = _showSaleManagementCardInChat(order);
+    final orderId = order.id?.trim() ?? '';
+    final hasSeguroPaidCard = orderId.isNotEmpty &&
+        filtered.any((m) {
+          final p = _tryParseFleaberChatJson(m.text);
+          return p?['kind']?.toString() == 'seguro_fleaber_paid' &&
+              p?['order_id']?.toString() == orderId;
+        });
+    // Pagamento na App / Seguro Fleaber: o recibo É o JSON — nunca injectar
+    // card singleton (é isso que «actualizava» a mensagem antiga).
+    final pm = (order.paymentMethod ?? '').toLowerCase();
+    final isSeguroAppPay = pm.contains('app') ||
+        pm.contains('stripe') ||
+        pm.contains('seguro') ||
+        pm.contains('cartão') ||
+        pm.contains('cartao');
+    final st = normalizeOrderStatusKey(order.status);
+    final postPaySeguro = isSeguroAppPay &&
+        (st == 'pago' ||
+            st == 'enviado' ||
+            st == 'concluido' ||
+            st == 'premio_rifa');
+    final showShipping =
+        showShippingRaw && !hasSeguroPaidCard && !postPaySeguro;
+    final showPendingInject = canInjectReservationPending;
 
     if (!showShipping && !showPendingInject) {
       return [
@@ -4774,7 +8109,60 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     return out;
   }
 
+  List<_MergedChatItem> _mergeBundleTimelineCards(
+    List<ChatMessagesRow> filtered,
+    OrdersRow order,
+  ) {
+    final showPendingInject = order.isReservation == true &&
+        normalizeOrderStatusKey(order.status) == 'reserva_pendente';
+    final purchasePos = _computeInsertIndexForTime(
+      filtered,
+      _bundlePurchaseAnchorTime(),
+    );
+    final shippedPos = _bundleTimelineIsShipped()
+        ? _computeBundleShippedCardInsertIndex(filtered)
+        : -1;
+
+    final injectAt = <int, List<_MergedChatItem>>{};
+    void addAt(int pos, _MergedChatItem item) {
+      final key = pos.clamp(0, filtered.length);
+      injectAt.putIfAbsent(key, () => []).add(item);
+    }
+
+    if (showPendingInject) {
+      addAt(purchasePos, const _MergedChatItem.reservationPendingInjected());
+    }
+    addAt(purchasePos, const _MergedChatItem.bundlePurchase());
+    if (shippedPos >= 0) {
+      addAt(shippedPos, const _MergedChatItem.bundleShipped());
+    }
+
+    final out = <_MergedChatItem>[];
+    for (var i = 0; i <= filtered.length; i++) {
+      final extras = injectAt[i];
+      if (extras != null) out.addAll(extras);
+      if (i < filtered.length) {
+        final message = filtered[i];
+        if (_isBundleShippedChatMessage(message)) continue;
+        out.add(_MergedChatItem.message(message, i));
+      }
+    }
+    return out;
+  }
+
   int _dayKeyForMergedItem(_MergedChatItem e) {
+    if (e.isBundlePurchaseCard) {
+      final t = _bundlePurchaseAnchorTime() ?? _orderForChat?.createdAt ?? DateTime.now();
+      final d = t.toLocal();
+      return DateTime(d.year, d.month, d.day).millisecondsSinceEpoch;
+    }
+    if (e.isBundleShippedCard) {
+      final t = _bundleShippedAnchorTime(_lastChatMessagesForMerge) ??
+          _orderForChat?.createdAt ??
+          DateTime.now();
+      final d = t.toLocal();
+      return DateTime(d.year, d.month, d.day).millisecondsSinceEpoch;
+    }
     if (e.isShippingCard || e.isReservationPendingInjected) {
       final t = _orderForChat?.createdAt ?? DateTime.now();
       final d = t.toLocal();
@@ -4797,7 +8185,12 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         return 'Problema na devolução em análise pelo Fleaber.';
       }
       if (s == 'devolvida') return 'Encomenda devolvida e reembolsada.';
-      if (s == 'enviado') return 'Artigo enviado!';
+      if (s == 'enviado') {
+        if (_isHandDeliveryOrder(order)) {
+          return 'Entrega em mão — confirma a receção';
+        }
+        return 'Artigo enviado!';
+      }
       if (s == 'concluido') return 'Venda concluída!';
       if (s == 'reservado') {
         return 'Reserva aceite — aguardando pagamento.';
@@ -4805,6 +8198,14 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       if (s == 'aguarda_confirmacao') {
         return 'Pagamento enviado — aguarda confirmação.';
       }
+      if (s == 'premio_rifa') {
+        return 'Prémio da Rifa — falta o envio';
+      }
+      if (s == 'pago' && _isHandDeliveryOrder(order)) {
+        return 'Prémio da Rifa — entrega em mão';
+      }
+      // Recibo «Comprado!» fica no card seguro_fleaber_paid (CHAT-MULTI).
+      if (s == 'pago') return 'Aguarda o envio do artigo';
       return 'Comprado!';
     }
     if (s == 'pedido_devolucao') return 'Pedido de devolução aberto.';
@@ -4814,16 +8215,27 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       return 'Problema na devolução enviado ao Fleaber.';
     }
     if (s == 'devolvida') return 'Artigo devolvido ao vendedor.';
-    if (s == 'enviado') return 'Artigo enviado';
+    if (s == 'enviado') {
+      if (_isHandDeliveryOrder(order)) {
+        return 'Entrega em mão confirmada — aguarda o comprador';
+      }
+      return 'Artigo enviado';
+    }
     if (s == 'concluido') return 'Venda concluída';
     if (s == 'reserva_pendente') {
-      return 'Vendido — a aguardar a tua resposta ao pedido de reserva.';
+      return 'Pedido de reserva pendente — responde ao comprador.';
     }
     if (s == 'reservado') {
       return 'Artigo reservado. Aguarda o pagamento do comprador.';
     }
+    if (s == 'premio_rifa') {
+      return 'Prémio da Rifa — aguarda o envio do vencedor';
+    }
+    if (s == 'pago' && _isHandDeliveryOrder(order)) {
+      return 'Prémio da Rifa — entrega em mão combinada';
+    }
     if (s == 'aguarda_confirmacao') {
-      return 'O comprador indicou que já pagou.';
+      return 'Pagamento assinalado pelo comprador.';
     }
     return 'Vendido — envia o artigo';
   }
@@ -4848,16 +8260,33 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         return 'O reembolso foi lançado para a tua carteira Fleaber.';
       }
       if (s == 'enviado') {
+        if (_isHandDeliveryOrder(order)) {
+          return 'A vendedora confirmou a entrega em mão. Quando tiveres o artigo, confirma a receção.';
+        }
         return 'O vendedor marcou o envio. Quando receberes o artigo, confirma no chat.';
       }
       if (s == 'concluido') {
-        return 'Receção confirmada. Tens 5 minutos para deixar avaliação (teste).';
+        if (_hasLocalFeedback(order, asBuyer: true)) {
+          return 'Avaliação enviada. Obrigado pelo teu feedback.';
+        }
+        if (order.isB2cChannel) {
+          return 'Receção confirmada. Tens 48 horas (Proteção Fleaber) para '
+              'reportar um problema e, se aplicável, 14 dias para exercer a '
+              'livre resolução.';
+        }
+        return 'Receção confirmada. Tens 48 horas para deixar avaliação ou reportar um problema.';
       }
       if (s == 'reservado') {
         return 'O vendedor aceitou a reserva. Paga com Seguro Fleaber ou envia a prova se combinaste MB WAY/transferência direta.';
       }
       if (s == 'aguarda_confirmacao') {
         return 'A prova de pagamento foi enviada. O vendedor deve confirmar a receção antes do envio.';
+      }
+      if (s == 'premio_rifa') {
+        return LiveRafflePrizeCopy.buyerPayHint;
+      }
+      if (s == 'pago' && _isHandDeliveryOrder(order)) {
+        return LiveRafflePrizeCopy.buyerHandHint;
       }
       return 'O vendedor já recebeu o teu pedido e deve enviar o artigo em breve.';
     }
@@ -4877,21 +8306,35 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       return 'A devolução foi fechada e o reembolso foi lançado ao comprador.';
     }
     if (s == 'enviado') {
+      if (_isHandDeliveryOrder(order)) {
+        return 'Confirmaste a entrega em mão. Aguarda que o comprador confirme a receção.';
+      }
       return 'Artigo enviado. Aguarda que o comprador confirme a receção.';
     }
     if (s == 'concluido') {
-      return 'O comprador confirmou a receção. Tens 5 minutos para avaliar o cliente (teste).';
+      if (_hasLocalFeedback(order, asBuyer: false)) {
+        return 'Já avaliaste este comprador. Obrigado!';
+      }
+      if (order.isB2cChannel) {
+        return 'O comprador confirmou a receção. Em vendas profissionais o '
+            'valor fica retido até 14 dias (livre resolução), além da Proteção '
+            'Fleaber de 48 horas.';
+      }
+      return 'O comprador confirmou a receção. Tens 48 horas para avaliar o cliente.';
     }
     if (s == 'reservado') {
       return 'Quando o comprador pagar, recebes uma notificação no chat.';
     }
     if (s == 'aguarda_confirmacao') {
-      return 'Confirma no teu banco ou MB WAY antes de marcar como recebido.';
+      return 'Confirma no teu banco ou MB WAY se o valor entrou e depois marca o pagamento como recebido.';
     }
     if (s == 'reserva_pendente') {
       return 'Responde no chat para aceitar ou recusar o pedido de reserva.';
     }
     if (s == 'pago') {
+      if (_isHandDeliveryOrder(order)) {
+        return LiveRafflePrizeCopy.sellerHandHint;
+      }
       final total = order.priceTotal;
       final priceStr = total != null
           ? NumberFormat.currency(locale: 'pt_PT', symbol: '€').format(total)
@@ -4899,57 +8342,277 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       return 'Quando o comprador receber o pedido, o valor de $priceStr será '
           'transferido para o teu saldo. Confirma o envio quando entregares o artigo.';
     }
+    if (s == 'premio_rifa') {
+      return LiveRafflePrizeCopy.sellerHint;
+    }
     return null;
   }
 
   Future<void> _onSellerConfirmShipment() async {
+    final bundleOrders = _bundleActivePaidOrders;
+    final canShipBundle = _sellerCanSimulateBundleShipment();
     final o = _orderForChat;
     final chatId = widget.chatId;
-    final buyerId = widget.otherUserId;
+    final buyerId = _resolvedOtherUserId();
     if (_shippingLabelActionBusy ||
-        o == null ||
-        o.id == null ||
-        o.id!.isEmpty ||
-        !_sellerCanSimulateShippingLabel(o) ||
         chatId == null ||
         chatId.isEmpty ||
         buyerId == null ||
         buyerId.isEmpty) {
       return;
     }
-    if (o.sellerId != currentUserUid) return;
+    if (canShipBundle) {
+      if (bundleOrders.first.sellerId != currentUserUid) return;
+    } else if (o == null ||
+        o.id == null ||
+        o.id!.isEmpty ||
+        !_sellerCanSimulateShippingLabel(o)) {
+      return;
+    } else if (o.sellerId != currentUserUid) {
+      return;
+    }
+
+    final activeOrders = _bundleActivePaidOrders;
+    final hand = _isHandDeliveryOrder(o) ||
+        activeOrders.any(_isHandDeliveryOrder) ||
+        LiveRafflePrizeCopy.isHandShippingMethod(o?.shippingMethod);
 
     setState(() => _shippingLabelActionBusy = true);
     try {
-      await Future<void>.delayed(const Duration(seconds: 2));
+      // DPD carrier: 1.º toque = etiqueta; com etiqueta = marcar enviado
+      // (C1-304 SEM-BOTAO-ENVIADO). Tracking comercial OFF não avança sozinho.
+      if (!hand) {
+        final orderId = (o?.id ??
+                (activeOrders.isNotEmpty ? activeOrders.first.id : null) ??
+                '')
+            .trim();
+        if (orderId.isEmpty) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Etiqueta temporariamente indisponível'),
+              ),
+            );
+          }
+          return;
+        }
+        final alreadyLabeled =
+            (o?.dpdLabelUrl ?? '').trim().isNotEmpty ||
+                (o?.dpdTrackingCode ?? '').trim().isNotEmpty ||
+                activeOrders.any((bo) =>
+                    (bo.dpdLabelUrl ?? '').trim().isNotEmpty ||
+                    (bo.dpdTrackingCode ?? '').trim().isNotEmpty);
+        if (!alreadyLabeled) {
+          final result =
+              await DpdExpeditionService.obtainLabel(orderId: orderId);
+          if (!mounted) return;
+          if (!result.ok) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  result.createDisabled
+                      ? 'Obter etiqueta ainda não está activo (teste / GO pendente).'
+                      : result.userMessage,
+                ),
+              ),
+            );
+          } else {
+            final guide = (result.trackingCode ?? '').trim();
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  guide.isEmpty
+                      ? 'Etiqueta pronta. Depois toca «Marcar como enviado».'
+                      : 'Etiqueta pronta · guia $guide. Depois toca «Marcar como enviado».',
+                ),
+              ),
+            );
+            if ((result.labelUrl ?? '').trim().isNotEmpty) {
+              // ignore: unawaited_futures
+              launchURL(result.labelUrl!.trim());
+            }
+          }
+          final pid = o?.productId ??
+              (activeOrders.isNotEmpty ? activeOrders.first.productId : null) ??
+              '';
+          await _loadOrderForChat(pid);
+          await _loadBundleOrdersForChat();
+          if (!mounted) return;
+          setState(() {});
+          return;
+        }
+        final toMark = activeOrders.isNotEmpty ? activeOrders : [if (o != null) o];
+        for (final bo in toMark) {
+          final oid = bo.id?.trim() ?? '';
+          if (oid.isEmpty) continue;
+          final raw = await SupaFlow.client.rpc(
+            'batata_seller_mark_hand_enviado',
+            params: {'p_order_id': oid},
+          );
+          final map = raw is Map
+              ? Map<String, dynamic>.from(raw as Map)
+              : <String, dynamic>{};
+          if (map['ok'] != true) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Não foi possível marcar como enviado (${map['error'] ?? 'erro'}).',
+                  ),
+                ),
+              );
+            }
+            return;
+          }
+        }
+        await ChatMessagesTable().insert({
+          'sender_id': currentUserUid,
+          'receiver_id': buyerId,
+          'is_read': false,
+          'text': _fleaberChatJsonEncode({
+            'kind': 'reservation_order_shipped',
+            'order_id': orderId,
+            if ((o?.bundleId ?? '').trim().isNotEmpty)
+              'bundle_id': o!.bundleId!.trim(),
+            'v': 1,
+          }),
+          'chat_id': chatId,
+          'is_reservation': true,
+        });
+        await _touchChatLastMessage('Encomenda enviada');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Encomenda marcada como enviada.')),
+          );
+        }
+        final pidMarked = o?.productId ??
+            (activeOrders.isNotEmpty ? activeOrders.first.productId : null) ??
+            '';
+        await _loadOrderForChat(pidMarked);
+        await _loadBundleOrdersForChat();
+        if (!mounted) return;
+        setState(() {});
+        return;
+      }
 
-      await OrdersTable().update(
-        data: {'status': 'enviado'},
-        matchingRows: (rows) => rows.eqOrNull('id', o.id),
-      );
+      // Entrega em mão — confirma envio/entrega sem DPD.
+      var bundleId = o?.bundleId?.trim() ?? '';
+      if (bundleId.isEmpty &&
+          activeOrders.length >= 2 &&
+          (activeOrders.first.bundleId ?? '').trim().isNotEmpty) {
+        bundleId = activeOrders.first.bundleId!.trim();
+      }
+      // C1-298.2 F-A2-297-004: RPC evita PATCH REST com shipped_at (carrier-only).
+      if (bundleId.isNotEmpty) {
+        final bundleOrders = activeOrders.isNotEmpty
+            ? activeOrders
+            : await OrdersTable().queryRows(
+                queryFn: (q) => q.eqOrNull('bundle_id', bundleId),
+                limit: 40,
+              );
+        for (final bo in bundleOrders) {
+          final oid = bo.id?.trim() ?? '';
+          if (oid.isEmpty) continue;
+          // C1-308 A2: não anunciar «entrega em mão» no chat se a BD recusou.
+          final rawBundle = await SupaFlow.client.rpc(
+            'batata_seller_mark_hand_enviado',
+            params: {'p_order_id': oid},
+          );
+          final mapBundle = rawBundle is Map
+              ? Map<String, dynamic>.from(rawBundle)
+              : <String, dynamic>{};
+          if (mapBundle['ok'] != true) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Não foi possível marcar como enviado (${mapBundle['error'] ?? 'erro'}).',
+                  ),
+                ),
+              );
+            }
+            return;
+          }
+        }
+        await ChatMessagesTable().insert({
+          'sender_id': currentUserUid,
+          'receiver_id': buyerId,
+          'is_read': false,
+          'text': _fleaberChatJsonEncode({
+            'kind': 'reservation_order_shipped',
+            'bundle_id': bundleId,
+            'hand_delivery': true,
+            'v': 1,
+          }),
+          'chat_id': chatId,
+          'is_reservation': true,
+        });
+        await _touchChatLastMessage('Entrega em mão confirmada');
+      } else {
+        final oid = o!.id?.trim() ?? '';
+        if (oid.isEmpty) return;
+        final raw = await SupaFlow.client.rpc(
+          'batata_seller_mark_hand_enviado',
+          params: {'p_order_id': oid},
+        );
+        final map = raw is Map
+            ? Map<String, dynamic>.from(raw as Map)
+            : <String, dynamic>{};
+        if (map['ok'] != true) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Não foi possível marcar como enviado (${map['error'] ?? 'erro'}).',
+                ),
+              ),
+            );
+          }
+          return;
+        }
+        await ChatMessagesTable().insert({
+          'sender_id': currentUserUid,
+          'receiver_id': buyerId,
+          'is_read': false,
+          'text': _fleaberChatJsonEncode({
+            'kind': 'reservation_order_shipped',
+            'order_id': oid,
+            'hand_delivery': true,
+            'v': 1,
+          }),
+          'chat_id': chatId,
+          'is_reservation': true,
+        });
+        await ChatsTable().update(
+          data: {
+            'last_message': 'Entrega em mão confirmada',
+            'last_message_time': DateTime.now().toUtc().toIso8601String(),
+          },
+          matchingRows: (rows) => rows.eqOrNull('id', chatId),
+        );
+      }
 
-      await ChatMessagesTable().insert({
-        'sender_id': currentUserUid,
-        'receiver_id': buyerId,
-        'is_read': false,
-        'text': _fleaberChatJsonEncode({
-          'kind': 'reservation_order_shipped',
-          'order_id': o.id,
-          'v': 1,
-        }),
-        'chat_id': chatId,
-        'is_reservation': true,
-      });
-      await ChatsTable().update(
-        data: {
-          'last_message': 'Artigo enviado',
-          'last_message_time': DateTime.now().toUtc().toIso8601String(),
-        },
-        matchingRows: (rows) => rows.eqOrNull('id', chatId),
-      );
+      try {
+        final shipOrderId = (o?.id ?? '').trim();
+        if (buyerId.isNotEmpty && shipOrderId.isNotEmpty) {
+          final nid = await FleaberNotifyEmit.emit(
+            recipientId: buyerId,
+            kind: 'reservation_order_shipped',
+            title: 'A tua encomenda foi enviada',
+            body: 'O vendedor confirmou a entrega em mão.',
+            chatId: chatId,
+            orderId: shipOrderId,
+            dedupeKey: 'shipped:$shipOrderId',
+          );
+          unawaited(FleaberNotifyEmit.requestDispatch(nid));
+        }
+      } catch (_) {}
 
-      final pid = o.productId ?? '';
+      final pid = o?.productId ??
+          (activeOrders.isNotEmpty ? activeOrders.first.productId : null) ??
+          '';
       await _loadOrderForChat(pid);
+      await _loadBundleOrdersForChat();
       requestMarketplaceFeedRefresh();
       if (!mounted) return;
       setState(() {});
@@ -4957,7 +8620,9 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       print('BATATA_SHIPPING_LABEL ERRO: $e');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erro ao atualizar envio: $e')),
+        const SnackBar(
+          content: Text('Etiqueta temporariamente indisponível'),
+        ),
       );
     } finally {
       if (mounted) setState(() => _shippingLabelActionBusy = false);
@@ -4965,14 +8630,22 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
   }
 
   Future<void> _onBuyerConfirmOrderReceived() async {
+    if (_buyerCanConfirmBundleReceipt()) {
+      await _onBuyerConfirmBundleReceived();
+      return;
+    }
     final o = _orderForChat;
     final chatId = widget.chatId;
-    final sellerId = widget.otherUserId;
+    final sellerId = _resolvedOtherUserId();
+    final status = normalizeOrderStatusKey(o?.status);
+    final hand = _isHandDeliveryOrder(o);
+    // Mão: comprador pode concluir a partir de pago ou enviado.
+    final statusOk = status == 'enviado' || (hand && status == 'pago');
     if (_reservationChatBusy ||
         o == null ||
         o.id == null ||
         o.id!.isEmpty ||
-        normalizeOrderStatusKey(o.status) != 'enviado' ||
+        !statusOk ||
         o.buyerId != currentUserUid ||
         chatId == null ||
         chatId.isEmpty ||
@@ -4986,6 +8659,15 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         data: {'status': 'concluido'},
         matchingRows: (rows) => rows.eqOrNull('id', o.id),
       );
+      // C1-298 / F-A2-2972-001: libertar carteira no happy-path (trigger BD + RPC).
+      try {
+        await SupaFlow.client.rpc(
+          'batata_release_seller_wallet_for_order',
+          params: {'p_order_id': o.id},
+        );
+      } catch (e) {
+        debugPrint('WALLET_RELEASE_ON_CONCLUIDO $e');
+      }
       await ChatMessagesTable().insert({
         'sender_id': currentUserUid,
         'receiver_id': sellerId,
@@ -4993,15 +8675,22 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         'text': _fleaberChatJsonEncode({
           'kind': 'reservation_order_completed',
           'order_id': o.id,
+          if (hand) 'hand_delivery': true,
           'v': 1,
         }),
         'chat_id': chatId,
         'is_reservation': true,
       });
-      await _touchChatLastMessage('Venda concluída');
+      await _touchChatLastMessage(
+        hand ? 'Receção em mão confirmada' : 'Venda concluída',
+      );
       await _loadOrderForChat(o.productId ?? '');
       if (!mounted) return;
       setState(() {});
+      // Convidar feedback na hora.
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      if (!mounted) return;
+      await _onLeaveFeedback();
     } catch (e) {
       print('BATATA_CONFIRM_RECEIPT ERRO: $e');
       if (!mounted) return;
@@ -5013,8 +8702,66 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     }
   }
 
+  Future<void> _onBuyerConfirmBundleReceived() async {
+    final orders = _bundleActivePaidOrders;
+    final chatId = widget.chatId;
+    final sellerId = _resolvedOtherUserId();
+    if (_reservationChatBusy ||
+        orders.length < 2 ||
+        chatId == null ||
+        chatId.isEmpty ||
+        sellerId == null ||
+        sellerId.isEmpty ||
+        orders.first.buyerId != currentUserUid) {
+      return;
+    }
+    final bundleId = orders.first.bundleId?.trim() ?? '';
+    if (bundleId.isEmpty) return;
+
+    setState(() => _reservationChatBusy = true);
+    try {
+      await OrdersTable().update(
+        data: {'status': 'concluido'},
+        matchingRows: (rows) => rows.eqOrNull('bundle_id', bundleId),
+      );
+      await ChatMessagesTable().insert({
+        'sender_id': currentUserUid,
+        'receiver_id': sellerId,
+        'is_read': false,
+        'text': _fleaberChatJsonEncode({
+          'kind': 'bundle_buyer_confirmed_receipt',
+          'bundle_id': bundleId,
+          'order_id': orders.first.id,
+          'v': 1,
+        }),
+        'chat_id': chatId,
+        'is_reservation': true,
+      });
+      final hand = _bundleOrdersAreHandDelivery();
+      await _touchChatLastMessage(
+        hand ? 'Receção em mão confirmada' : 'Receção do conjunto confirmada',
+      );
+      final pid = orders.first.productId ?? '';
+      await _loadOrderForChat(pid);
+      await _loadBundleOrdersForChat();
+      if (!mounted) return;
+      setState(() {});
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      if (!mounted) return;
+      await _onLeaveFeedback();
+    } catch (e) {
+      print('BATATA_CONFIRM_BUNDLE_RECEIPT ERRO: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erro ao confirmar receção: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _reservationChatBusy = false);
+    }
+  }
+
   Future<void> _onLeaveFeedback() async {
-    final o = _orderForChat;
+    final o = _resolveFeedbackOrder();
     if (_feedbackBusy ||
         o == null ||
         o.id == null ||
@@ -5043,20 +8790,32 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(5, (i) {
-                    final value = i + 1;
-                    return IconButton(
-                      onPressed: () => setDialogState(() => stars = value),
-                      icon: Icon(
-                        value <= stars
-                            ? Icons.star_rounded
-                            : Icons.star_border_rounded,
-                        color: const Color(0xFFFFB300),
-                      ),
-                    );
-                  }),
+                // IconButton default ~48px × 5 = overflow em ecrãs estreitos (TCL).
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: List.generate(5, (i) {
+                      final value = i + 1;
+                      return IconButton(
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 40,
+                          minHeight: 40,
+                        ),
+                        onPressed: () => setDialogState(() => stars = value),
+                        icon: Icon(
+                          value <= stars
+                              ? Icons.star_rounded
+                              : Icons.star_border_rounded,
+                          color: const Color(0xFFFFB300),
+                          size: 32,
+                        ),
+                      );
+                    }),
+                  ),
                 ),
                 TextField(
                   controller: controller,
@@ -5080,6 +8839,8 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
             ),
             FleaberPrimaryButton(
               label: 'Enviar',
+              height: null,
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
               onPressed: () => Navigator.of(ctx).pop(true),
             ),
           ],
@@ -5102,6 +8863,12 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       );
       if (alreadyReviewed) {
         if (!mounted) return;
+        if (isBuyer) {
+          _buyerFeedbackDone = true;
+        } else {
+          _sellerFeedbackDone = true;
+        }
+        setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Já deixaste avaliação nesta venda.')),
         );
@@ -5118,7 +8885,33 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         'order_id': o.id,
       });
       if (isBuyer) {
-        _localFeedbackSubmittedOrderId = o.id;
+        _buyerFeedbackDone = true;
+      } else {
+        _sellerFeedbackDone = true;
+      }
+      final chatId = widget.chatId;
+      final otherId = widget.otherUserId;
+      if (chatId != null &&
+          chatId.isNotEmpty &&
+          otherId != null &&
+          otherId.isNotEmpty) {
+        await ChatMessagesTable().insert({
+          'sender_id': currentUserUid,
+          'receiver_id': otherId,
+          'is_read': false,
+          'text': _fleaberChatJsonEncode({
+            'kind': 'order_review_submitted',
+            'order_id': o.id,
+            'author_role': isBuyer ? 'comprador' : 'vendedor',
+            'stars': stars,
+            'v': 1,
+          }),
+          'chat_id': chatId,
+          'is_reservation': true,
+        });
+        await _touchChatLastMessage(
+          isBuyer ? 'Avaliação enviada' : 'Avaliação recebida',
+        );
       }
       await _loadOrderForChat(o.productId ?? '');
       if (!mounted) return;
@@ -5137,9 +8930,208 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     }
   }
 
+  bool _bundleOrdersAreHandDelivery() {
+    final orders = _bundleActivePaidOrders.isNotEmpty
+        ? _bundleActivePaidOrders
+        : _bundlePaidTimelineOrders;
+    if (orders.any(_isHandDeliveryOrder)) return true;
+    final o = _orderForChat;
+    return _isHandDeliveryOrder(o);
+  }
+
+  String? _bundleSaleCardSecondaryLine(bool forBuyer, {required bool shippedPhase}) {
+    final count = bundleTotalItemCountFromOrders(_bundleActivePaidOrders);
+    final hand = _bundleOrdersAreHandDelivery();
+    if (shippedPhase) {
+      if (forBuyer) {
+        return hand
+            ? 'A vendedora confirmou a entrega em mão. Quando tiveres os artigos, confirma a receção.'
+            : 'O vendedor marcou o envio. Quando receberes os artigos, confirma no chat.';
+      }
+      return hand
+          ? 'Confirmaste a entrega em mão. Aguarda que o comprador confirme a receção.'
+          : 'Artigos enviados. Aguarda que o comprador confirme a receção.';
+    }
+    if (forBuyer) {
+      if (hand) {
+        return 'Combinaste entrega em mão. Acerta o encontro com a vendedora.';
+      }
+      if (count > 1) {
+        return 'O vendedor já recebeu o pedido dos $count artigos e deve enviar em breve.';
+      }
+      return 'O vendedor já recebeu o teu pedido e deve enviar o artigo em breve.';
+    }
+    if (hand) {
+      return 'O comprador escolheu entrega em mão. Combina o encontro e confirma quando entregares.';
+    }
+    if (count > 1) {
+      return 'Envia os $count artigos do conjunto quando estiverem prontos.';
+    }
+    return null;
+  }
+
+  String _bundleSaleCardPrimaryLine(bool forBuyer, {required bool shippedPhase}) {
+    final count = bundleTotalItemCountFromOrders(_bundleActivePaidOrders);
+    final hand = _bundleOrdersAreHandDelivery();
+    if (shippedPhase) {
+      if (hand) {
+        return forBuyer
+            ? 'Entrega em mão — confirma a receção'
+            : 'Entrega em mão confirmada — aguarda o comprador';
+      }
+      return forBuyer ? 'Artigos enviados!' : 'Artigos enviados';
+    }
+    if (forBuyer) {
+      if (hand) return 'Prémio / conjunto — entrega em mão';
+      return count > 1 ? 'Conjunto comprado!' : 'Comprado!';
+    }
+    if (hand) return 'Entrega em mão combinada';
+    return count > 1 ? 'Vendido — envia os artigos' : 'Vendido — envia o artigo';
+  }
+
+  Widget _buildBundlePurchaseTimelineCard() {
+    final activeOrders = _bundleActivePaidOrders;
+    final anchorOrder =
+        activeOrders.isNotEmpty ? activeOrders.first : _orderForChat;
+    final forBuyer = anchorOrder?.buyerId == currentUserUid;
+    return BundleChatPurchaseCard(
+      forBuyer: forBuyer,
+      primaryLine: _bundleSaleCardPrimaryLine(forBuyer, shippedPhase: false),
+      secondaryLine:
+          _bundleSaleCardSecondaryLine(forBuyer, shippedPhase: false),
+      showSellerShipButton: !forBuyer && _sellerCanSimulateBundleShipment(),
+      sellerShipBusy: _shippingLabelActionBusy,
+      onSellerConfirmShipment: _onSellerConfirmShipment,
+      sellerShipLabel: bundleSellerShipButtonLabel(activeOrders),
+      backgroundColor: _kShippingCardBg,
+      borderColor: _kShippingCardBorder,
+    );
+  }
+
+  Widget _buildBundleShippedTimelineCard() {
+    final anchorOrder = _bundlePaidTimelineOrders.isNotEmpty
+        ? _bundlePaidTimelineOrders.first
+        : _orderForChat;
+    final forBuyer = anchorOrder?.buyerId == currentUserUid;
+    final allCompleted = _bundleAllHaveStatus('concluido');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        BundleChatPurchaseCard(
+          forBuyer: forBuyer,
+          primaryLine: allCompleted && forBuyer
+              ? 'Venda concluída!'
+              : allCompleted && !forBuyer
+                  ? 'Venda concluída'
+                  : _bundleSaleCardPrimaryLine(forBuyer, shippedPhase: true),
+          secondaryLine: allCompleted
+              ? (forBuyer
+                  ? (_buyerFeedbackDone
+                      ? 'Avaliação enviada. Obrigado pelo teu feedback.'
+                      : 'Receção confirmada. Deixa a tua avaliação abaixo.')
+                  : (_sellerFeedbackDone
+                      ? 'Já avaliaste este comprador. Obrigado!'
+                      : 'O comprador confirmou a receção. Avalia o cliente abaixo.'))
+              : _bundleSaleCardSecondaryLine(forBuyer, shippedPhase: true),
+          backgroundColor: _kShippingCardBg,
+          borderColor: _kShippingCardBorder,
+        ),
+        if (forBuyer && _buyerCanConfirmBundleReceipt()) ...[
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: _constrainCycleCta(
+              FleaberPrimaryButton(
+                width: double.infinity,
+                height: 44,
+                borderRadius: 10,
+                label: _bundleOrdersAreHandDelivery()
+                    ? 'Confirmei receção em mão'
+                    : 'Confirmar receção da encomenda',
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                loading: _reservationChatBusy,
+                onPressed:
+                    _reservationChatBusy ? null : _onBuyerConfirmOrderReceived,
+              ),
+            ),
+          ),
+        ],
+        if (forBuyer && _buyerCanLeaveFeedbackForBundle()) ...[
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: SizedBox(
+              width: double.infinity,
+              height: 44,
+              child: OutlinedButton.icon(
+                onPressed: _feedbackBusy ? null : _onLeaveFeedback,
+                icon: const Icon(Icons.star_rounded, size: 18),
+                label: Text(
+                  'Deixar avaliação',
+                  style: GoogleFonts.inter(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _kTeal,
+                  side: const BorderSide(color: _kTeal, width: 1.2),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: FleaberRadius.circularSm,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+        if (!forBuyer &&
+            anchorOrder != null &&
+            _sellerCanLeaveFeedbackForBundle()) ...[
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: SizedBox(
+              width: double.infinity,
+              height: 44,
+              child: OutlinedButton.icon(
+                onPressed: _feedbackBusy ? null : _onLeaveFeedback,
+                icon: const Icon(Icons.star_rounded, size: 18),
+                label: Text(
+                  'Deixar avaliação',
+                  style: GoogleFonts.inter(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _kTeal,
+                  side: const BorderSide(color: _kTeal, width: 1.2),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: FleaberRadius.circularSm,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildBundleSaleManagementCardInList() {
+    return _buildBundlePurchaseTimelineCard();
+  }
+
   Widget _buildSaleManagementCardInList() {
     final order = _orderForChat;
     if (order == null) return const SizedBox.shrink();
+    if (_bundleActivePaidOrders.length >= 2) {
+      return const SizedBox.shrink();
+    }
+    if (_isBundleChatContext && (order.bundleId ?? '').trim().isNotEmpty) {
+      return _buildBundleSaleManagementCardInList();
+    }
     final forBuyer = _isBuyerViewSaleCard(order);
     final status = (order.status ?? '').toLowerCase();
     final cancelled = orderIsCancelled(order.status);
@@ -5254,7 +9246,8 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                             onPressed: _reservationChatBusy
                                 ? null
                                 : () {
-                                    if (status == 'aguarda_confirmacao') {
+                                    if (status == 'aguarda_confirmacao' ||
+                                        status == 'reservado') {
                                       _confirmSellerMoneyReceivedWithDialog();
                                     } else {
                                       if (!mounted) return;
@@ -5262,8 +9255,8 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                                           .showSnackBar(
                                         const SnackBar(
                                           content: Text(
-                                            'Aguarda que o comprador envie a prova de '
-                                            'pagamento no chat. Depois podes confirmar a receção.',
+                                            'Só podes confirmar quando o pedido '
+                                            'estiver a aguardar pagamento.',
                                           ),
                                         ),
                                       );
@@ -5274,7 +9267,58 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                       ],
                     ),
                   ],
-                  if (forBuyer && !cancelled) ...[
+                  if (forBuyer && !cancelled && status == 'premio_rifa') ...[
+                    const SizedBox(height: kChatSystemSectionSpacing),
+                    FleaberPrimaryButton(
+                      width: double.infinity,
+                      label: 'Pagar envio do prémio',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      textAlign: TextAlign.center,
+                      borderRadius: 10,
+                      height: null,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      onPressed: _reservationChatBusy
+                          ? null
+                          : () => unawaited(_onBuyerPayRafflePrizeShipping()),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      onPressed:
+                          _reservationChatBusy ? null : _openJuntarAoPremio,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF007782),
+                        side: const BorderSide(color: Color(0xFF007782)),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      child: Text(
+                        'Juntar mais peças ao envio',
+                        style: GoogleFonts.inter(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      onPressed: _reservationChatBusy
+                          ? null
+                          : () => unawaited(_openRafflePrizeSellerShop()),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF007782),
+                        side: const BorderSide(color: Color(0xFF007782)),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      child: Text(
+                        'Ver loja desta vendedora',
+                        style: GoogleFonts.inter(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                  if (forBuyer && !cancelled && status != 'premio_rifa') ...[
                     const SizedBox(height: kChatSystemSectionSpacing),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -5289,13 +9333,126 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                       ],
                     ),
                   ],
+                  if (forBuyer &&
+                      !cancelled &&
+                      (status == 'enviado' ||
+                          (status == 'pago' && _isHandDeliveryOrder(order)))) ...[
+                    const SizedBox(height: kChatSystemSectionSpacing),
+                    _constrainCycleCta(
+                      FleaberPrimaryButton(
+                        width: double.infinity,
+                        label: _isHandDeliveryOrder(order)
+                            ? 'Confirmei receção em mão'
+                            : 'Confirmar receção da encomenda',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        textAlign: TextAlign.center,
+                        borderRadius: 10,
+                        height: null,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        onPressed: _reservationChatBusy
+                            ? null
+                            : _onBuyerConfirmOrderReceived,
+                      ),
+                    ),
+                  ],
+                  if (!cancelled &&
+                      !_isHandDeliveryOrder(order) &&
+                      (status == 'enviado' ||
+                          status == 'pago' ||
+                          (order.dpdTrackingCode ?? '').trim().isNotEmpty) &&
+                      (order.id ?? '').trim().isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    _constrainCycleCta(
+                      SizedBox(
+                        height: 44,
+                        child: OutlinedButton.icon(
+                          onPressed: () => unawaited(
+                            showDpdTrackingSheet(
+                              context,
+                              orderId: order.id!.trim(),
+                              knownGuide: order.dpdTrackingCode,
+                            ),
+                          ),
+                          icon: const Icon(Icons.local_shipping_outlined, size: 18),
+                          label: Text(
+                            'Ver seguimento DPD',
+                            style: GoogleFonts.inter(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: _kTeal,
+                            side: const BorderSide(color: _kTeal, width: 1.2),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: _stickyBarBtnRadius,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (showSellerButton &&
+                      !_isHandDeliveryOrder(order) &&
+                      normalizeOrderStatusKey(order.status) == 'pago') ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 40,
+                      child: OutlinedButton(
+                        onPressed: () => showOrderWeightConfirmSheet(
+                          context: context,
+                          orderId: order.id ?? '',
+                          chargedBand: order.shippingWeightChargedBand ??
+                              order.shippingWeightBand,
+                        ),
+                        child: Text(
+                          'Confirmar peso / diferença portes',
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (forBuyer &&
+                      normalizeOrderStatusKey(order.status) == 'pago') ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 40,
+                      child: OutlinedButton(
+                        onPressed: () => showOrderShippingDeltaPaySheet(
+                          context: context,
+                          orderId: order.id ?? '',
+                        ),
+                        child: Text(
+                          'Pagar diferença de portes',
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                   if (showSellerButton) ...[
                     const SizedBox(height: 14),
                     FleaberPrimaryButton(
                       width: double.infinity,
-                      label: directReservation
-                          ? 'Confirmar envio'
-                          : 'Descarregar etiqueta de envio',
+                      label: () {
+                        if (_isHandDeliveryOrder(order)) {
+                          return 'Confirmei entrega em mão';
+                        }
+                        final hasLabel =
+                            (order.dpdLabelUrl ?? '').trim().isNotEmpty ||
+                                (order.dpdTrackingCode ?? '').trim().isNotEmpty;
+                        return hasLabel
+                            ? 'Marcar como enviado'
+                            : 'Obter etiqueta de envio';
+                      }(),
                       loading: _shippingLabelActionBusy,
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
@@ -5308,6 +9465,60 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                           : _onSellerConfirmShipment,
                     ),
                   ],
+                  if (forBuyer &&
+                      !cancelled &&
+                      _buyerCanLeaveFeedbackOnly(order)) ...[
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 44,
+                      child: OutlinedButton.icon(
+                        onPressed: _feedbackBusy ? null : _onLeaveFeedback,
+                        icon: const Icon(Icons.star_rounded, size: 18),
+                        label: Text(
+                          'Deixar avaliação',
+                          style: GoogleFonts.inter(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _kTeal,
+                          side: const BorderSide(color: _kTeal, width: 1.2),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: _stickyBarBtnRadius,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (!forBuyer &&
+                      !cancelled &&
+                      _sellerCanLeaveFeedback(order)) ...[
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 44,
+                      child: OutlinedButton.icon(
+                        onPressed: _feedbackBusy ? null : _onLeaveFeedback,
+                        icon: const Icon(Icons.star_rounded, size: 18),
+                        label: Text(
+                          'Deixar avaliação',
+                          style: GoogleFonts.inter(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _kTeal,
+                          side: const BorderSide(color: _kTeal, width: 1.2),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: _stickyBarBtnRadius,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -5317,30 +9528,208 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     );
   }
 
-  int _headerCount() => (_product != null ? 1 : 0) + 1;
+  /// Artigo (opcional) + strip do interlocutor.
+  /// Mockup B (hubPanelMode): cabeçalho + cartão sticky fora do scroll.
+  int _headerCount() {
+    if (widget.hubPanelMode) return 0;
+    return (_product != null ? 1 : 0) + 1;
+  }
+
+  /// Cabeçalho conversa Mockup B — avatar + nome + localização (sem X gigante).
+  Widget _buildMockupBConversationHeader(ProfilesRow user) {
+    final loc = user.location?.trim();
+    return Material(
+      color: HubMessagesTheme.surface,
+      child: InkWell(
+        onTap: _openOtherUserProfile,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 64),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          decoration: const BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: HubMessagesTheme.divider),
+            ),
+          ),
+          child: Row(
+            children: [
+              FleaberProfileAvatar(
+                userId: user.id,
+                fullName: user.fullName,
+                photoUrl: user.photoUrl,
+                radius: 22,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      user.fullName ?? 'Chat',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.inter(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                        color: HubMessagesTheme.textPrimary,
+                      ),
+                    ),
+                    if (loc != null && loc.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        loc,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.inter(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: HubMessagesTheme.textMuted,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: HubMessagesTheme.textMuted,
+                size: 22,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildParticipantStrip(ProfilesRow user) {
+    final loc = user.location?.trim();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+      child: Material(
+        color: const Color(0xFFFAFBFC),
+        borderRadius: FleaberRadius.circularMd,
+        child: InkWell(
+          onTap: _openOtherUserProfile,
+          borderRadius: FleaberRadius.circularMd,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              borderRadius: FleaberRadius.circularMd,
+              border: Border.all(
+                color: const Color(0xFFDDE2E7),
+                width: 0.5,
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FleaberProfileAvatar(
+                  userId: user.id,
+                  fullName: user.fullName,
+                  photoUrl: user.photoUrl,
+                  radius: 22,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        user.fullName ?? 'Utilizador',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.inter(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
+                          color: const Color(0xFF101518),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        (loc != null && loc.isNotEmpty)
+                            ? loc
+                            : 'Localização não indicada',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.inter(
+                          fontSize: 12.5,
+                          color: const Color(0xFF57636C),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Visto pela última vez · ${_lastSeenLine()}',
+                        maxLines: 2,
+                        style: GoogleFonts.inter(
+                          fontSize: 11.5,
+                          color: const Color(0xFF57636C),
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    // Chrome Hub só na web — Android mantém tema claro. Cartões oferta/disputa
+    // continuam claros por cima do fundo grafite.
+    final hubChrome = kIsWeb;
+    final hubWide = hubChrome &&
+        MediaQuery.sizeOf(context).width >= HubTheme.messagesSplitBreakpoint;
+    final scaffoldBg = hubChrome ? HubMessagesTheme.bg : FleaberColors.bgTint;
+    final appBarBg = hubChrome ? HubMessagesTheme.surface : Colors.white;
+    final titleColor = hubChrome ? HubMessagesTheme.accent : _kTeal;
+    final subtitleColor =
+        hubChrome ? HubMessagesTheme.textMuted : const Color(0xFF57636C);
+    final threadHPad = hubWide ? 20.0 : 16.0;
+
     if (!_metaReady) {
-      return const Scaffold(
-        backgroundColor: FleaberColors.bgTint,
-        body: Center(child: CircularProgressIndicator()),
+      return Scaffold(
+        backgroundColor: scaffoldBg,
+        body: Center(
+          child: CircularProgressIndicator(
+            color: hubChrome ? HubMessagesTheme.accent : null,
+          ),
+        ),
       );
     }
     if (_otherUser == null) {
       return Scaffold(
-        backgroundColor: FleaberColors.bgTint,
+        backgroundColor: scaffoldBg,
         appBar: AppBar(
-          backgroundColor: Colors.white,
+          backgroundColor: appBarBg,
           leading: FlutterFlowIconButton(
-            icon: const Icon(Icons.arrow_back_rounded, color: _kTeal, size: 30),
-            onPressed: () => context.safePop(),
+            icon: Icon(
+              widget.hubPanelMode
+                  ? Icons.close_rounded
+                  : Icons.arrow_back_rounded,
+              color: titleColor,
+              size: 30,
+            ),
+            onPressed: () {
+              if (widget.hubPanelMode) {
+                widget.onHubPanelClose?.call();
+              } else {
+                context.safePop();
+              }
+            },
           ),
         ),
         body: Center(
           child: Text(
             'Utilizador não encontrado.',
-            style: FlutterFlowTheme.of(context).bodyLarge,
+            style: hubChrome
+                ? HubMessagesTheme.body
+                : FlutterFlowTheme.of(context).bodyLarge,
           ),
         ),
       );
@@ -5352,73 +9741,88 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     final reservationBanner = _reservationExpiryBanner();
     final stickyRes = _buildReservationStickyBar();
 
+    // Mockup B (painel Hub): header compacto + cartão sticky; AppBar mobile intacto.
+    final mockupB = widget.hubPanelMode;
+
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
       child: Scaffold(
         key: scaffoldKey,
-        backgroundColor: FleaberColors.bgTint,
-        appBar: AppBar(
-          backgroundColor: Colors.white,
-          automaticallyImplyLeading: false,
-          leading: FlutterFlowIconButton(
-            icon: const Icon(Icons.arrow_back_rounded, color: _kTeal, size: 30),
-            onPressed: () => context.safePop(),
-          ),
-          toolbarHeight: reservationBanner != null ? 72 : kToolbarHeight,
-          title: InkWell(
-            onTap: _openOtherUserProfile,
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+        backgroundColor: scaffoldBg,
+        appBar: mockupB
+            ? null
+            : AppBar(
+                backgroundColor: appBarBg,
+                automaticallyImplyLeading: false,
+                elevation: 0,
+                scrolledUnderElevation: 0,
+                leading: FlutterFlowIconButton(
+                  icon: Icon(
+                    Icons.arrow_back_rounded,
+                    color: titleColor,
+                    size: 30,
+                  ),
+                  onPressed: () => context.safePop(),
+                ),
+                toolbarHeight:
+                    reservationBanner != null ? 72 : kToolbarHeight,
+                title: InkWell(
+                  onTap: _openOtherUserProfile,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          otherUser.fullName ?? 'Chat',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.inter(
-                            color: _kTeal,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 18,
+                        Flexible(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                otherUser.fullName ?? 'Chat',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.inter(
+                                  color: titleColor,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 18,
+                                ),
+                              ),
+                              if (reservationBanner != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    reservationBanner,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.inter(
+                                      color: subtitleColor,
+                                      fontWeight: FontWeight.w500,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
-                        if (reservationBanner != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(
-                              reservationBanner,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.inter(
-                                color: const Color(0xFF57636C),
-                                fontWeight: FontWeight.w500,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: titleColor,
+                          size: 22,
+                        ),
                       ],
                     ),
                   ),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: _kTeal,
-                    size: 22,
-                  ),
-                ],
+                ),
               ),
-            ),
-          ),
-          elevation: 0,
-        ),
         body: SafeArea(
           child: Column(
             children: [
+              if (mockupB) _buildMockupBConversationHeader(otherUser),
+              if (mockupB && product != null)
+                _buildProductHeaderCard(product),
               if (stickyRes != null) stickyRes,
               Expanded(
                 child: StreamBuilder<List<ChatMessagesRow>>(
@@ -5433,7 +9837,47 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                     if (!snapshot.hasData) {
                       return const Center(child: CircularProgressIndicator());
                     }
-                    final messages = snapshot.data!;
+                    final messages =
+                        _messagesWithOptimistic(snapshot.data!);
+                    _lastChatMessagesForMerge = messages;
+                    _scheduleLrrStatusHydrate(messages);
+                    // H10: se o sticky ainda mostra 1 artigo mas o fio já tem
+                    // pedido de conjunto (≥2), hidratar header a partir das msgs.
+                    if (!_bundleHeaderMsgHydrateBusy &&
+                        _bundleHeaderOrders.length < 2 &&
+                        messages.any((m) {
+                          final p = tryParseBundleProposalChatPayload(
+                            m.text ?? '',
+                          );
+                          if (p == null) return false;
+                          return parseBundleProductIds(p['product_ids']).length >=
+                              2;
+                        })) {
+                      _bundleHeaderMsgHydrateBusy = true;
+                      final cid = widget.chatId?.trim() ?? '';
+                      WidgetsBinding.instance.addPostFrameCallback((_) async {
+                        try {
+                          if (!mounted || cid.isEmpty) return;
+                          final fromMsg =
+                              await buildBundleDisplayOrdersFromLatestChatMessage(
+                            cid,
+                          );
+                          if (!mounted || fromMsg.length < 2) return;
+                          setState(() {
+                            _bundleOrdersForChat = fromMsg;
+                            _focusedBundleStatus ??= 'pending';
+                            for (final o in fromMsg) {
+                              final oid = o.id?.trim();
+                              if (oid != null && oid.isNotEmpty) {
+                                _bundleLinkedOrderIds.add(oid);
+                              }
+                            }
+                          });
+                        } finally {
+                          _bundleHeaderMsgHydrateBusy = false;
+                        }
+                      });
+                    }
                     final lastMsgId =
                         messages.isNotEmpty ? messages.last.id : null;
                     if (lastMsgId != null &&
@@ -5461,18 +9905,23 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                         _lastAutoScrolledMessageId == null) {
                       _scrollMessagesToBottom();
                     }
-                    return ListView.builder(
+                    final threadList = ListView.builder(
                       controller: _messagesScrollController,
-                      padding: const EdgeInsets.only(
-                        bottom: kChatMessageItemSpacing,
+                      padding: EdgeInsets.only(
+                        bottom: 12,
+                        top: 4,
+                        left: hubWide ? 12 : 4,
+                        right: hubWide ? 12 : 4,
                       ),
                       itemCount: headerCount + merged.length,
                       itemBuilder: (context, index) {
-                        if (product != null && index == 0) {
-                          return _buildProductHeaderCard(product);
-                        }
-                        if (index == (product != null ? 1 : 0)) {
-                          return _buildParticipantStrip(otherUser);
+                        if (!widget.hubPanelMode) {
+                          if (product != null && index == 0) {
+                            return _buildProductHeaderCard(product);
+                          }
+                          if (index == (product != null ? 1 : 0)) {
+                            return _buildParticipantStrip(otherUser);
+                          }
                         }
 
                         final mi = index - headerCount;
@@ -5515,6 +9964,82 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                                   ),
                                 ),
                               _buildReservationPendingSystemCard(messages),
+                            ],
+                          );
+                        }
+
+                        if (entry.isBundlePurchaseCard) {
+                          final anchor = (_bundlePurchaseAnchorTime() ??
+                                  _orderForChat?.createdAt ??
+                                  DateTime.now())
+                              .toLocal();
+                          return Column(
+                            children: [
+                              if (showSeparator)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: kChatSystemSectionSpacing,
+                                  ),
+                                  child: Center(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 5),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF2F4F7),
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        getDisplayDate(anchor),
+                                        style: GoogleFonts.inter(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: const Color(0xFF4F5B67),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              _buildBundlePurchaseTimelineCard(),
+                            ],
+                          );
+                        }
+
+                        if (entry.isBundleShippedCard) {
+                          final anchor = (_bundleShippedAnchorTime(messages) ??
+                                  _orderForChat?.createdAt ??
+                                  DateTime.now())
+                              .toLocal();
+                          return Column(
+                            children: [
+                              if (showSeparator)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: kChatSystemSectionSpacing,
+                                  ),
+                                  child: Center(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 5),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF2F4F7),
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        getDisplayDate(anchor),
+                                        style: GoogleFonts.inter(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: const Color(0xFF4F5B67),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              _buildBundleShippedTimelineCard(),
                             ],
                           );
                         }
@@ -5569,6 +10094,8 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                             payload['kind'] == 'price_offer';
                         final isPriceOfferOutcome = payload != null &&
                             payload['kind'] == 'price_offer_outcome';
+                        final bundlePayload =
+                            tryParseBundleProposalChatPayload(msg.text);
 
                         final batataKind = payload?['kind']?.toString();
                         final isBatataReservationCard = payload != null &&
@@ -5584,9 +10111,16 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                               'reservation_seller_confirmed_receipt',
                               'reservation_order_shipped',
                               'reservation_order_completed',
+                              'bundle_buyer_confirmed_receipt',
                               'auto_feedback_generated',
+                              'raffle_prize_awarded',
+                              'order_review_submitted',
                               'reservation_cancelled_by_seller',
+                              'bundle_reservation_cancelled_by_seller',
                               'order_dispute_opened',
+                              'seguro_fleaber_paid',
+                              'pending_expired_buyer_notice',
+                              'guaranteed_expired_buyer_notice',
                             }.contains(batataKind);
 
                         if (isPriceOffer && payload != null) {
@@ -5639,9 +10173,10 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                                 child: Center(
                                   child: Text(
                                     DateFormat('HH:mm').format(date),
-                                    style: const TextStyle(
-                                      fontSize: 10,
-                                      color: Color(0xFF57636C),
+                                    style: GoogleFonts.inter(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                      color: HubMessagesTheme.textMuted,
                                     ),
                                   ),
                                 ),
@@ -5694,9 +10229,125 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                                 child: Center(
                                   child: Text(
                                     DateFormat('HH:mm').format(date),
-                                    style: const TextStyle(
-                                      fontSize: 10,
-                                      color: Color(0xFF57636C),
+                                    style: GoogleFonts.inter(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                      color: HubMessagesTheme.textMuted,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        }
+
+                        if (bundlePayload != null) {
+                          return Column(
+                            children: [
+                              if (showSeparator)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: kChatSystemSectionSpacing,
+                                  ),
+                                  child: Center(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 12, vertical: 5),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF2F4F7),
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        getDisplayDate(date),
+                                        style: GoogleFonts.inter(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: const Color(0xFF4F5B67),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: kChatSystemSectionSpacingHalf,
+                                ),
+                                child: BundleProposalChatCard(
+                                  payload: bundlePayload,
+                                  onUpdated: () async {
+                                    if (!mounted) return;
+                                    await _refreshBundleProposalThreadState(
+                                      productId: product?.id,
+                                    );
+                                    if (mounted) setState(() {});
+                                  },
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: kChatSystemSectionSpacingHalf,
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    DateFormat('HH:mm').format(date),
+                                    style: GoogleFonts.inter(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                      color: HubMessagesTheme.textMuted,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        }
+
+                        final bundleDirectPaymentPayload =
+                            tryParseBundleDirectPaymentPayload(msg.text ?? '');
+                        if (bundleDirectPaymentPayload != null) {
+                          return Column(
+                            children: [
+                              if (showSeparator)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: kChatSystemSectionSpacing,
+                                  ),
+                                  child: Center(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 12, vertical: 5),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF2F4F7),
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        getDisplayDate(date),
+                                        style: GoogleFonts.inter(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: const Color(0xFF4F5B67),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              _buildBundleDirectPaymentDetailsCard(
+                                bundleDirectPaymentPayload,
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: kChatSystemSectionSpacingHalf,
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    DateFormat('HH:mm').format(date),
+                                    style: GoogleFonts.inter(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                      color: HubMessagesTheme.textMuted,
                                     ),
                                   ),
                                 ),
@@ -5706,6 +10357,12 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                         }
 
                         if (isBatataReservationCard) {
+                          if (_isBundleReservationOutcomeMessage(payload) &&
+                              (batataKind == 'reservation_accepted' ||
+                                  batataKind ==
+                                      'reservation_request_outcome')) {
+                            return const SizedBox.shrink();
+                          }
                           Widget inner;
                           switch (batataKind) {
                             case 'reservation_request':
@@ -5724,32 +10381,76 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                                   payload!);
                               break;
                             case 'reservation_reminder':
-                              inner = _buildReservationReminderCard();
+                              inner = _shouldHideReservationReminderMessage(
+                                      payload)
+                                  ? const SizedBox.shrink()
+                                  : _buildReservationReminderCard();
                               break;
                             case 'reservation_payment_check_reminder':
-                              inner =
-                                  _buildReservationPaymentCheckReminderCard();
+                              inner = _shouldHideReservationReminderMessage(
+                                      payload)
+                                  ? const SizedBox.shrink()
+                                  : _buildReservationPaymentCheckReminderCard();
                               break;
                             case 'reservation_shipping_reminder':
-                              inner = _buildReservationShippingReminderCard();
+                              inner = _shouldHideReservationReminderMessage(
+                                      payload)
+                                  ? const SizedBox.shrink()
+                                  : _buildReservationShippingReminderCard();
                               break;
                             case 'reservation_seller_confirmed_receipt':
-                              inner = _buildReservationSellerConfirmedCard();
+                              inner = _isBundleReservationOutcomeMessage(
+                                      payload)
+                                  ? const SizedBox.shrink()
+                                  : _buildReservationSellerConfirmedCard();
                               break;
                             case 'reservation_order_shipped':
-                              inner = _buildReservationOrderShippedCard();
+                              inner = _buildReservationOrderShippedCard(payload);
                               break;
                             case 'reservation_order_completed':
                               inner = _buildReservationOrderCompletedCard();
                               break;
+                            case 'bundle_buyer_confirmed_receipt':
+                              inner = _buildBundleBuyerConfirmedReceiptCard();
+                              break;
                             case 'auto_feedback_generated':
                               inner = _buildAutoFeedbackGeneratedCard();
+                              break;
+                            case 'raffle_prize_awarded':
+                              inner = _buildRafflePrizeAwardedCard(payload!);
+                              break;
+                            case 'order_review_submitted':
+                              inner = _buildOrderReviewSubmittedCard(payload!);
                               break;
                             case 'reservation_cancelled_by_seller':
                               inner = _buildReservationCancelledBySellerCard();
                               break;
+                            case 'bundle_reservation_cancelled_by_seller':
+                              inner = _buildBundleReservationCancelledBySellerCard();
+                              break;
                             case 'order_dispute_opened':
                               inner = _buildOrderDisputeOpenedCard(payload!);
+                              break;
+                            case 'seguro_fleaber_paid':
+                              inner = _buildSeguroFleaberPaidCard(
+                                payload: payload,
+                                forBuyer: msg.senderId == currentUserUid ||
+                                    _orderForChat?.buyerId == currentUserUid,
+                                allMessages: messages,
+                              );
+                              break;
+                            case 'pending_expired_buyer_notice':
+                            case 'guaranteed_expired_buyer_notice':
+                              inner = _buildSoftSystemNoticeCard(
+                                fleaberChatSystemKindLabel(
+                                  batataKind,
+                                  title: payload?['title']?.toString(),
+                                  display: payload?['display']?.toString(),
+                                ),
+                                tone: HubMessagesTheme.warningBg,
+                                border: HubMessagesTheme.warningBorder,
+                                foreground: HubMessagesTheme.warningText,
+                              );
                               break;
                             default:
                               inner = const SizedBox.shrink();
@@ -5795,15 +10496,26 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                                 child: Center(
                                   child: Text(
                                     DateFormat('HH:mm').format(date),
-                                    style: const TextStyle(
-                                      fontSize: 10,
-                                      color: Color(0xFF57636C),
+                                    style: GoogleFonts.inter(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                      color: HubMessagesTheme.textMuted,
                                     ),
                                   ),
                                 ),
                               ),
                             ],
                           );
+                        }
+
+                        // Phase 7 — system DM from commerce reservation lifecycle
+                        final fleaberResDm = _tryBuildCommerceReservationDmCard(
+                          msg.text,
+                          date: date,
+                          showSeparator: showSeparator,
+                        );
+                        if (fleaberResDm != null) {
+                          return fleaberResDm;
                         }
 
                         if (isCancelRequest || isCancelOutcome) {
@@ -5852,9 +10564,65 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                                 child: Center(
                                   child: Text(
                                     DateFormat('HH:mm').format(date),
-                                    style: const TextStyle(
-                                      fontSize: 10,
-                                      color: Color(0xFF57636C),
+                                    style: GoogleFonts.inter(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                      color: HubMessagesTheme.textMuted,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        }
+
+                        if (_isLegacySeguroFleaberPaidPlainText(msg.text)) {
+                          final forBuyerLegacy = msg.senderId ==
+                                  currentUserUid ||
+                              _orderForChat?.buyerId == currentUserUid;
+                          return Column(
+                            children: [
+                              if (showSeparator)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: kChatSystemSectionSpacing,
+                                  ),
+                                  child: Center(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 12, vertical: 5),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF2F4F7),
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        getDisplayDate(date),
+                                        style: GoogleFonts.inter(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: const Color(0xFF4F5B67),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              _buildSeguroFleaberPaidCard(
+                                legacyPlainText: msg.text,
+                                forBuyer: forBuyerLegacy,
+                                allMessages: messages,
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: kChatSystemSectionSpacingHalf,
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    DateFormat('HH:mm').format(date),
+                                    style: GoogleFonts.inter(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                      color: HubMessagesTheme.textMuted,
                                     ),
                                   ),
                                 ),
@@ -5866,10 +10634,76 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                         final bool isMe = msg.senderId == currentUserUid;
                         final chatImageUrl =
                             _chatImageUrlFromMessage(msg.text);
-                        final bubbleText = payload != null &&
-                                chatImageUrl == null
-                            ? '[Mensagem do sistema]'
-                            : msg.text;
+                        // Payload JSON sem cartão dedicado → aviso suave, nunca
+                        // «[Mensagem do sistema]» nem JSON cru.
+                        if (payload != null && chatImageUrl == null) {
+                          final label = fleaberChatSystemKindLabel(
+                            payload['kind']?.toString(),
+                            title: payload['title']?.toString(),
+                            display: payload['display']?.toString() ??
+                                payload['label']?.toString(),
+                          );
+                          return Column(
+                            children: [
+                              if (showSeparator)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: kChatSystemSectionSpacing,
+                                  ),
+                                  child: Center(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 12, vertical: 5),
+                                      decoration: BoxDecoration(
+                                        color: HubMessagesTheme.systemChipBg,
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        getDisplayDate(date),
+                                        style: GoogleFonts.inter(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color:
+                                              HubMessagesTheme.systemChipText,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: threadHPad,
+                                  vertical: kChatSystemSectionSpacingHalf,
+                                ),
+                                child: _buildSoftSystemNoticeCard(
+                                  label,
+                                  tone: HubMessagesTheme.neutralBg,
+                                  border: HubMessagesTheme.neutralBorder,
+                                  foreground: HubMessagesTheme.textSecondary,
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: kChatSystemSectionSpacingHalf,
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    DateFormat('HH:mm').format(date),
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      color: HubMessagesTheme.textMuted,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        }
+                        final rawBubble = msg.text;
+                        final bubbleText = rawBubble == null
+                            ? null
+                            : _stripOrderMarkerFromChatText(rawBubble);
 
                         return Column(
                           children: [
@@ -5883,7 +10717,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 12, vertical: 5),
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFFF2F4F7),
+                                      color: HubMessagesTheme.systemChipBg,
                                       borderRadius: BorderRadius.circular(999),
                                     ),
                                     child: Text(
@@ -5891,22 +10725,29 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                                       style: GoogleFonts.inter(
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.w600,
-                                        color: const Color(0xFF4F5B67),
+                                        color: HubMessagesTheme.systemChipText,
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
                             Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: threadHPad,
                                 vertical: kChatMessageItemSpacingHalf,
                               ),
                               child: Align(
                                 alignment: isMe
                                     ? Alignment.centerRight
                                     : Alignment.centerLeft,
-                                child: Column(
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: hubWide
+                                        ? 440
+                                        : (MediaQuery.sizeOf(context).width *
+                                            0.82),
+                                  ),
+                                  child: Column(
                                   crossAxisAlignment: isMe
                                       ? CrossAxisAlignment.end
                                       : CrossAxisAlignment.start,
@@ -5920,23 +10761,31 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                                       Container(
                                         decoration: BoxDecoration(
                                           color: isMe
-                                              ? _kTeal
-                                              : Colors.white,
+                                              ? HubMessagesTheme.bubbleSent
+                                              : HubMessagesTheme.bubbleReceived,
                                           borderRadius:
                                               FleaberRadius.circularMd,
                                           border: isMe
                                               ? null
                                               : Border.all(
-                                                  color:
-                                                      const Color(0xFFE0E3E7)),
+                                                  color: HubMessagesTheme
+                                                      .border),
+                                          boxShadow: !isMe
+                                              ? HubMessagesTheme.cardShadow
+                                              : null,
                                         ),
-                                        padding: const EdgeInsets.all(12),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 10,
+                                        ),
                                         child: Text(
                                           bubbleText ?? '',
-                                          style: TextStyle(
+                                          style: GoogleFonts.inter(
+                                            fontSize: 14.5,
+                                            height: 1.35,
                                             color: isMe
                                                 ? Colors.white
-                                                : Colors.black,
+                                                : HubMessagesTheme.textPrimary,
                                           ),
                                         ),
                                       ),
@@ -5945,28 +10794,25 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                                       children: [
                                         Text(
                                           DateFormat('HH:mm').format(date),
-                                          style: TextStyle(
+                                          style: const TextStyle(
                                             fontSize: 10,
-                                            color: isMe
-                                                ? Colors.white
-                                                    .withValues(alpha: 0.75)
-                                                : const Color(0xFF57636C),
+                                            color: HubMessagesTheme.textMuted,
                                           ),
                                         ),
                                         if (isMe &&
                                             !_otherUserIsAdmin &&
                                             msg.isRead == true) ...[
                                           const SizedBox(width: 4),
-                                          Icon(
+                                          const Icon(
                                             Icons.done_all_rounded,
                                             size: 13,
-                                            color: Colors.white
-                                                .withValues(alpha: 0.85),
+                                            color: HubMessagesTheme.teal,
                                           ),
                                         ],
                                       ],
                                     ),
                                   ],
+                                ),
                                 ),
                               ),
                             ),
@@ -5974,25 +10820,53 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                         );
                       },
                     );
+                    if (hubWide) {
+                      return Align(
+                        alignment: Alignment.topCenter,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            maxWidth: HubTheme.messagesThreadMaxWidth,
+                          ),
+                          child: threadList,
+                        ),
+                      );
+                    }
+                    return threadList;
                   },
                 ),
               ),
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(0, 0, 0, 10),
-                child: Container(
-                  width: double.infinity,
-                  height: 70,
-                  color: Colors.white,
-                  child: Padding(
-                    padding:
-                        const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 0),
+              Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: hubChrome ? HubMessagesTheme.surface : Colors.white,
+                  border: Border(
+                    top: BorderSide(
+                      color: hubChrome
+                          ? HubMessagesTheme.divider
+                          : const Color(0xFFF1F4F8),
+                    ),
+                  ),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: Align(
+                    alignment: Alignment.center,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: hubWide
+                            ? HubTheme.messagesThreadMaxWidth
+                            : double.infinity,
+                      ),
+                      child: Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 10, 12, 12),
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         FlutterFlowIconButton(
                           borderRadius: 30,
-                          buttonSize: 44,
-                          icon: const Icon(Icons.add_circle_outline_rounded,
-                              color: _kTeal, size: 28),
+                          buttonSize: 46,
+                          icon: Icon(Icons.add_circle_outline_rounded,
+                              color: titleColor, size: 28),
                           onPressed: () => pickMedia(),
                         ),
                         Expanded(
@@ -6000,32 +10874,45 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                             controller: _model.inputMensagemTextController,
                             focusNode: _model.inputMensagemFocusNode,
                             onChanged: (_) => setState(() {}),
+                            minLines: 1,
+                            maxLines: 4,
+                            textInputAction: TextInputAction.send,
+                            onFieldSubmitted: (_) => _sendChatMessage(),
+                            style: GoogleFonts.inter(
+                              color: HubMessagesTheme.textPrimary,
+                              fontSize: 15,
+                              height: 1.35,
+                            ),
                             decoration: InputDecoration(
                               hintText: 'Escreve uma mensagem...',
-                              hintStyle:
-                                  FlutterFlowTheme.of(context).labelMedium,
+                              hintStyle: HubMessagesTheme.body.copyWith(
+                                fontSize: 14,
+                                color: HubMessagesTheme.textMuted,
+                              ),
                               enabledBorder: OutlineInputBorder(
                                 borderSide: const BorderSide(
-                                    color: Color(0xFFE0E3E7), width: 2),
-                                borderRadius: BorderRadius.circular(25),
+                                  color: HubMessagesTheme.border,
+                                  width: 1.2,
+                                ),
+                                borderRadius: BorderRadius.circular(22),
                               ),
                               focusedBorder: OutlineInputBorder(
-                                borderSide: const BorderSide(
-                                    color: _kTeal, width: 2),
-                                borderRadius: BorderRadius.circular(25),
+                                borderSide: BorderSide(
+                                    color: titleColor, width: 1.5),
+                                borderRadius: BorderRadius.circular(22),
                               ),
                               filled: true,
-                              fillColor: const Color(0xFFF1F4F8),
+                              fillColor: HubMessagesTheme.surfaceElevated,
                               contentPadding:
-                                  const EdgeInsetsDirectional.fromSTEB(
-                                      20, 0, 20, 0),
+                                  const EdgeInsets.symmetric(
+                                      horizontal: 16, vertical: 12),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 8),
                         FlutterFlowIconButton(
-                          borderRadius: 19,
-                          buttonSize: 38,
+                          borderRadius: 22,
+                          buttonSize: 44,
                           fillColor:
                               ((_model.inputMensagemTextController?.text ?? '')
                                           .trim()
@@ -6036,57 +10923,11 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                                   : const Color(0xFFB7C1C8),
                           icon: const Icon(Icons.send_rounded,
                               color: Colors.white, size: 20),
-                          onPressed: () async {
-                            final text = (_model
-                                        .inputMensagemTextController?.text ??
-                                    '')
-                                .trim();
-                            if (text.runes.length < _kMinChatLetters) {
-                              if (!mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Escreve pelo menos 2 letras para enviar.',
-                                  ),
-                                ),
-                              );
-                              return;
-                            }
-                            final receiverId = _resolvedOtherUserId();
-                            if (receiverId == null || receiverId.isEmpty) {
-                              if (!mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Não foi possível identificar o destinatário.',
-                                  ),
-                                ),
-                              );
-                              return;
-                            }
-                            await ChatMessagesTable().insert({
-                              'sender_id': currentUserUid,
-                              'receiver_id': receiverId,
-                              'chat_id': widget.chatId,
-                              'text': text,
-                              'is_read': false,
-                              'is_reservation': false,
-                            });
-                            await ChatsTable().update(
-                              data: {
-                                'last_message': text,
-                                'last_message_time': DateTime.now()
-                                    .toUtc()
-                                    .toIso8601String(),
-                              },
-                              matchingRows: (rows) =>
-                                  rows.eqOrNull('id', widget.chatId),
-                            );
-                            _model.inputMensagemTextController?.clear();
-                            setState(() {});
-                          },
+                          onPressed: _sendChatMessage,
                         ),
                       ],
+                    ),
+                  ),
                     ),
                   ),
                 ),
@@ -6098,3 +10939,4 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     );
   }
 }
+

@@ -1,0 +1,90 @@
+name: Supabase PROD-only gate (310.2)
+
+on:
+  push:
+    branches: [master, main, 'cursor/**']
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  refuse-test-project:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Refuse hardcoded Supabase TEST defaults in client
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Client entry must not hardcode TEST URL as a live default.
+          if grep -nE "https://fxdknzrqjenzqcvnwqqq\.supabase\.co" lib/backend/supabase/supabase.dart \
+            | grep -vE "forbidden|FORBIDDEN|refuse|Recusado|isolated|TEST"; then
+            echo "::error::supabase.dart still wires TEST URL as an active default"
+            exit 1
+          fi
+          # Gate helpers must still name the forbidden ref (for refuse checks).
+          grep -q "fxdknzrqjenzqcvnwqqq" lib/backend/supabase/supabase.dart
+          grep -q "bpmpkzwnrbmuqnhgdscf" lib/backend/supabase/supabase.dart
+
+      - name: Refuse staging bypass flag identifiers in tool/lib
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Split needle so this workflow file itself is not a false positive.
+          NEEDLE_A="AllowDestructive"
+          NEEDLE_B="Staging"
+          NEEDLE_C="FLEABER_ALLOW_STAGING"
+          NEEDLE_D="_OPS"
+          if grep -nR "${NEEDLE_A}${NEEDLE_B}" --include='*.ps1' --include='*.dart' --include='*.example' --include='*.js' tool/ lib/; then
+            echo "::error::destructive-staging switch identifier must be fully purged from tool/lib"
+            exit 1
+          fi
+          if grep -nR "${NEEDLE_C}${NEEDLE_D}" --include='*.ps1' --include='*.dart' --include='*.example' --include='*.js' tool/ lib/; then
+            echo "::error::staging-ops env flag identifier must be fully purged from tool/lib"
+            exit 1
+          fi
+
+      - name: Deploy script PROD-only
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q "bpmpkzwnrbmuqnhgdscf" tool/deploy_edge_functions_safe.ps1
+          grep -q "bloqueado permanentemente" tool/deploy_edge_functions_safe.ps1
+          NEEDLE_A="AllowDestructive"
+          NEEDLE_B="Staging"
+          ! grep -q "${NEEDLE_A}${NEEDLE_B}" tool/deploy_edge_functions_safe.ps1
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Stub path dep flutter_webrtc (not in git; local-only vendored tree)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p third_party/flutter_webrtc/lib
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path('third_party/flutter_webrtc')
+          (root / 'pubspec.yaml').write_text(
+              'name: flutter_webrtc\n'
+              'description: CI stub for path dep missing from git\n'
+              'version: 0.0.0-ci-stub\n'
+              'publish_to: none\n'
+              'environment:\n'
+              '  sdk: ">=3.0.0 <4.0.0"\n'
+              '  flutter: ">=3.0.0"\n'
+              'dependencies:\n'
+              '  flutter:\n'
+              '    sdk: flutter\n',
+              encoding='utf-8',
+          )
+          (root / 'lib' / 'flutter_webrtc.dart').write_text('// CI stub\n', encoding='utf-8')
+          print('stubbed', root.resolve())
+          PY
+
+      - name: Unit gate tests
+        run: |
+          flutter pub get
+          flutter test test/fleaber_supabase_env_gate_test.dart test/fleaber_supabase_env_test.dart

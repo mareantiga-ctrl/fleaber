@@ -3,6 +3,7 @@ export '/pages/login/login_widget.dart' show LoginWidget;
 export '/pages/registo/registo_widget.dart' show RegistoWidget;
 export '/home_page/home_page_widget.dart' show HomePageWidget;
 export '/esqueci_senha/esqueci_senha_widget.dart' show EsqueciSenhaWidget;
+export '/nova_senha/nova_senha_widget.dart' show NovaSenhaWidget;
 export '/perfil_vendedor/perfil_vendedor_widget.dart' show PerfilVendedorWidget;
 export '/live_stream_vendor/live_stream_vendor_widget.dart'
     show LiveStreamVendorWidget;
@@ -25,6 +26,8 @@ export '/pages/bundle/descontos_conjuntos_widget.dart'
     show DescontosConjuntosWidget;
 export '/pages/bundle/criar_conjunto_page_widget.dart' show CriarConjuntoPageWidget;
 export '/pages/bundle/ver_conjunto_page_widget.dart' show VerConjuntoPageWidget;
+export '/pages/bundle/juntar_ao_premio_page_widget.dart'
+    show JuntarAoPremioPageWidget;
 export '/pages/vendedor/modo_ferias_page_widget.dart' show ModoFeriasPageWidget;
 export '/pages/vendedor/gestao_referencias_page_widget.dart'
     show GestaoReferenciasPageWidget;
@@ -48,6 +51,22 @@ export '/minhas_encomendas/minhas_encomendas_widget.dart'
     show MinhasEncomendasWidget;
 export '/wallet/wallet_page_widget.dart' show WalletPageWidget;
 export '/admin/admin_page_widget.dart' show AdminPageWidget;
+export '/admin/admin_live_director_page_widget.dart'
+    show AdminLiveDirectorPageWidget;
+export '/amazon_importer/amazon_importer_hub_page.dart'
+    show AmazonImporterHubPage;
+export '/amazon_importer/amazon_importer_import_page.dart'
+    show AmazonImporterImportPage;
+export '/amazon_importer/amazon_importer_catalog_page.dart'
+    show AmazonImporterCatalogPage;
+export '/amazon_importer/amazon_importer_product_page.dart'
+    show AmazonImporterProductPage;
+export '/amazon_importer/amazon_importer_research_page.dart'
+    show AmazonImporterResearchPage;
+export '/amazon_importer/amazon_importer_scan_page.dart'
+    show AmazonImporterScanPage;
+export '/amazon_importer/amazon_importer_review_page.dart'
+    show AmazonImporterReviewPage;
 export '/web/lives_web_dashboard_widget.dart' show LivesWebDashboardWidget;
 export '/legal/legal_hub_page_widget.dart' show LegalHubPageWidget;
 export '/legal/legal_document_page_widget.dart' show LegalDocumentPageWidget;

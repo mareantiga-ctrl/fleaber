@@ -1,0 +1,35 @@
+{
+  "tip_edge_mode_hits": [
+    "s: paidCents,               p_source: \"edge_stripe_api\",               p_stripe_livemode: session.livemode === true,               p_payload: {                 payment_status: session.payment_status, ",
+    "ured.\");     }      // ZIP 242 / RT-P1-03: default TEST via resolve — never raw STRIPE_SECRET_KEY alone.     const resolvedTest = resolveStripeSecretForMode(\"test\");     if (!resolvedTest.ok ||",
+    "        p_source: \"edge_stripe_api\",               p_stripe_livemode: session.livemode === true,               p_payload: {                 payment_"
+  ],
+  "host": "db.bpmpkzwnrbmuqnhgdscf.supabase.co:5432",
+  "settle_mode_bits": {
+    "livemode": false,
+    "verified_op": true,
+    "service_gate": true,
+    "cs_prefix": true
+  },
+  "has_verified": {
+    "len": 1387,
+    "livemode": false,
+    "snip": "CREATE OR REPLACE FUNCTION public.batata_stripe_has_verified_op(p_op_kind text, p_stripe_object_id text, p_order_id uuid DEFAULT NULL::uuid, p_tip_id uuid DEFAULT NULL::uuid, p_amount_cents integer DEFAULT NULL::integer, p_payout_key text DEFAULT NULL::text, p_attempt_id uuid DEFAULT NULL::uuid)\n RETURNS boolean\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\r\ndeclare\r\n  v_obj text := nullif(trim(coalesce(p_stripe_object_id, '')), '');\r\n  v_need_amount boolean;\r\nbegin\r\n  if v_obj is null or p_op_kind is null then\r\n    return false;\r\n  end if;\r\n\r\n  v_need_amount := p_op_kind in ('refund', 'tip_settle', 'payout_finish');\r\n  if v_need_amount and (p_amount_cents is null or p_amount_cents <= 0) then\r\n    return false;\r\n  end if;\r\n\r\n  return exists (\r\n    select 1\r\n    from public.batata_stripe_verified_ops v\r\n    where v.op_kind = p_op_kind\r\n      and v.s"
+  },
+  "bundle_confirm": {
+    "fail_closed_underpay": true,
+    "uses_total_eur_direct": true,
+    "snip_money": "xpected := greatest(v_sub - v_disc, 0);\n  -- Fail-closed underpay: never seal articles from hostile total_eur below catalog.\n  if coalesce(v_b.total_eur, 0) + 0.009 < v_expected then\n    return jsonb_build_object(\n      'ok', false,\n      'error', 'bundle_total_below_catalog',\n      'catalog_eur', v_expected,\n      'row_total_eur', v_b.total_eur\n    );\n  end if;\n  v_articles_cents := round(v_expected * 100)::int;\n\n  v_delivery := jsonb_build_obje"
+  },
+  "carrier_default_modality": {
+    "bare_no_delivery": 449,
+    "explicit_s2s": 299,
+    "delta": 150,
+    "note": "bare defaults shop_to_home per quote CASE else branch"
+  },
+  "pickup_routing_gap": {
+    "issue": "method pickup never matches %dpd%|%carrier%|%envio%|%transportadora% so never reads delivery_point_ref; shipping_cents always raises pickup_point_required",
+    "severity": "use method containing dpd/carrier/envio + modality shop_to_shop + ref",
+    "helpers_is_pickup_unused_by_quote": true
+  }
+}

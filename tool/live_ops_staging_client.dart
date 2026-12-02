@@ -302,22 +302,16 @@ class LiveOpsStagingClient {
   }
 }
 
+/// Mission 310.2: staging/TEST ops loader permanently refused.
+/// Staging-ops env bypass flag deleted — use [tool/live_ops_production.env].
 Map<String, String> loadLiveOpsStagingEnv([String? path]) {
-  final file = File(path ?? 'tool/live_ops_staging.env');
-  if (!file.existsSync()) {
-    throw StateError(
-      'Ficheiro ${file.path} em falta. Copia tool/live_ops_staging_env.example',
-    );
-  }
-  final out = <String, String>{};
-  for (final line in file.readAsLinesSync()) {
-    final t = line.trim();
-    if (t.isEmpty || t.startsWith('#')) continue;
-    final i = t.indexOf('=');
-    if (i < 1) continue;
-    out[t.substring(0, i).trim()] = t.substring(i + 1).trim();
-  }
-  return out;
+  throw StateError(
+    'Mission 310.2: loadLiveOpsStagingEnv permanently refused. '
+    'Staging-ops bypass flag deleted. Supabase TEST '
+    '(fxdknzrqjenzqcvnwqqq) is isolated. Use tool/live_ops_production.env '
+    '(bpmpkzwnrbmuqnhgdscf). Stripe TEST ≠ Supabase TEST. '
+    'path=${path ?? 'tool/live_ops_staging.env'}',
+  );
 }
 
 /// Raiz do projeto: `https://xxx.supabase.co` (sem `/rest/v1`).

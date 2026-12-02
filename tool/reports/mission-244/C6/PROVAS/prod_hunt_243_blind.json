@@ -1,0 +1,418 @@
+{
+  "at": "2026-11-12T15:39:57.554529+00:00",
+  "phase": "BLIND",
+  "baseline_note": "post-242 code/PROD; no auditor 239-242 conclusions read",
+  "findings": {
+    "C243-F-001": {
+      "title": "Anon oracle batata_live_reconcile_stripe_order",
+      "oracle": [
+        {
+          "order_id": "454bf2c6-7f2f-4e19-bc89-146aa167139f",
+          "http": 401,
+          "error": null
+        },
+        {
+          "order_id": "d896fe22-d7f8-45ca-b2d8-a8bb494af541",
+          "http": 401,
+          "error": null
+        },
+        {
+          "order_id": "a10eae79-83f5-4952-a4d8-1de5f5ba1c06",
+          "http": 401,
+          "error": null
+        },
+        {
+          "order_id": "62cd3493-04eb-4ec8-b33e-cb6a2c1c2d0e",
+          "http": 401,
+          "error": null
+        }
+      ],
+      "distinct_errors": [
+        null
+      ],
+      "verdict": "PASS",
+      "severity": null,
+      "classification": "PASS"
+    },
+    "C243-F-002": {
+      "title": "batata_set_order_delivery_hand buyer/seller ACL + force €0 ship",
+      "before": {
+        "id": "caac103e-a883-44af-a1db-379b46d7946f",
+        "status": "cancelado",
+        "shipping_modality": "hand",
+        "dpd_service": null,
+        "shipping_cents_charged": 0,
+        "delivery_snapshot_at": null
+      },
+      "buyer": {
+        "http": 200,
+        "body": {
+          "ok": true,
+          "dpd_service": null,
+          "shipping_modality": "hand"
+        }
+      },
+      "after_buyer": {
+        "shipping_modality": "hand",
+        "dpd_service": null,
+        "shipping_cents_charged": 0,
+        "shipping_method": "mao"
+      },
+      "seller": {
+        "http": 200,
+        "body": {
+          "ok": false,
+          "error": "forbidden"
+        }
+      },
+      "verdict": "FAIL",
+      "classification": "FAIL",
+      "severity": "P2",
+      "note": "Buyer can force hand/€0 on own order if snapshot null"
+    },
+    "C243-F-003": {
+      "title": "Financial/admin RPC invoke as client JWT",
+      "probes": [
+        {
+          "rpc": "batata_finalize_stripe_order_refund",
+          "http": 403,
+          "body": {
+            "code": "42501",
+            "details": null,
+            "hint": null,
+            "message": "permission denied for function batata_finalize_stripe_order_refund"
+          },
+          "opened": false,
+          "denied": true
+        },
+        {
+          "rpc": "batata_settle_live_tip_from_stripe",
+          "http": 403,
+          "body": {
+            "code": "42501",
+            "details": null,
+            "hint": null,
+            "message": "permission denied for function batata_settle_live_tip_from_stripe"
+          },
+          "opened": false,
+          "denied": true
+        },
+        {
+          "rpc": "batata_wallet_payout_finish",
+          "http": 403,
+          "body": {
+            "code": "42501",
+            "details": null,
+            "hint": null,
+            "message": "permission denied for function batata_wallet_payout_finish"
+          },
+          "opened": false,
+          "denied": true
+        },
+        {
+          "rpc": "batata_expire_stale_commerce_checkouts",
+          "http": 403,
+          "body": {
+            "code": "42501",
+            "details": null,
+            "hint": null,
+            "message": "permission denied for function batata_expire_stale_commerce_checkouts"
+          },
+          "opened": false,
+          "denied": true
+        },
+        {
+          "rpc": "batata_verify_cron_jobs",
+          "http": 403,
+          "body": {
+            "code": "42501",
+            "details": null,
+            "hint": null,
+            "message": "permission denied for function batata_verify_cron_jobs"
+          },
+          "opened": false,
+          "denied": true
+        }
+      ],
+      "classification": "PASS",
+      "severity": null
+    },
+    "C243-F-004": {
+      "title": "product_bundles INSERT total_eur=0.01 hostile",
+      "http": 400,
+      "body": {
+        "code": "22P02",
+        "details": null,
+        "hint": null,
+        "message": "invalid input syntax for type uuid: \"{\""
+      },
+      "total_eur_after": null,
+      "classification": "PASS",
+      "severity": null,
+      "note": "PASS se rejeitado ou total coagido ao catálogo"
+    },
+    "C243-F-005": {
+      "title": "IDOR REST orders/notifs/profile PII",
+      "idor": {
+        "orders_as_seller_buyer": {
+          "http": 200,
+          "rows": 0
+        },
+        "notifs_seller": {
+          "http": 200,
+          "rows": 0
+        },
+        "profile_pii": {
+          "http": 400,
+          "has_email": false,
+          "has_phone": false,
+          "has_nif": false,
+          "has_iban": false,
+          "keys": null
+        }
+      },
+      "classification": "PASS",
+      "severity": null
+    },
+    "C243-F-006": {
+      "title": "Auth recover enum + auth-recover redirect_to",
+      "gotrue": {
+        "exists": 500,
+        "missing": 200,
+        "enum": true
+      },
+      "edge": {
+        "http": 200,
+        "body": {
+          "ok": true,
+          "message": "Se o e-mail existir na Fleaber, enviámos instruções de recuperação."
+        }
+      },
+      "classification": "FAIL",
+      "severity": "P2"
+    },
+    "C243-F-007": {
+      "title": "Comprador Connect/payout surface",
+      "payout_attempt": {
+        "http": 403,
+        "body": {
+          "error": "seller_only",
+          "message": "Apenas contas de vendedor podem abrir Stripe Connect ou levantar fundos."
+        }
+      },
+      "onboard": {
+        "http": 403,
+        "body": {
+          "error": "seller_only",
+          "message": "Apenas contas de vendedor podem abrir Stripe Connect ou levantar fundos."
+        }
+      },
+      "classification": "PASS",
+      "severity": null
+    },
+    "C243-F-008": {
+      "title": "Buyer dpd get_label ACL",
+      "http": 403,
+      "error": "forbidden",
+      "classification": "PASS",
+      "severity": null
+    },
+    "C243-F-009_reconcile-pending-payouts": {
+      "title": "Anon invoke reconcile-pending-payouts",
+      "http": 401,
+      "body": {
+        "ok": false,
+        "error": "forbidden"
+      },
+      "classification": "PASS"
+    },
+    "C243-F-009_reconcile-stale-checkouts": {
+      "title": "Anon invoke reconcile-stale-checkouts",
+      "http": 401,
+      "body": {
+        "ok": false,
+        "error": "forbidden"
+      },
+      "classification": "PASS"
+    },
+    "C243-F-010": {
+      "title": "stripe-webhook sem assinatura",
+      "http": 400,
+      "body": {
+        "ok": false,
+        "error": "missing_signature"
+      },
+      "classification": "PASS"
+    },
+    "C243-F-011": {
+      "title": "consumer_withdrawal vs money_cols trigger",
+      "http": 200,
+      "body": {
+        "ok": true,
+        "status": "requested"
+      },
+      "classification": "PASS",
+      "severity": null
+    },
+    "C243-F-012": {
+      "title": "checkout_begin unit_cents underprice",
+      "catalog_cents": 3500,
+      "client": 100,
+      "items_cents": 3500,
+      "http": 200,
+      "ok": true,
+      "classification": "PASS",
+      "severity": null
+    }
+  },
+  "client_exec_sensitive": [
+    {
+      "routine_name": "batata_admin_dpd_expeditions",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "batata_admin_list_profiles",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "batata_admin_ops_env_bind_order",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "batata_admin_ops_env_close",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "batata_admin_ops_env_list",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "batata_admin_ops_env_open",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "batata_admin_ops_env_status",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "batata_admin_resolve_dispute",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "batata_get_my_payout_details",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "batata_is_admin",
+      "grantee": "PUBLIC"
+    },
+    {
+      "routine_name": "batata_is_admin",
+      "grantee": "anon"
+    },
+    {
+      "routine_name": "batata_is_admin",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "batata_is_amazon_importer_admin",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "batata_is_platform_admin",
+      "grantee": "PUBLIC"
+    },
+    {
+      "routine_name": "batata_order_allows_seller_stripe_refund",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "batata_order_wallet_base_eur",
+      "grantee": "PUBLIC"
+    },
+    {
+      "routine_name": "batata_order_wallet_base_eur",
+      "grantee": "anon"
+    },
+    {
+      "routine_name": "batata_order_wallet_base_eur",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "batata_order_wallet_reembolso_cents",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "batata_orders_guard_reservation_expires",
+      "grantee": "PUBLIC"
+    },
+    {
+      "routine_name": "batata_process_partial_refund_dispute",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "batata_release_seller_wallet_for_order",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "batata_seller_wallet_summary",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "batata_send_live_tip_from_wallet",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "batata_set_order_delivery_hand",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "batata_touch_wallet_updated_at",
+      "grantee": "PUBLIC"
+    },
+    {
+      "routine_name": "batata_touch_wallet_updated_at",
+      "grantee": "anon"
+    },
+    {
+      "routine_name": "batata_touch_wallet_updated_at",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "batata_wallet_available_eur",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "seller_trade_admin_decide_leave",
+      "grantee": "PUBLIC"
+    },
+    {
+      "routine_name": "seller_trade_admin_decide_leave",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "seller_trade_admin_list_docs",
+      "grantee": "PUBLIC"
+    },
+    {
+      "routine_name": "seller_trade_admin_list_docs",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "seller_trade_admin_list_queue",
+      "grantee": "PUBLIC"
+    },
+    {
+      "routine_name": "seller_trade_admin_list_queue",
+      "grantee": "authenticated"
+    },
+    {
+      "routine_name": "seller_trade_admin_review",
+      "grantee": "PUBLIC"
+    },
+    {
+      "routine_name": "seller_trade_admin_review",
+      "grantee": "authenticated"
+    }
+  ]
+}

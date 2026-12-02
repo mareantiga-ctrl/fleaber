@@ -15,6 +15,7 @@ class LiveRoomMessage {
     this.tipAmountEur,
     this.tipId,
     this.createdAt,
+    this.channel = 'fleaber',
   });
 
   final String id;
@@ -25,6 +26,10 @@ class LiveRoomMessage {
   final double? tipAmountEur;
   final String? tipId;
   final DateTime? createdAt;
+  /// `fleaber` | `hub` | `facebook`
+  final String channel;
+
+  bool get isFromFacebook => channel.trim().toLowerCase() == 'facebook';
 
   static LiveRoomMessage fromRow(Map<String, dynamic> row) {
     final kindRaw = (row['kind'] as String?)?.trim() ?? 'chat';
@@ -35,6 +40,7 @@ class LiveRoomMessage {
     } else if (amount is String) {
       tipAmount = double.tryParse(amount.replaceAll(',', '.'));
     }
+    final ch = (row['channel'] as String?)?.trim().toLowerCase();
     return LiveRoomMessage(
       id: row['id']?.toString() ?? '',
       kind: kindRaw == 'tip'
@@ -50,11 +56,17 @@ class LiveRoomMessage {
       createdAt: row['created_at'] != null
           ? DateTime.tryParse(row['created_at'].toString())?.toLocal()
           : null,
+      channel: (ch == 'facebook' || ch == 'hub' || ch == 'fleaber')
+          ? ch!
+          : 'fleaber',
     );
   }
 }
 
 /// Chat + presença de espectadores num directo (Supabase Realtime).
+///
+/// Leitura: autenticado → `live_messages`; anónimo (Hub/Lab) →
+/// `hub_live_messages_public` (RLS revoga `live_messages` a anon).
 class LiveRoomService {
   LiveRoomService(this.liveId);
 
@@ -74,6 +86,12 @@ class LiveRoomService {
       _messagesController.stream;
   Stream<int> get viewerCountStream => _viewerCountController.stream;
 
+  /// Anónimo não vê `live_messages` (revoke + policy auth-only).
+  bool get _readPublicView => currentUserUid.isEmpty;
+
+  String get _messagesTable =>
+      _readPublicView ? 'hub_live_messages_public' : 'live_messages';
+
   Future<void> start() async {
     if (liveId.isEmpty) return;
     await _loadInitial();
@@ -84,7 +102,9 @@ class LiveRoomService {
       unawaited(_pingPresence());
     });
     _refreshTimer?.cancel();
-    _refreshTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+    // Anónimo: sem Realtime útil → poll mais curto; auth: Realtime + 8s backup.
+    final refreshSec = _readPublicView ? 3 : 8;
+    _refreshTimer = Timer.periodic(Duration(seconds: refreshSec), (_) {
       unawaited(refreshMessages());
     });
   }
@@ -102,25 +122,52 @@ class LiveRoomService {
     await _viewerCountController.close();
   }
 
+  Future<List<LiveRoomMessage>> _queryMessages({
+    required bool ascending,
+    int limit = 600,
+    String? olderThanIso,
+  }) async {
+    Future<List<LiveRoomMessage>> fromTable(String table) async {
+      var q = SupaFlow.client.from(table).select().eq('live_id', liveId);
+      if (olderThanIso != null) {
+        q = q.lt('created_at', olderThanIso);
+      }
+      final rows =
+          await q.order('created_at', ascending: ascending).limit(limit);
+      return (rows as List)
+          .map((e) => LiveRoomMessage.fromRow(Map<String, dynamic>.from(e)))
+          .where((m) => m.id.isNotEmpty)
+          .toList();
+    }
+
+    try {
+      return await fromTable(_messagesTable);
+    } catch (_) {
+      if (_messagesTable != 'hub_live_messages_public') {
+        try {
+          return await fromTable('hub_live_messages_public');
+        } catch (_) {}
+      }
+      return const [];
+    }
+  }
+
   Future<void> _loadInitial() async {
-    final rows = await SupaFlow.client
-        .from('live_messages')
-        .select()
-        .eq('live_id', liveId)
-        .order('created_at', ascending: true)
-        .limit(600);
-    messages
-      ..clear()
-      ..addAll(
-        (rows as List)
-            .map((e) => LiveRoomMessage.fromRow(Map<String, dynamic>.from(e)))
-            .where((m) => m.id.isNotEmpty),
-      );
-    _hasMoreOlder = messages.length >= 600;
-    _emitMessages();
+    try {
+      final batch = await _queryMessages(ascending: true, limit: 600);
+      messages
+        ..clear()
+        ..addAll(batch);
+      _hasMoreOlder = messages.length >= 600;
+      _emitMessages();
+    } catch (_) {
+      // View/tabela em falta ou rede — refresh periódico tenta de novo.
+    }
   }
 
   void _subscribe() {
+    // Realtime em `live_messages` só entrega a clientes com SELECT (auth).
+    // Anónimo depende do poll via `hub_live_messages_public`.
     _channel = SupaFlow.client
         .channel('live_room:$liveId')
         .onPostgresChanges(
@@ -183,7 +230,7 @@ class LiveRoomService {
     final uid = userId.trim();
     if (uid.isEmpty) return 'Utilizador';
     try {
-      final rows = await ProfilesTable().queryRows(
+      final rows = await ProfilesDirectoryTable().queryRows(
         queryFn: (q) => q.eqOrNull('id', uid),
         limit: 1,
       );
@@ -248,17 +295,11 @@ class LiveRoomService {
         _hasMoreOlder = false;
         return;
       }
-      final rows = await SupaFlow.client
-          .from('live_messages')
-          .select()
-          .eq('live_id', liveId)
-          .lt('created_at', oldest.toUtc().toIso8601String())
-          .order('created_at', ascending: false)
-          .limit(120);
-      final batch = (rows as List)
-          .map((e) => LiveRoomMessage.fromRow(Map<String, dynamic>.from(e)))
-          .where((m) => m.id.isNotEmpty)
-          .toList();
+      final batch = await _queryMessages(
+        ascending: false,
+        limit: 120,
+        olderThanIso: oldest.toUtc().toIso8601String(),
+      );
       if (batch.isEmpty) {
         _hasMoreOlder = false;
         return;
@@ -287,20 +328,12 @@ class LiveRoomService {
   Future<void> refreshMessages() async {
     if (liveId.isEmpty) return;
     try {
-      final rows = await SupaFlow.client
-          .from('live_messages')
-          .select()
-          .eq('live_id', liveId)
-          .order('created_at', ascending: true)
-          .limit(600);
-      final next = (rows as List)
-          .map((e) => LiveRoomMessage.fromRow(Map<String, dynamic>.from(e)))
-          .where((m) => m.id.isNotEmpty)
-          .toList();
+      final next = await _queryMessages(ascending: true, limit: 600);
       if (next.length != messages.length ||
           (next.isNotEmpty &&
               messages.isNotEmpty &&
-              next.last.id != messages.last.id)) {
+              next.last.id != messages.last.id) ||
+          (next.isNotEmpty && messages.isEmpty)) {
         messages
           ..clear()
           ..addAll(next);

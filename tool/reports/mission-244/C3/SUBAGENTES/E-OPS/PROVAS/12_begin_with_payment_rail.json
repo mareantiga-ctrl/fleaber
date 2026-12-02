@@ -1,0 +1,99 @@
+{
+  "product_id": "bd82c61c-a384-4f35-9325-d5351ab6953f",
+  "begin_def_head": "CREATE OR REPLACE FUNCTION public.batata_commerce_checkout_begin(p_lines jsonb, p_shipping_method text, p_payment_rail text, p_delivery jsonb DEFAULT '{}'::jsonb, p_live_id uuid DEFAULT NULL::uuid, p_client_idempotency_key text DEFAULT NULL::text, p_confirm_remainder boolean DEFAULT false, p_guest_token text DEFAULT NULL::text)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public', 'extensions'\nAS $function$\ndeclare\n  v_actor jsonb;\n  v_buyer uuid;\n  v_guest uuid;\n  v_mode text;\n  v_rail text := lower(trim(coalesce(p_payment_rail, '')));\n  v_ceiling interval;\n  v_attempt public.commerce_checkout_attempts%rowtype;\n  v_reval jsonb;\n  v_lines jsonb;\n  v_line jsonb;\n  v_seller uuid;\n  v_ship_cents int;\n  v_items_cents int := 0;\n  v_prot_cents int;\n  v_total_cents int;\n  v_expires timestamptz;\n  v_order_ids uuid[] := array[]::uuid[];\n  v_product_ids uuid[] := array[]::uuid[];\n  v_pid uuid;\n  v_liid uuid;\n  v_req_id uuid;\n  v_qty int;\n  v_unit_cents int;\n  v_line_cents int;\n  v_check jsonb;\n  v_guaranteed boolean;\n  v_order_id uuid;\n  v_hold_id uuid;\n  v_excl_orders uuid[];\n  v_pm text;\n  v_sync jsonb;\n  v_existing uuid;\n  v_snap_at timestamptz;\n  v_lock_row record;\n  v_line_live_id uuid;\n  v_idem text := nullif(trim(coalesce(p_client_idempotency_key, '')), '');\nbegin\n\n  -- ZIP207: begin pode selar checkout_attempt_id / contratos apesar de JWT authenticated\n  perform set_config('batata.allow_internal_order_cols', '1', true);\n\n  -- ZIP208C: rejeitar rails externos (APK antiga / PostgREST)\n  if lower(trim(coalesce(p_payment_rail, ''))) is distinct from 'stripe' then\n    return jsonb_build_object(\n      'ok', false,\n      'error', 'off_platform_disabled',\n      'message', 'Pagamento fora da Fleaber já não está disponível.'\n    );\n  end if;\n\nv_actor := public.batata_commerce_resolve_checkout_actor(p_guest_token);\n  if coalesce((v_actor->>'ok')::boolean, false) is not true then\n    return v_actor;\n  end if;\n  v_mode := v_actor->>'mode';\n  v_buyer := nullif(v_actor->>'buyer_id', '')::uuid;\n  v_guest := nullif(v_actor->>'guest_session_id', '')::uuid;\n  if v_buyer is null and v_guest is null then\n    return jsonb_build_object('ok', false, 'error', 'identity_required');\n  end if;\n  -- Phase 6.5.1: gate on original client lines (before revalidate can alter them)\n  for v_line in select * from jsonb_array_elements(coalesce(p_lines, '[]'::jsonb))\n  loop\n    v_req_id := nullif(trim(coalesce(v_line->>'reservation_request_id', '')), '')::uuid;\n    if v",
+  "rail_literals_guess": [
+    "stripe",
+    "wallet",
+    "card",
+    "cpi",
+    "payment_intent",
+    "checkout"
+  ],
+  "begin_rest_by_rail": {
+    "stripe": {
+      "http": 200,
+      "body": {
+        "ok": true,
+        "mode": "authenticated",
+        "status": "payment_processing",
+        "order_ids": [
+          "9e6dde59-0b38-45e5-976b-18e7cb7ae8d9"
+        ],
+        "expires_at": "2026-11-12T16:14:46.061868+00:00",
+        "items_cents": 1500,
+        "total_cents": 1640,
+        "payment_rail": "stripe",
+        "shipping_cents": 0,
+        "checkout_attempt_id": "4f8696be-e773-4530-9c3b-b73ebc140dcb",
+        "protection_fee_cents": 140
+      }
+    }
+  },
+  "begin_success": {
+    "rail": "stripe",
+    "http": 200,
+    "body": {
+      "ok": true,
+      "mode": "authenticated",
+      "status": "payment_processing",
+      "order_ids": [
+        "9e6dde59-0b38-45e5-976b-18e7cb7ae8d9"
+      ],
+      "expires_at": "2026-11-12T16:14:46.061868+00:00",
+      "items_cents": 1500,
+      "total_cents": 1640,
+      "payment_rail": "stripe",
+      "shipping_cents": 0,
+      "checkout_attempt_id": "4f8696be-e773-4530-9c3b-b73ebc140dcb",
+      "protection_fee_cents": 140
+    }
+  },
+  "sql_begin": {
+    "ok": true,
+    "v": {
+      "ok": true,
+      "mode": "authenticated",
+      "status": "payment_processing",
+      "order_ids": [
+        "6675c51e-5761-489c-b899-eddc2de94d43"
+      ],
+      "expires_at": "2026-11-12T16:14:46.30068+00:00",
+      "items_cents": 1500,
+      "total_cents": 1640,
+      "payment_rail": "stripe",
+      "shipping_cents": 0,
+      "checkout_attempt_id": "d30efb81-d6bf-49a7-aff2-21acafd29a1c",
+      "protection_fee_cents": 140
+    }
+  },
+  "quote_hand": {
+    "http": 200,
+    "body": 0
+  },
+  "refund_refined": {
+    "['order_id']": {
+      "http": 404,
+      "body": {
+        "ok": false,
+        "error": "Encomenda não encontrada."
+      },
+      "platform_404": false
+    },
+    "['p_order_id']": {
+      "http": 400,
+      "body": {
+        "ok": false,
+        "error": "order_id required"
+      },
+      "platform_404": false
+    },
+    "[]": {
+      "http": 400,
+      "body": {
+        "ok": false,
+        "error": "order_id required"
+      },
+      "platform_404": false
+    }
+  }
+}

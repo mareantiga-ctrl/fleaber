@@ -1,0 +1,44 @@
+---
+description: Manifesto permanente de integridade App/Hub/Git/BD/Edge — obrigatório em todas as missões
+alwaysApply: true
+---
+
+# Manifesto permanente de integridade (desde Missão 308.2)
+
+O Master Control **não aceita** entregas com divergências inexplicadas entre código, Git, APK, Hub, BD e Edge Functions.
+
+## Obrigação em TODAS as missões
+
+Actualizar o manifesto de integridade em **três momentos**:
+
+1. **Início** da missão (baseline)
+2. **Antes da publicação** (APK / Hub / Edges / migrações)
+3. **Encerramento** (versões efectivas + hashes)
+
+Local canónico: `tool/reports/mission-NNNN/INTEGRITY_MANIFEST.md` (ou sucessor). Template: `tool/reports/INTEGRITY_MANIFEST_TEMPLATE.md`.
+
+## Conteúdo mínimo do manifesto
+
+- Missão e baseline anterior
+- Branch e commit efectivos (confirmar ou justificar desvio vs commit anunciado)
+- Estado do Git (tracked / untracked relevantes / justificação)
+- Ficheiros relevantes fora do Git e justificação
+- Hashes do código usado nos builds
+- Versão + SHA256 do APK; versão instalada no TCL
+- Versão + hashes relevantes do Hub publicado
+- Migrações aplicadas
+- Edge Functions publicadas e **correspondência com o repositório**
+- Flags operacionais (Stripe TEST, DPD OFF, ship_by OFF, NO-GO)
+- Alterações à matriz vs entrega anterior
+- Findings abertos
+- Localização dos backups recuperáveis
+
+## Regras anti-drift Edge
+
+- Nunca publicar `stripe-webhook`, `refund-order` ou `create-connect-account` a partir de um stub local.
+- Antes de deploy dessas funções: correr `tool/reports/mission-308.2/A1/tests/webhook_drift_guard.ps1` (ou sucessor) — repo deve igualar PROD (ou PROD deve ser actualizado conscientemente a partir de um tree completo).
+- Se o repo estiver atrás de PROD: **sincronizar Git a partir de PROD** (commit), não sobrescrever PROD com stub.
+
+## Continuidade
+
+Não é necessário repetir reconciliação integral quando existir continuidade verificável (mesmo commit/build + manifesto anterior intacto). Qualquer divergência nova deve ser explicada no manifesto.

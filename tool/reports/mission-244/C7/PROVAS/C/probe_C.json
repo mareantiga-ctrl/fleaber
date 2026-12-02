@@ -1,0 +1,237 @@
+{
+  "domain": "C",
+  "host": "db.bpmpkzwnrbmuqnhgdscf.supabase.co:5432",
+  "quote": {
+    "len": 3354,
+    "has_is_hand": false,
+    "has_is_pickup": false,
+    "pickup_point_required": true,
+    "hand_early_return": true
+  },
+  "helper_batata_shipping_method_is_hand": {
+    "exists": true,
+    "snip": "CREATE OR REPLACE FUNCTION public.batata_shipping_method_is_hand(p_method text)\n RETURNS boolean\n LANGUAGE sql\n IMMUTABLE\nAS $function$\n  select lower(trim(coalesce(p_method, ''))) in (\n    'hand', 'mao', 'mão',\n    'entrega_mao', 'entrega_mão',\n    'entrega em mao', 'entrega em mão',\n    'entrega em mão (€0.00)', 'entrega em mao (€0.00)',\n    'entrega em mão (0,00 €)', 'entrega em mao (0,00 €)'\n  );\n$function$\n"
+  },
+  "helper_batata_shipping_method_is_pickup": {
+    "exists": true,
+    "snip": "CREATE OR REPLACE FUNCTION public.batata_shipping_method_is_pickup(p_method text)\n RETURNS boolean\n LANGUAGE sql\n IMMUTABLE\nAS $function$\n  select\n    lower(trim(coalesce(p_method, ''))) in (\n      'pickup', 'levantamento', 'dpd_pickup', 'shop_to_shop', 's2s', 'pudo',\n      'recolha', 'ponto de recolha', 'ponto_recolha'\n    )\n    or lower(trim(coalesce(p_method, ''))) like '%pickup%'\n    or lower(trim(coalesce(p_method, ''))) like '%levantamento%'\n    or lower(trim(coalesce(p_method, ''))) like "
+  },
+  "helper_batata_commerce_shipping_cents": {
+    "exists": true,
+    "snip": "CREATE OR REPLACE FUNCTION public.batata_commerce_shipping_cents(p_method text)\n RETURNS integer\n LANGUAGE plpgsql\n IMMUTABLE\nAS $function$\ndeclare\n  m text := lower(trim(coalesce(p_method, '')));\nbegin\n  if m = '' then\n    raise exception 'invalid_shipping_method' using errcode = '22023';\n  end if;\n\n  -- Entrega em mão apenas\n  if m in (\n    'hand', 'mao', 'mão', 'entrega_mao', 'entrega_mão',\n    'entrega em mao', 'entrega em mão',\n    'entrega em mão (€0.00)', 'entrega em mao (€0.00)'\n  ) then"
+  },
+  "skus": {
+    "weightless": "bac5ff5c-2dc2-4475-8675-38d1e0e7130d",
+    "heavy": {
+      "id": "a0923bc9-65c8-4b72-acc8-84e0c66145a3",
+      "kg": 7.007
+    }
+  },
+  "heavy_matrix": {
+    "pickup": {
+      "bare": {
+        "error": "pickup_point_required"
+      },
+      "s2s": {
+        "error": "pickup_point_required"
+      },
+      "s2h": {
+        "error": "pickup_point_required"
+      }
+    },
+    "Pickup": {
+      "bare": {
+        "error": "pickup_point_required"
+      },
+      "s2s": {
+        "error": "pickup_point_required"
+      },
+      "s2h": {
+        "error": "pickup_point_required"
+      }
+    },
+    "levantamento": {
+      "bare": {
+        "error": "pickup_point_required"
+      },
+      "s2s": {
+        "error": "pickup_point_required"
+      },
+      "s2h": {
+        "error": "pickup_point_required"
+      }
+    },
+    "hand": {
+      "bare": {
+        "cents": 0
+      },
+      "s2s": {
+        "cents": 0
+      },
+      "s2h": {
+        "cents": 0
+      }
+    },
+    "mão": {
+      "bare": {
+        "cents": 0
+      },
+      "s2s": {
+        "cents": 0
+      },
+      "s2h": {
+        "cents": 0
+      }
+    },
+    "entrega em mão": {
+      "bare": {
+        "cents": 0
+      },
+      "s2s": {
+        "cents": 0
+      },
+      "s2h": {
+        "cents": 0
+      }
+    },
+    "carrier": {
+      "bare": {
+        "cents": 899
+      },
+      "s2s": {
+        "cents": 499
+      },
+      "s2h": {
+        "cents": 899
+      }
+    },
+    "DPD": {
+      "bare": {
+        "cents": 899
+      },
+      "s2s": {
+        "cents": 499
+      },
+      "s2h": {
+        "cents": 899
+      }
+    },
+    "Envio Transportadora (DPD)": {
+      "bare": {
+        "cents": 899
+      },
+      "s2s": {
+        "cents": 499
+      },
+      "s2h": {
+        "cents": 899
+      }
+    },
+    "transportadora": {
+      "bare": {
+        "cents": 899
+      },
+      "s2s": {
+        "cents": 499
+      },
+      "s2h": {
+        "cents": 899
+      }
+    }
+  },
+  "weightless_matrix": {
+    "pickup": {
+      "bare": {
+        "error": "pickup_point_required"
+      },
+      "s2s": {
+        "error": "pickup_point_required"
+      }
+    },
+    "hand": {
+      "bare": {
+        "cents": 0
+      },
+      "s2s": {
+        "cents": 0
+      }
+    },
+    "carrier": {
+      "bare": {
+        "error": "1 artigo(s) sem peso/escalão"
+      },
+      "s2s": {
+        "error": "1 artigo(s) sem peso/escalão"
+      }
+    },
+    "DPD": {
+      "bare": {
+        "error": "1 artigo(s) sem peso/escalão"
+      },
+      "s2s": {
+        "error": "1 artigo(s) sem peso/escalão"
+      }
+    },
+    "levantamento": {
+      "bare": {
+        "error": "pickup_point_required"
+      },
+      "s2s": {
+        "error": "pickup_point_required"
+      }
+    }
+  },
+  "override_spoof": {
+    "cents": 499
+  },
+  "weight_spoof_flags": {
+    "cents": 499
+  },
+  "orders_dpd_checks": [
+    {
+      "name": "orders_dpd_service_chk",
+      "def": "CHECK (((dpd_service IS NULL) OR (dpd_service = ANY (ARRAY['shop_to_shop'::text, 'shop_to_home'::text]))))"
+    },
+    {
+      "name": "orders_ops_dpd_mode_chk",
+      "def": "CHECK ((ops_dpd_mode = ANY (ARRAY['qa'::text, 'commercial'::text])))"
+    }
+  ],
+  "paid_zero_ship_suspicious": [
+    {
+      "oid": "670b81ab",
+      "method": "Envio Transportadora (€3.50)",
+      "ship": null,
+      "paid": 3589,
+      "status": "pago"
+    },
+    {
+      "oid": "44d5a209",
+      "method": "Envio Transportadora (€3.50)",
+      "ship": null,
+      "paid": 3196,
+      "status": "pago"
+    },
+    {
+      "oid": "05ab110e",
+      "method": "carrier",
+      "ship": null,
+      "paid": 1955,
+      "status": "pago"
+    },
+    {
+      "oid": "be47a420",
+      "method": "carrier",
+      "ship": null,
+      "paid": 3793,
+      "status": "pago"
+    },
+    {
+      "oid": "8481dc35",
+      "method": "carrier",
+      "ship": null,
+      "paid": 2522,
+      "status": "pago"
+    }
+  ]
+}

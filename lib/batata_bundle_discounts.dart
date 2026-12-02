@@ -129,10 +129,81 @@ Future<void> saveSellerBundleDiscounts({
   await SupaFlow.client.from('seller_bundle_discounts').upsert(payload);
 }
 
-double bundleSubtotal(List<ProductsRow> products) {
+typedef BundleProductQuantities = Map<String, int>;
+
+BundleProductQuantities defaultBundleQuantities(List<ProductsRow> products) {
+  final out = <String, int>{};
+  for (final p in products) {
+    final id = p.id?.trim();
+    if (id != null && id.isNotEmpty) out[id] = 1;
+  }
+  return out;
+}
+
+int bundleQuantityForProduct(
+  BundleProductQuantities quantities,
+  ProductsRow product,
+) {
+  final id = product.id?.trim();
+  if (id == null || id.isEmpty) return 1;
+  return (quantities[id] ?? 1).clamp(1, 999);
+}
+
+int bundleTotalItemCount(
+  List<ProductsRow> products,
+  BundleProductQuantities quantities,
+) {
+  var count = 0;
+  for (final p in products) {
+    count += bundleQuantityForProduct(quantities, p);
+  }
+  return count;
+}
+
+BundleProductQuantities parseBundleQuantitiesFromPayload(
+  dynamic raw,
+  List<ProductsRow> products,
+) {
+  final defaults = defaultBundleQuantities(products);
+  if (raw is! Map) return defaults;
+  final out = Map<String, int>.from(defaults);
+  raw.forEach((key, value) {
+    final id = key.toString().trim();
+    if (id.isEmpty) return;
+    final qty = value is int ? value : int.tryParse('$value');
+    if (qty != null && qty > 0) out[id] = qty.clamp(1, 999);
+  });
+  return out;
+}
+
+/// Formato rota: `productId:qty,productId:qty`.
+BundleProductQuantities parseBundleQuantitiesCsv(String? csv) {
+  final out = <String, int>{};
+  if (csv == null || csv.trim().isEmpty) return out;
+  for (final part in csv.split(',')) {
+    final pair = part.trim().split(':');
+    if (pair.length != 2) continue;
+    final id = pair[0].trim();
+    final qty = int.tryParse(pair[1].trim());
+    if (id.isNotEmpty && qty != null && qty > 0) out[id] = qty.clamp(1, 999);
+  }
+  return out;
+}
+
+String encodeBundleQuantitiesCsv(BundleProductQuantities quantities) {
+  return quantities.entries.map((e) => '${e.key}:${e.value}').join(',');
+}
+
+double bundleSubtotal(
+  List<ProductsRow> products, {
+  BundleProductQuantities? quantitiesByProductId,
+}) {
   var sum = 0.0;
   for (final p in products) {
-    sum += p.price ?? 0;
+    final qty = quantitiesByProductId == null
+        ? 1
+        : bundleQuantityForProduct(quantitiesByProductId, p);
+    sum += (p.price ?? 0) * qty;
   }
   return sum;
 }
@@ -141,9 +212,15 @@ double bundleSubtotal(List<ProductsRow> products) {
     calculateBundleTotals({
   required List<ProductsRow> products,
   required BundleDiscountTiers tiers,
+  BundleProductQuantities? quantitiesByProductId,
 }) {
-  final subtotal = bundleSubtotal(products);
-  final pct = tiers.percentForCount(products.length) ?? 0;
+  final quantities = quantitiesByProductId ?? defaultBundleQuantities(products);
+  final subtotal = bundleSubtotal(
+    products,
+    quantitiesByProductId: quantities,
+  );
+  final itemCount = bundleTotalItemCount(products, quantities);
+  final pct = tiers.percentForCount(itemCount) ?? 0;
   final discountEur = (subtotal * pct / 100);
   final total = (subtotal - discountEur).clamp(0.0, double.infinity).toDouble();
   return (

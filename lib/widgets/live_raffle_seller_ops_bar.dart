@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '/utils/fleaber_radius.dart';
+import '/utils/live_raffle_policy.dart';
 import '/utils/live_raffle_service.dart';
 import '/widgets/fleaber_primary_button.dart';
 
@@ -42,6 +43,11 @@ class _LiveRaffleSellerOpsBarState extends State<LiveRaffleSellerOpsBar> {
     final hasRaffle = state?.hasRaffle == true && raffle != null;
 
     if (!hasRaffle) {
+      // AD-311-04: create CTA permanently off while discontinued.
+      // Dead strings below kept only behind liveRaffleCreateAllowed (false).
+      if (!liveRaffleCreateAllowed || widget.onCreate == null) {
+        return const SizedBox.shrink();
+      }
       return Align(
         alignment: Alignment.centerLeft,
         child: TextButton.icon(

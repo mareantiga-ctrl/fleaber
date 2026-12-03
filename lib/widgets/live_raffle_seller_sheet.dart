@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '/backend/supabase/supabase.dart';
 import '/utils/fleaber_radius.dart';
+import '/utils/live_raffle_policy.dart';
 import '/utils/live_raffle_service.dart';
 import '/widgets/batata_cached_image.dart';
 import '/widgets/fleaber_primary_button.dart';
@@ -37,6 +38,11 @@ class LiveRaffleSellerSheet extends StatefulWidget {
     VoidCallback? onOpenQuickEdit,
     VoidCallback? onChanged,
   }) {
+    // AD-311-04 — sem novos fluxos de criar rifa.
+    if (!liveRaffleCreateAllowed) {
+      onChanged?.call();
+      return Future<void>.value();
+    }
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,

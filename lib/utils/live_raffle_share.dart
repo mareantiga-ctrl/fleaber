@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 
 import '/auth/supabase_auth/auth_util.dart';
+import '/utils/live_raffle_policy.dart';
 import '/utils/live_raffle_service.dart';
 import '/utils/raffle_log.dart';
 
@@ -54,7 +55,10 @@ abstract final class LiveRaffleShare {
     }
 
     final raffle = state.raffle;
-    final raffleActive = state.hasRaffle && raffle?.isActive == true;
+    // AD-311-04 / A2 soft-deny: sem join/create enquanto rifas descontinuadas.
+    final raffleActive = liveRaffleCreateAllowed &&
+        state.hasRaffle &&
+        raffle?.isActive == true;
     final raffleId = (raffle?.id ?? '').trim();
     final loggedIn = currentUserUid.isNotEmpty;
 

@@ -213,9 +213,9 @@ class HubPublicRepository {
   }
 
   /// Descoberta: directos agora (máx. 3) → gravados recentes (máx. 12) →
-  /// marketplace (`hub_products_public`) → vitrines (acesso lojas sem tab órfã).
-  /// Gravados alinhados à Home app: `ended` **ou** `live`+inactivo, com playback
-  /// (VOD ?? mux_playback), só hubs publicados (filtro da view).
+  /// marketplace (`hub_products_public`) → vitrines opcionais (`hub_profiles_public`).
+  /// AD-311-01/02: lives/products/gravados **sem** gate comercial `hub_published`
+  /// (A1 unified catalog). `hub_profiles_public` continua só a vitrine/showcase.
   static const discoveryLiveCap = 3;
   static const discoveryRecordingCap = 12;
   /// Pool maior que o cap — filtra playback no cliente (como a Home).
@@ -233,6 +233,7 @@ class HubPublicRepository {
       final liveRaw = await _client
           .from('hub_lives_discovery_public')
           .select()
+          .eq('status', 'live')
           .eq('is_active', true)
           .order('went_live_at', ascending: false)
           .order('created_at', ascending: false)
@@ -251,14 +252,28 @@ class HubPublicRepository {
     } catch (_) {/* partial */}
 
     try {
-      // Preferir filtro simples (evita 400 em alguns PostgREST/or aninhados).
-      final recRaw = await _client
-          .from('hub_lives_discovery_public')
-          .select()
-          .eq('status', 'ended')
-          .order('went_live_at', ascending: false)
-          .order('created_at', ascending: false)
-          .limit(discoveryRecordingFetch);
+      // Alinhado App Home: ended/cancelled + live inactivo (sem exigir showcase).
+      List<dynamic> recRaw;
+      try {
+        recRaw = await _client
+            .from('hub_lives_discovery_public')
+            .select()
+            .or(
+              'status.eq.ended,status.eq.cancelled,and(status.eq.live,is_active.eq.false)',
+            )
+            .order('went_live_at', ascending: false)
+            .order('created_at', ascending: false)
+            .limit(discoveryRecordingFetch);
+      } catch (_) {
+        // Fallback PostgREST antigo: só ended.
+        recRaw = await _client
+            .from('hub_lives_discovery_public')
+            .select()
+            .eq('status', 'ended')
+            .order('went_live_at', ascending: false)
+            .order('created_at', ascending: false)
+            .limit(discoveryRecordingFetch);
+      }
 
       recentRecordings.addAll(
         recRaw

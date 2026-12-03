@@ -21,6 +21,7 @@ import '/widgets/profile_avatar.dart';
 import '/flutter_flow/nav/nav.dart';
 
 import '../data/hub_models.dart';
+import '../data/hub_public_repository.dart';
 import '../hub_actions.dart';
 import '../hub_ps_claim.dart';
 import '../hub_live_bag_hint_session.dart';
@@ -62,6 +63,7 @@ class HubLiveFleaberLayout extends StatefulWidget {
 class _HubLiveFleaberLayoutState extends State<HubLiveFleaberLayout> {
   List<LiveReservationRequestsRow> _reservations = const [];
   Timer? _reservationPoll;
+  Timer? _liveStatusPoll;
   Timer? _hintDismissTimer;
   bool _loadingReservations = false;
   bool _needsFacebookLogin = false;
@@ -69,6 +71,7 @@ class _HubLiveFleaberLayoutState extends State<HubLiveFleaberLayout> {
   String? _lastLayoutDiagKey;
   bool? _followBusy;
   bool? _isFollowing;
+  final _liveStatusRepo = HubPublicRepository();
 
   HubReservationSummary get _summary =>
       HubReservationSummary.fromRows(_reservations);
@@ -80,6 +83,12 @@ class _HubLiveFleaberLayoutState extends State<HubLiveFleaberLayout> {
     _reservationPoll = Timer.periodic(const Duration(seconds: 15), (_) {
       unawaited(_reloadReservations(silent: true));
     });
+    // F-309-002 Hub chrome: refresh bundle when live ends while watching.
+    if (widget.bundle.live?.isLiveNow == true) {
+      _liveStatusPoll = Timer.periodic(const Duration(seconds: 5), (_) {
+        unawaited(_pollLiveEndedForHubChrome());
+      });
+    }
     AppStateNotifier.instance.addListener(_onAuthSessionChanged);
     unawaited(_loadFollowState());
   }
@@ -88,8 +97,27 @@ class _HubLiveFleaberLayoutState extends State<HubLiveFleaberLayout> {
   void dispose() {
     AppStateNotifier.instance.removeListener(_onAuthSessionChanged);
     _reservationPoll?.cancel();
+    _liveStatusPoll?.cancel();
     _hintDismissTimer?.cancel();
     super.dispose();
+  }
+
+  Future<void> _pollLiveEndedForHubChrome() async {
+    final live = widget.bundle.live;
+    if (live == null || live.isEnded) {
+      _liveStatusPoll?.cancel();
+      _liveStatusPoll = null;
+      return;
+    }
+    try {
+      final fresh = await _liveStatusRepo.fetchLiveById(live.id);
+      if (!mounted || fresh == null) return;
+      if (fresh.isEnded) {
+        _liveStatusPoll?.cancel();
+        _liveStatusPoll = null;
+        await widget.onRefresh();
+      }
+    } catch (_) {}
   }
 
   void _onAuthSessionChanged() {

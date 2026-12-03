@@ -24,6 +24,7 @@ import '/utils/live_prep_ref_details.dart';
 import '/utils/live_prep_refs.dart';
 import '/utils/clothing_option_lists.dart';
 import '/utils/live_catalog_stock_service.dart';
+import '/utils/live_raffle_policy.dart';
 import '/utils/live_raffle_service.dart';
 import '/widgets/live_raffle_seller_sheet.dart';
 import '/widgets/live_raffle_seller_ops_bar.dart';
@@ -804,6 +805,7 @@ class LiveVendorStudioPanelState extends State<LiveVendorStudioPanel> {
   }
 
   Future<void> _openRaffleSellerSheet() async {
+    if (!liveRaffleCreateAllowed) return;
     if (_raffleState?.hasRaffle == true) return;
     final active = _activeCatalogRow;
     await LiveRaffleSellerSheet.show(
@@ -5800,7 +5802,9 @@ class LiveVendorStudioPanelState extends State<LiveVendorStudioPanel> {
             state: _raffleState,
             participantCount: _raffleParticipantCount,
             loading: _raffleActionLoading,
-            onCreate: () => unawaited(_openRaffleSellerSheet()),
+            onCreate: liveRaffleCreateAllowed
+                ? () => unawaited(_openRaffleSellerSheet())
+                : null,
             onCloseEntries: () => unawaited(_closeRaffleEntries()),
             onDraw: () => unawaited(_drawRaffle()),
             onCancel: () => unawaited(_cancelRaffle()),

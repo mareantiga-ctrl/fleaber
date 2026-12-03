@@ -1449,21 +1449,15 @@ class _CriarDirectoPageWidgetState extends State<CriarDirectoPageWidget>
     context.goNamed(HomePageWidget.routeName);
   }
 
+  /// F-309-003: após terminar → Home (gravação no feed), não saltar para player GRAVADO.
   void _openArenaAfterLiveEnd(String liveId) {
     if (!mounted) return;
     final id = liveId.trim();
     if (id.isNotEmpty) {
       unawaited(LivePublishCleanup.finalizeEnded(id, runBackendTeardown: false));
     }
-    requestLiveFeedRefresh();
-    context.pushReplacementNamed(
-      FleaberLivePlayerWidget.routeName,
-      queryParameters: {
-        'liveId': serializeParam(liveId, ParamType.String),
-        'isLive': serializeParam(false, ParamType.bool),
-        'sellerId': serializeParam(currentUserUid, ParamType.String),
-      }.withoutNulls,
-    );
+    _showSnack('Directo terminado. A gravação aparece em Diretos.');
+    _exitPublishScreen(true);
   }
 
   Future<void> _teardownLiveSession({required bool popNavigator}) async {
@@ -1552,7 +1546,8 @@ class _CriarDirectoPageWidgetState extends State<CriarDirectoPageWidget>
         _liveId == null) {
       return;
     }
-    unawaited(_teardownLiveSession(popNavigator: false));
+    // F-309-003: Home/resumo — não forçar player GRAVADO (popNavigator:false).
+    unawaited(_teardownLiveSession(popNavigator: true));
   }
 
   void _showSnack(String message) {

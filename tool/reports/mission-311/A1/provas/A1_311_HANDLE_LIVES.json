@@ -1,0 +1,58 @@
+{
+  "profiles_discovery": [
+    {
+      "pg_get_viewdef": " SELECT p.id,\n    batata_profile_discovery_slug(p.handle, p.handle_suggested, p.full_name) AS handle,\n    p.full_name,\n    p.photo_url,\n    p.location,\n    p.is_live,\n    p.next_live,\n    p.last_live,\n    p.total_lives,\n    COALESCE(p.vacation_mode, false) AS vacation_mode,\n    p.phone_verified_at IS NOT NULL AS phone_verified,\n    COALESCE(p.external_payments_enabled, false) AS external_payments_enabled,\n    COALESCE(vs.total_seguidores, 0::bigint)::integer AS follower_count,\n    NULLIF(TRIM(BOTH FROM p.hub_bio), ''::text) AS hub_bio,\n    COALESCE(p.hub_published, false) AS hub_published\n   FROM profiles p\n     LEFT JOIN v_seguidores_stats vs ON vs.profile_id = p.id\n  WHERE COALESCE(p.hub_published, false) = true AND length(batata_profile_discovery_slug(p.handle, p.handle_suggested, p.full_name)) >= 2;"
+    }
+  ],
+  "slug_fn": [
+    {
+      "pg_get_functiondef": "CREATE OR REPLACE FUNCTION public.batata_profile_discovery_slug(p_handle text, p_handle_suggested text, p_full_name text)\n RETURNS text\n LANGUAGE sql\n STABLE\n SET search_path TO 'public', 'extensions'\nAS $function$\n  select coalesce(\n    nullif(public.batata_normalize_handle(coalesce(p_handle, '')), ''),\n    nullif(public.batata_normalize_handle(coalesce(p_handle_suggested, '')), ''),\n    nullif(\n      public.batata_normalize_handle(\n        regexp_replace(trim(coalesce(p_full_name, '')), '[^a-zA-Z0-9]+', '-', 'g')\n      ),\n      ''\n    )\n  );\n$function$\n"
+    }
+  ],
+  "normalize": [
+    {
+      "pg_get_functiondef": "CREATE OR REPLACE FUNCTION public.batata_normalize_handle(p_input text)\n RETURNS text\n LANGUAGE plpgsql\n IMMUTABLE\n SET search_path TO 'public', 'extensions'\nAS $function$\ndeclare\n  v text;\nbegin\n  if p_input is null or btrim(p_input) = '' then\n    return '';\n  end if;\n\n  v := lower(btrim(p_input));\n  v := extensions.unaccent(v);\n  v := regexp_replace(v, '[\\s]+', '-', 'g');\n  v := regexp_replace(v, '[^a-z0-9_-]', '', 'g');\n  v := regexp_replace(v, '-{2,}', '-', 'g');\n  v := regexp_replace(v, '_{2,}', '_', 'g');\n  v := regexp_replace(v, '^[-_]+|[-_]+$', '', 'g');\n\n  if char_length(v) > 30 then\n    v := left(v, 30);\n    v := regexp_replace(v, '[-_]+$', '', 'g');\n  end if;\n\n  return coalesce(v, '');\nend;\n$function$\n"
+    }
+  ],
+  "claim": [
+    {
+      "pg_get_functiondef": "CREATE OR REPLACE FUNCTION public.batata_claim_handle(p_handle text)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_uid uuid := auth.uid();\n  v_current text;\n  v_val jsonb;\n  v_handle text;\nbegin\n  if v_uid is null then\n    raise exception 'not_authenticated';\n  end if;\n\n  if not public.batata_handle_rate_limit_ok('claim') then\n    perform public.batata_handle_log(\n      'claim', p_handle, null, 'rejected', 'rate_limit', v_uid, v_uid\n    );\n    raise exception 'handle_rate_limit';\n  end if;\n\n  if not public.batata_profile_can_claim_handle(v_uid) then\n    perform public.batata_handle_log(\n      'claim', p_handle, null, 'rejected', 'phone_not_verified', v_uid, v_uid\n    );\n    raise exception 'phone_not_verified';\n  end if;\n\n  select p.handle into v_current\n  from public.profiles p\n  where p.id = v_uid;\n\n  if v_current is not null then\n    perform public.batata_handle_log(\n      'claim', p_handle, v_current, 'rejected', 'handle_already_set', v_uid, v_uid\n    );\n    raise exception 'handle_already_set';\n  end if;\n\n  v_val := public.batata_validate_handle(p_handle, v_uid, true);\n  v_handle := v_val->>'handle';\n\n  if coalesce((v_val->>'ok')::boolean, false) is not true then\n    perform public.batata_handle_log(\n      'claim', p_handle, v_handle, 'rejected', 'handle_invalid', v_uid, v_uid\n    );\n    return jsonb_build_object(\n      'ok', false,\n      'error', 'handle_invalid',\n      'validation', v_val\n    );\n  end if;\n\n  perform set_config('batata.handle_rpc', '1', true);\n\n  update public.profiles\n  set\n    handle = v_handle,\n    handle_claimed_at = now(),\n    handle_suggested = null\n  where id = v_uid;\n\n  perform public.batata_handle_log(\n    'claim', p_handle, v_handle, 'ok', null, v_uid, v_uid\n  );\n\n  return jsonb_build_object(\n    'ok', true,\n    'profile_id', v_uid,\n    'handle', v_handle,\n    'hub_published', (\n      select p.hub_published from public.profiles p where p.id = v_uid\n    )\n  );\nend;\n$function$\n"
+    }
+  ],
+  "resolve_full": [
+    {
+      "pg_get_functiondef": "CREATE OR REPLACE FUNCTION public.batata_resolve_handle(p_handle text)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_in text := public.batata_normalize_handle(p_handle);\n  v_profile_id uuid;\n  v_handle text;\n  v_published boolean;\n  v_redirect text;\nbegin\n  if v_in = '' then\n    return jsonb_build_object('found', false, 'error', 'not_found', 'http_status', 404);\n  end if;\n\n  select p.id, p.handle, p.hub_published\n  into v_profile_id, v_handle, v_published\n  from public.profiles p\n  where p.handle = v_in\n  limit 1;\n\n  if v_profile_id is not null and coalesce(v_published, false) then\n    return jsonb_build_object(\n      'found', true,\n      'profile_id', v_profile_id,\n      'handle', v_handle,\n      'hub_published', true,\n      'redirect_to', null,\n      'http_status', 200\n    );\n  end if;\n\n  if v_profile_id is not null then\n    return jsonb_build_object('found', false, 'error', 'not_found', 'http_status', 404);\n  end if;\n\n  select\n    p.id,\n    public.batata_profile_discovery_slug(p.handle, p.handle_suggested, p.full_name),\n    p.hub_published\n  into v_profile_id, v_handle, v_published\n  from public.profiles p\n  where public.batata_profile_discovery_slug(p.handle, p.handle_suggested, p.full_name) = v_in\n  limit 1;\n\n  if v_profile_id is not null and coalesce(v_published, false) then\n    return jsonb_build_object(\n      'found', true,\n      'profile_id', v_profile_id,\n      'handle', v_handle,\n      'hub_published', true,\n      'redirect_to', null,\n      'http_status', 200\n    );\n  end if;\n\n  select r.new_handle into v_redirect\n  from public.profile_handle_redirects r\n  where r.old_handle = v_in\n    and (r.redirect_until is null or r.redirect_until > now())\n  limit 1;\n\n  if v_redirect is not null then\n    select p.id, p.handle, p.hub_published\n    into v_profile_id, v_handle, v_published\n    from public.profiles p\n    where p.handle = v_redirect\n    limit 1;\n    if v_profile_id is not null and coalesce(v_published, false) then\n      return jsonb_build_object(\n        'found', true,\n        'profile_id', v_profile_id,\n        'handle', v_handle,\n        'redirect_to', v_redirect,\n        'hub_published', true,\n        'http_status', 301\n      );\n    end if;\n    return jsonb_build_object('found', false, 'error', 'not_found', 'http_status', 404);\n  end if;\n\n  return jsonb_build_object('found', false, 'error', 'not_found', 'http_status', 404);\nend;\n$function$\n"
+    }
+  ],
+  "handle_constraints": [
+    {
+      "conname": "profiles_handle_format_chk",
+      "pg_get_constraintdef": "CHECK (((handle IS NULL) OR ((char_length(handle) >= 3) AND (char_length(handle) <= 30) AND (handle ~ '^[a-z0-9]([a-z0-9_-]{1,28}[a-z0-9])?$'::text) AND (handle !~ '--'::text) AND (handle !~ '__'::text) AND (handle !~ '^[0-9]+$'::text))))"
+    },
+    {
+      "conname": "profiles_hub_requires_handle_chk",
+      "pg_get_constraintdef": "CHECK (((hub_published = false) OR (handle IS NOT NULL)))"
+    }
+  ],
+  "handle_indexes": [
+    {
+      "indexname": "profiles_handle_uidx",
+      "indexdef": "CREATE UNIQUE INDEX profiles_handle_uidx ON public.profiles USING btree (handle) WHERE (handle IS NOT NULL)"
+    },
+    {
+      "indexname": "profiles_hub_published_handle_idx",
+      "indexdef": "CREATE INDEX profiles_hub_published_handle_idx ON public.profiles USING btree (hub_published, handle) WHERE ((hub_published = true) AND (handle IS NOT NULL))"
+    }
+  ],
+  "commercial_no_handle": [
+    {
+      "sellers": 1
+    }
+  ],
+  "lives_gated_count": [
+    {
+      "lives_blocked_by_hub_published": 0,
+      "lives_live_or_ended": 86
+    }
+  ]
+}

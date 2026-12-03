@@ -20,8 +20,13 @@ class HubHandleResolveResult {
   final String? redirectTo;
   final String? error;
 
+  /// Public commercial identity resolved.
+  /// `hubPublished` is showcase/vitrine only (AD-311-02) — not required for found.
   bool get isPublished =>
-      found && httpStatus == 200 && hubPublished == true && redirectTo == null;
+      found && httpStatus == 200 && redirectTo == null;
+
+  /// Optional FleaHub showcase directory flag (does not gate catalog).
+  bool get isShowcase => isPublished && hubPublished == true;
 
   bool get needsRedirect =>
       found && redirectTo != null && redirectTo!.trim().isNotEmpty;

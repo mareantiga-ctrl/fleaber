@@ -1,0 +1,140 @@
+{
+  "hub_profiles": [
+    {
+      "pg_get_viewdef": " SELECT p.id,\n    p.handle,\n    NULL::text AS full_name,\n    p.photo_url,\n    p.location,\n    p.is_live,\n    p.next_live,\n    p.last_live,\n    p.total_lives,\n    COALESCE(p.vacation_mode, false) AS vacation_mode,\n    p.phone_verified_at IS NOT NULL AS phone_verified,\n    COALESCE(p.external_payments_enabled, false) AS external_payments_enabled,\n    COALESCE(vs.total_seguidores, 0::bigint)::integer AS follower_count,\n    NULLIF(TRIM(BOTH FROM p.hub_bio), ''::text) AS hub_bio\n   FROM profiles p\n     LEFT JOIN v_seguidores_stats vs ON vs.profile_id = p.id\n  WHERE p.hub_published = true AND p.handle IS NOT NULL AND TRIM(BOTH FROM p.handle) <> ''::text;"
+    }
+  ],
+  "hub_products": [
+    {
+      "pg_get_viewdef": " SELECT pr.id,\n    pr.seller_id,\n    hp.handle AS seller_handle,\n    pr.title,\n    pr.price,\n    pr.image_urls,\n    pr.category,\n    pr.state,\n    pr.description,\n    pr.ref_code,\n    pr.clothing_size,\n    pr.gender,\n    pr.created_at,\n    COALESCE(pr.is_sold, false) AS is_sold\n   FROM products pr\n     JOIN hub_profiles_public hp ON hp.id = pr.seller_id\n  WHERE COALESCE(pr.list_on_marketplace, false) = true AND COALESCE(pr.is_sold, false) = false AND COALESCE(pr.is_draft, false) = false AND batata_product_hub_sellable(pr.id) = true AND COALESCE(hp.vacation_mode, false) IS NOT TRUE;"
+    }
+  ],
+  "hub_lives": [
+    {
+      "pg_get_viewdef": " SELECT l.id,\n    COALESCE(l.seller_id, l.vendedor_id) AS seller_id,\n    hp.handle AS seller_handle,\n    l.title,\n    l.status,\n    COALESCE(l.is_active, false) AS is_active,\n        CASE\n            WHEN lower(TRIM(BOTH FROM COALESCE(l.status, ''::text))) = 'live'::text AND COALESCE(l.is_active, false) = true THEN l.mux_playback_id\n            ELSE NULL::text\n        END AS mux_playback_id,\n        CASE\n            WHEN lower(TRIM(BOTH FROM COALESCE(l.status, ''::text))) = 'ended'::text THEN l.mux_vod_playback_id\n            ELSE NULL::text\n        END AS mux_vod_playback_id,\n    COALESCE(l.viewer_count, 0) AS viewer_count,\n    l.went_live_at,\n    l.created_at,\n    l.publish_backend,\n    l.cover_id\n   FROM lives l\n     JOIN hub_profiles_public hp ON hp.id = COALESCE(l.seller_id, l.vendedor_id)\n  WHERE lower(TRIM(BOTH FROM COALESCE(l.status, ''::text))) = ANY (ARRAY['scheduled'::text, 'live'::text, 'ended'::text, 'cancelled'::text]);"
+    }
+  ],
+  "hub_lives_discovery": [
+    {
+      "pg_get_viewdef": " SELECT l.id,\n    COALESCE(l.seller_id, l.vendedor_id) AS seller_id,\n    batata_profile_discovery_slug(p.handle, p.handle_suggested, p.full_name) AS seller_handle,\n    NULLIF(TRIM(BOTH FROM p.full_name), ''::text) AS seller_name,\n    NULLIF(TRIM(BOTH FROM p.photo_url), ''::text) AS seller_photo_url,\n    l.title,\n    l.status,\n    COALESCE(l.is_active, false) AS is_active,\n        CASE\n            WHEN lower(TRIM(BOTH FROM COALESCE(l.status, ''::text))) = 'live'::text AND COALESCE(l.is_active, false) = true THEN l.mux_playback_id\n            ELSE NULL::text\n        END AS mux_playback_id,\n        CASE\n            WHEN lower(TRIM(BOTH FROM COALESCE(l.status, ''::text))) = 'ended'::text THEN l.mux_vod_playback_id\n            ELSE NULL::text\n        END AS mux_vod_playback_id,\n    COALESCE(l.viewer_count, 0) AS viewer_count,\n    l.went_live_at,\n    l.created_at,\n    l.publish_backend,\n    l.cover_id\n   FROM lives l\n     JOIN profiles p ON p.id = COALESCE(l.seller_id, l.vendedor_id)\n  WHERE COALESCE(p.hub_published, false) = true AND COALESCE(p.vacation_mode, false) = false AND length(batata_profile_discovery_slug(p.handle, p.handle_suggested, p.full_name)) >= 2 AND (lower(TRIM(BOTH FROM COALESCE(l.status, ''::text))) = 'live'::text AND COALESCE(l.is_active, false) = true OR lower(TRIM(BOTH FROM COALESCE(l.status, ''::text))) = 'live'::text AND COALESCE(l.is_active, false) = false OR lower(TRIM(BOTH FROM COALESCE(l.status, ''::text))) = 'scheduled'::text OR lower(TRIM(BOTH FROM COALESCE(l.status, ''::text))) = 'ended'::text OR lower(TRIM(BOTH FROM COALESCE(l.status, ''::text))) = 'cancelled'::text);"
+    }
+  ],
+  "hub_live_items": [
+    {
+      "pg_get_viewdef": " SELECT li.id,\n    li.live_id,\n    hl.seller_id,\n    hl.seller_handle,\n    li.ref_code,\n    li.title,\n    li.photo_url,\n    li.price,\n    COALESCE(li.is_active, false) AS is_active,\n    li.status,\n    li.item_kind,\n    li.clothing_size,\n    li.gender,\n    li.created_at\n   FROM live_items li\n     JOIN hub_lives_discovery_public hl ON hl.id = li.live_id\n  WHERE (lower(TRIM(BOTH FROM COALESCE(hl.status, ''::text))) = ANY (ARRAY['live'::text, 'ended'::text])) AND (lower(TRIM(BOTH FROM COALESCE(hl.status, ''::text))) = 'ended'::text OR COALESCE(hl.is_active, false) = true) AND (lower(TRIM(BOTH FROM COALESCE(li.status, ''::text))) <> ALL (ARRAY['paused'::text, 'inactive'::text, 'sold'::text, 'reserved_full'::text])) AND (lower(TRIM(BOTH FROM COALESCE(li.item_kind, ''::text))) = 'marketplace_product'::text OR COALESCE(li.quantity, 0) > 0) AND (lower(TRIM(BOTH FROM COALESCE(hl.status, ''::text))) = 'ended'::text OR COALESCE((batata_live_item_stock(li.id) ->> 'available_qty'::text)::integer, 0) > 0);"
+    }
+  ],
+  "is_hub_pub": [
+    {
+      "pg_get_functiondef": "CREATE OR REPLACE FUNCTION public.batata_profile_is_hub_published(p_id uuid)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\n  select coalesce(\n    (select p.hub_published from public.profiles p where p.id = p_id),\n    false\n  );\n$function$\n"
+    }
+  ],
+  "sellable": [
+    {
+      "pg_get_functiondef": "CREATE OR REPLACE FUNCTION public.batata_product_hub_sellable(p_product_id uuid)\n RETURNS boolean\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_stock int;\n  v_held int;\nbegin\n  if p_product_id is null then\n    return false;\n  end if;\n  select coalesce(p.quantity, 0)\n    into v_stock\n  from public.products p\n  where p.id = p_product_id;\n  if v_stock is null then\n    return false;\n  end if;\n  v_held := coalesce(public.batata_product_held_qty(p_product_id, null, null), 0);\n  return greatest(v_stock - v_held, 0) > 0;\nend;\n$function$\n"
+    }
+  ],
+  "resolve": [
+    {
+      "proname": "batata_resolve_handle",
+      "args": "p_handle text",
+      "def": "CREATE OR REPLACE FUNCTION public.batata_resolve_handle(p_handle text)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_in text := public.batata_normalize_handle(p_handle);\n  v_profile_id uuid;\n  v_handle text;\n  v_published boolean;\n  v_redirect text;\nbegin\n  if v_in = '' then\n    return jsonb_build_object('found', false, 'error', 'not_found', 'http_status', 404);\n  end if;\n\n  select p.id, p.handle, p.hub_published\n  into v_profile_id, v_handle, v_published\n  from public.profiles p\n  where p.handle = v_in\n  limit 1;\n\n  if v_profile_id is not null and coalesce(v_published, false) then\n    return jsonb_build_object(\n      'found', true,\n      'profile_id', v_profile_id,\n      'handle', v_handle,\n      'hub_published', true,\n      'redirect_to', null,\n      'http_status', 200\n    );\n  end if;\n\n  if v_profile_id is not null then\n    return jsonb_build_object('found', false, 'error', 'not_found', 'http_status', 404);\n  end if;\n\n  select\n    p.id,\n    public.batata_profile_discovery_slug(p.handle, p.handle_suggested, p.full_name),\n    p.hub_published\n  into v_profile_id, v_handle, v_published\n  from public.profiles p\n  where public.batata_profile_discovery_slug(p.handle, p.handle_suggested, p.full_name) = v_in\n  limit 1;\n\n  if v_profile_id is not null and coalesce(v_published, false) then\n    return jsonb_build_object(\n      'found', true,\n      'profile_id', v_profile_id,\n      'handle', v_handle,\n      'hub_published', true,\n      'redirect_to', null,\n      'http_status', 200\n    );\n  end if;\n\n  select r.new_handle into v_redirect\n  from public.profile_handle_redirects r\n  where r.old_handle = v_in\n    and (r.redirect_until is null or r.redirect_until > now())\n  limit 1;\n\n  if v_redirect is not null then\n    select p.id, p.handle, p.hub_published\n    into v_profile_id, v_handle, v_published\n    from public.profiles p\n    where p.handle = v_redirect\n    limit 1;\n    if v_profile_id is not null and coalesce(v_published, false) then\n      return jsonb_build_object(\n        'found', true,\n        'profile_id', v_profile_id,\n        'handle', v_handle,\n        'redirect_to', v_redirect,\n        'hub_published', true,\n        'http_status', 301\n      );\n    end if;\n    return jsonb_build_object('found', false, 'error', 'not_found', 'http_status', 404);\n  end if;\n\n  return jsonb_build_object('found', false, 'error', 'not_found', 'http_status', 404);\nend;\n$function$\n"
+    }
+  ],
+  "discovery_profiles": {
+    "error": "relation \"public.hub_discovery_profiles_public\" does not exist\nLINE 1: select pg_get_viewdef('public.hub_discovery_profiles_public'...\n                              ^\n"
+  },
+  "hub_views": [
+    {
+      "table_name": "hub_live_items_discovery_public"
+    },
+    {
+      "table_name": "hub_live_items_public"
+    },
+    {
+      "table_name": "hub_live_messages_public"
+    },
+    {
+      "table_name": "hub_lives_discovery_public"
+    },
+    {
+      "table_name": "hub_lives_public"
+    },
+    {
+      "table_name": "hub_products_public"
+    },
+    {
+      "table_name": "hub_profiles_discovery_public"
+    },
+    {
+      "table_name": "hub_profiles_public"
+    },
+    {
+      "table_name": "hub_reviews_public"
+    }
+  ],
+  "policies": [
+    {
+      "policyname": "Vendedores editam os seus produtos",
+      "cmd": "UPDATE",
+      "roles": "{public}",
+      "qual": "(auth.uid() = seller_id)"
+    },
+    {
+      "policyname": "Vendedores inserem os seus produtos",
+      "cmd": "INSERT",
+      "roles": "{public}",
+      "qual": null
+    },
+    {
+      "policyname": "products_admin_all",
+      "cmd": "ALL",
+      "roles": "{public}",
+      "qual": "batata_is_admin()"
+    },
+    {
+      "policyname": "products_select_anon_marketplace",
+      "cmd": "SELECT",
+      "roles": "{anon}",
+      "qual": "((COALESCE(is_draft, false) = false) AND (list_on_marketplace = true) AND (COALESCE(is_sold, false) = false) AND (COALESCE(quantity, 0) > 0))"
+    },
+    {
+      "policyname": "products_select_live_checkout_shadow",
+      "cmd": "SELECT",
+      "roles": "{authenticated}",
+      "qual": "((EXISTS ( SELECT 1\n   FROM (live_items li\n     JOIN lives l ON ((l.id = li.live_id)))\n  WHERE (((li.checkout_product_id = products.id) OR (li.product_id = products.id)) AND batata_live_is_broadcasting(l.id)))) OR (EXISTS ( SELECT 1\n   FROM orders o\n  WHERE ((o.buyer_id = auth.uid()) AND (o.product_id = products.id) AND (lower(TRIM(BOTH FROM COALESCE(o.status, ''::text))) <> ALL (ARRAY['cancelado'::text, 'cancelled'::text, 'expirado'::text, 'expired'::text]))))))"
+    },
+    {
+      "policyname": "products_select_marketplace_or_own",
+      "cmd": "SELECT",
+      "roles": "{authenticated}",
+      "qual": "(((COALESCE(is_draft, false) = false) AND (list_on_marketplace = true) AND (COALESCE(is_sold, false) = false) AND (COALESCE(quantity, 0) > 0)) OR (seller_id = auth.uid()) OR (EXISTS ( SELECT 1\n   FROM orders o\n  WHERE ((o.product_id = products.id) AND (o.buyer_id = auth.uid())))))"
+    }
+  ],
+  "lives_policies": [
+    {
+      "policyname": "Vendedores gerem as suas pr\u00f3prias lives",
+      "cmd": "ALL",
+      "roles": "{public}",
+      "qual": "(auth.uid() = vendedor_id)"
+    },
+    {
+      "policyname": "lives_insert_own",
+      "cmd": "INSERT",
+      "roles": "{public}",
+      "qual": null
+    },
+    {
+      "policyname": "lives_select_feed_or_owner",
+      "cmd": "SELECT",
+      "roles": "{anon,authenticated}",
+      "qual": "((auth.uid() = seller_id) OR (auth.uid() = vendedor_id) OR ((lower(TRIM(BOTH FROM COALESCE(status, ''::text))) = 'live'::text) AND (COALESCE(is_active, false) = true) AND batata_profile_is_hub_published(COALESCE(seller_id, vendedor_id))) OR ((lower(TRIM(BOTH FROM COALESCE(status, ''::text))) = 'ended'::text) AND batata_profile_is_hub_published(COALESCE(seller_id, vendedor_id))) OR ((lower(TRIM(BOTH FROM COALESCE(status, ''::text))) = 'scheduled'::text) AND (auth.uid() = COALESCE(seller_id, vendedor_id))))"
+    },
+    {
+      "policyname": "lives_update_own",
+      "cmd": "UPDATE",
+      "roles": "{public}",
+      "qual": "((auth.uid() = seller_id) OR (auth.uid() = vendedor_id))"
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "mission": "310.2",
+  "agent": "A3",
+  "when_europe_lisbon": "2026-12-03T07:46:00Z",
+  "policy": "NO-GO",
+  "master_tip": "2a5fdfc",
+  "runtime": {
+    "apk_versionCode": 3102,
+    "seller_serial": "JRK7AINR9DIJEQ8P",
+    "buyer_serial": "a698f0de",
+    "hub_stamp": "310.2-C1",
+    "hub_fleaber_build": "3102-c1-20261202_213852",
+    "prod_ref": "bpmpkzwnrbmuqnhgdscf",
+    "stripe_mode": "TEST",
+    "stripe_livemode": false,
+    "dpd_commercial": "OFF"
+  },
+  "results": {
+    "connect_onboarding_ui_e2e": {
+      "verdict": "PASS",
+      "path": [
+        "seller JWT → create-connect-account → connect.stripe.com/setup/e/acct_…",
+        "app Saldo (fleaber://fleaber.com/wallet) → Gerir carteira / Connect URL",
+        "Chrome Stripe Connect TEST onboarding (test phone CTA visible)"
+      ],
+      "evidence": [
+        "residual_connect_onboard_edge.json",
+        "residual_connect_onboard_full.json",
+        "residual_connect_mode.txt",
+        "residual_seller_wallet.png",
+        "residual_seller_stripe_connect_browser2.png",
+        "residual_stripe_browser_texts2.txt",
+        "A2_3102_STRIPE_TEST_STATUS.json (sk_test_, livemode false)"
+      ]
+    },
+    "stripe_return_chat_authenticated": {
+      "verdict": "PASS",
+      "path": [
+        "buyer JWT session on device a698f0de",
+        "deep link fleaber://fleaber.com/stripe-success?orderId=<pago stripe>",
+        "lands ListaConversas/Mensagens with threads (not guest snackbar)"
+      ],
+      "order_id": "3e660c7f-8bc3-4cdb-a233-73c2a9adfd10",
+      "payment_method": "stripe",
+      "status": "pago",
+      "guest_snackbar_absent": true,
+      "evidence": [
+        "residual_buyer_stripe_return.png",
+        "residual_buyer_stripe_return_intent.txt",
+        "residual_stripe_return_auth_summary.json",
+        "residual_buyer_paid_orders.json"
+      ],
+      "note": "Authenticated Mensagens landing confirmed. Specific chat thread for product title '19' not forced open (list fallback OK per nav when chat unresolved); NOT guest path."
+    },
+    "phones_hub_baseline": {
+      "verdict": "PASS",
+      "evidence": [
+        "residual_pkg_JRK7AINR9DIJEQ8P.txt",
+        "residual_pkg_a698f0de.txt",
+        "residual_hub_version.json",
+        "residual_runtime_baseline.txt"
+      ]
+    }
+  },
+  "human_action_required": false,
+  "did_not_touch": [
+    "Supabase TEST transfer/pause",
+    "A1 checkout",
+    "Stripe LIVE",
+    "DPD commercial"
+  ]
+}

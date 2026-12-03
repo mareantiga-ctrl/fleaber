@@ -1,0 +1,134 @@
+{
+  "project": "bpmpkzwnrbmuqnhgdscf",
+  "read_only": true,
+  "ops_flags": [
+    {
+      "orders_non_test": 0,
+      "orders_total": 364,
+      "lives_active": 0
+    }
+  ],
+  "hub_published_counts": [
+    {
+      "hub_published_true": 8,
+      "hub_published_false": 68,
+      "handle_empty": 61,
+      "handle_suggested_set": 0,
+      "profiles_total": 76
+    }
+  ],
+  "marketplace_vs_hub_view": [
+    {
+      "app_marketplace_count": 125,
+      "hub_products_public_count": 119,
+      "in_app_not_hub": 6,
+      "in_hub_not_app": 0
+    }
+  ],
+  "in_app_not_hub_reasons": [
+    {
+      "missing_due_hub_published_false": 6,
+      "missing_due_no_handle": 0,
+      "missing_due_vacation": 0,
+      "missing_total": 6
+    }
+  ],
+  "hub_profiles_def": [
+    {
+      "def": " SELECT p.id,\n    p.handle,\n    NULL::text AS full_name,\n    p.photo_url,\n    p.location,\n    p.is_live,\n    p.next_live,\n    p.last_live,\n    p.total_lives,\n    COALESCE(p.vacation_mode, false) AS vacation_mode,\n    p.phone_verified_at IS NOT NULL AS phone_verified,\n    COALESCE(p.external_payments_enabled, false) AS external_payments_enabled,\n    COALESCE(vs.total_seguidores, 0::bigint)::integer AS follower_count,\n    NULLIF(TRIM(BOTH FROM p.hub_bio), ''::text) AS hub_bio\n   FROM profiles p\n     LEFT JOIN v_seguidores_stats vs ON vs.profile_id = p.id\n  WHERE p.hub_published = true AND p.handle IS NOT NULL AND TRIM(BOTH FROM p.handle) <> ''::text;"
+    }
+  ],
+  "hub_products_def": [
+    {
+      "def": " SELECT pr.id,\n    pr.seller_id,\n    hp.handle AS seller_handle,\n    pr.title,\n    pr.price,\n    pr.image_urls,\n    pr.category,\n    pr.state,\n    pr.description,\n    pr.ref_code,\n    pr.clothing_size,\n    pr.gender,\n    pr.created_at,\n    COALESCE(pr.is_sold, false) AS is_sold\n   FROM products pr\n     JOIN hub_profiles_public hp ON hp.id = pr.seller_id\n  WHERE COALESCE(pr.list_on_marketplace, false) = true AND COALESCE(pr.is_sold, false) = false AND COALESCE(pr.is_draft, false) = false AND batata_product_hub_sellable(pr.id) = true AND COALESCE(hp.vacation_mode, false) IS NOT TRUE;"
+    }
+  ],
+  "hub_lives_def": [
+    {
+      "def": " SELECT l.id,\n    COALESCE(l.seller_id, l.vendedor_id) AS seller_id,\n    hp.handle AS seller_handle,\n    l.title,\n    l.status,\n    COALESCE(l.is_active, false) AS is_active,\n        CASE\n            WHEN lower(TRIM(BOTH FROM COALESCE(l.status, ''::text))) = 'live'::text AND COALESCE(l.is_active, false) = true THEN l.mux_playback_id\n            ELSE NULL::text\n        END AS mux_playback_id,\n        CASE\n            WHEN lower(TRIM(BOTH FROM COALESCE(l.status, ''::text))) = 'ended'::text THEN l.mux_vod_playback_id\n            ELSE NULL::text\n        END AS mux_vod_playback_id,\n    COALESCE(l.viewer_count, 0) AS viewer_count,\n    l.went_live_at,\n    l.created_at,\n    l.publish_backend,\n    l.cover_id\n   FROM lives l\n     JOIN hub_profiles_public hp ON hp.id = COALESCE(l.seller_id, l.vendedor_id)\n  WHERE lower(TRIM(BOTH FROM COALESCE(l.status, ''::text))) = ANY (ARRAY['scheduled'::text, 'live'::text, 'ended'::text, 'cancelled'::text]);"
+    }
+  ],
+  "product_policies": {
+    "error": "column \"polname\" does not exist\nLINE 2:     select polname, cmd, roles::text, qual::text as using_ex...\n                   ^\nHINT:  Perhaps you meant to reference the column \"pg_policies.policyname\".\n"
+  },
+  "helpers_hub_published": [
+    {
+      "proname": "batata_product_hub_sellable",
+      "def": "CREATE OR REPLACE FUNCTION public.batata_product_hub_sellable(p_product_id uuid)\n RETURNS boolean\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_stock int;\n  v_held int;\nbegin\n  if p_product_id is null then\n    return false;\n  end if;\n  select coalesce(p.quantity, 0)\n    into v_stock\n  from public.products p\n  where p.id = p_product_id;\n  if v_stock is null then\n    return false;\n  end if;\n  v_held := coalesce(public.batata_product_held_qty(p_product_id, null, null), 0);\n  return greatest(v_stock - v_held, 0) > 0;\nend;\n$function$\n"
+    },
+    {
+      "proname": "batata_profile_is_hub_published",
+      "def": "CREATE OR REPLACE FUNCTION public.batata_profile_is_hub_published(p_id uuid)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\n  select coalesce(\n    (select p.hub_published from public.profiles p where p.id = p_id),\n    false\n  );\n$function$\n"
+    }
+  ],
+  "sample_missing": [
+    {
+      "id": "b9aec2ff-56e3-4acd-9ff4-d6205ed1f40f",
+      "seller_id": "06ed6f36-acfb-4c36-a3cf-d77a0eeeb451",
+      "title": "Casaco de ganga azul - tamanho M",
+      "hub_published": false,
+      "handle": "h10-teste-completo",
+      "vacation_mode": false,
+      "sellable": true
+    },
+    {
+      "id": "b9baaaa6-014f-4822-8a2b-ca7c2cc398ff",
+      "seller_id": "06ed6f36-acfb-4c36-a3cf-d77a0eeeb451",
+      "title": "Camisola de malha bege \u2014 tamanho S",
+      "hub_published": false,
+      "handle": "h10-teste-completo",
+      "vacation_mode": false,
+      "sellable": true
+    },
+    {
+      "id": "5276deee-f458-4a04-abf2-fbf9490825ce",
+      "seller_id": "06ed6f36-acfb-4c36-a3cf-d77a0eeeb451",
+      "title": "Casaco de ganga vintage \u2014 azul m\u00e9dio",
+      "hub_published": false,
+      "handle": "h10-teste-completo",
+      "vacation_mode": false,
+      "sellable": true
+    },
+    {
+      "id": "c78c84d6-7268-4bea-bc74-15fa7237261e",
+      "seller_id": "06ed6f36-acfb-4c36-a3cf-d77a0eeeb451",
+      "title": "Cachecol de l\u00e3 cinzento",
+      "hub_published": false,
+      "handle": "h10-teste-completo",
+      "vacation_mode": false,
+      "sellable": true
+    },
+    {
+      "id": "e995d985-5cc4-4648-a261-8a571e9c370b",
+      "seller_id": "a678e7cc-32c6-4bd9-b308-9df7228e9347",
+      "title": "Cola Universal Pattex Repair Extreme 8g - Alta Resist\u00eancia",
+      "hub_published": false,
+      "handle": null,
+      "vacation_mode": false,
+      "sellable": true
+    },
+    {
+      "id": "90b1011b-aff5-40da-80ba-00aafab023a7",
+      "seller_id": "a678e7cc-32c6-4bd9-b308-9df7228e9347",
+      "title": "Repetidor Wi-Fi Aztech WL559E 300Mbps de Tomada",
+      "hub_published": false,
+      "handle": null,
+      "vacation_mode": false,
+      "sellable": true
+    }
+  ],
+  "hold_wallets": {
+    "error": "column \"retained\" does not exist\nLINE 2:     select id, balance, retained, risk_status, updated_at\n                                ^\n"
+  },
+  "order_48": [
+    {
+      "id": "48fbe3f2-af0d-457f-ab11-8ee1584d1c0a",
+      "status": "cancelado_reembolsado",
+      "price_total": "3.28",
+      "amount_paid_cents": 328,
+      "stripe_refund_id": "re_3Ug2AgQnkWancGrp1fKVe0wL",
+      "wallet_release_processed_at": "2026-12-02 19:07:25.785870+00:00",
+      "ops_stripe_mode": "test"
+    }
+  ]
+}

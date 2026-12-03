@@ -85,6 +85,32 @@ function androidIntentUrl(
   return `intent://${deepLinkPath}#Intent;scheme=fleaber;package=pt.fleaber.app;S.browser_fallback_url=${fallback};end`;
 }
 
+/** Human-readable error (never "[object Object]"). */
+function errorMessage(error: unknown): string {
+  if (error instanceof Error && error.message.trim()) return error.message.trim();
+  if (typeof error === "string" && error.trim()) return error.trim();
+  if (error && typeof error === "object") {
+    const rec = error as Record<string, unknown>;
+    for (const key of ["message", "error", "msg", "hint", "details"]) {
+      const v = rec[key];
+      if (typeof v === "string" && v.trim()) return v.trim();
+    }
+    try {
+      return JSON.stringify(error);
+    } catch {
+      /* fall through */
+    }
+  }
+  return "Não foi possível processar a gorjeta.";
+}
+
+function jsonError(message: string, status = 400) {
+  return new Response(JSON.stringify({ error: message }), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
 Deno.serve(async (req) => {
   corsHeaders = buildCorsHeaders(req);
   if (req.method === "OPTIONS") {
@@ -98,6 +124,10 @@ Deno.serve(async (req) => {
     if (!stripeSecretKey) {
       throw new Error("STRIPE_SECRET_KEY is not configured.");
     }
+    // NO-GO comercial: reject LIVE Stripe secret in this tip path.
+    if (stripeSecretKey.startsWith("sk_live_")) {
+      throw new Error("Stripe LIVE bloqueado (NO-GO comercial). Usa Stripe TEST.");
+    }
     if (!supabaseUrl || !serviceRoleKey) {
       throw new Error("Supabase is not configured.");
     }
@@ -106,7 +136,10 @@ Deno.serve(async (req) => {
       apiVersion: "2024-06-20",
       httpClient: Stripe.createFetchHttpClient(),
     });
-    const supabase = createClient(supabaseUrl, serviceRoleKey);
+    // Service-role client (no user JWT) — required for tip pending + settle RPCs.
+    const supabase = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
     const functionUrl = `${supabaseUrl}/functions/v1/create-live-tip-checkout`;
 
     if (req.method === "GET") {
@@ -116,7 +149,6 @@ Deno.serve(async (req) => {
         return textResponse("Sessão Stripe em falta.", 400);
       }
 
-      // SEC-034: rate-limit settle via return URL (sem JWT) — BATATA gorjetas.
       const tipRate = await checkAnonRate(
         supabase,
         `tip_settle:${sessionId.slice(0, 64)}`,
@@ -150,11 +182,42 @@ Deno.serve(async (req) => {
         tipId
       ) {
         try {
+          if (session.livemode === true) {
+            throw new Error("Stripe LIVE bloqueado (NO-GO comercial).");
+          }
+          const paidCents = Number(session.amount_total ?? 0);
+          if (!Number.isFinite(paidCents) || paidCents < 100) {
+            throw new Error("Montante Stripe da gorjeta inválido.");
+          }
+
+          // Credit only after durable Stripe proof (idempotent).
+          const { error: verifyErr } = await supabase.rpc(
+            "batata_stripe_record_verified_op",
+            {
+              p_op_kind: "tip_settle",
+              p_stripe_object_id: sessionId,
+              p_order_id: null,
+              p_tip_id: tipId,
+              p_payout_idempotency_key: null,
+              p_attempt_id: null,
+              p_amount_cents: paidCents,
+              p_source: "edge_create_live_tip_checkout",
+              p_payload: {
+                purpose: "live_tip",
+                payment_status: session.payment_status,
+                buyer_id: session.metadata?.buyer_id ?? null,
+              },
+              p_stripe_livemode: false,
+            },
+          );
+          if (verifyErr) throw verifyErr;
+
           const { data, error } = await supabase.rpc(
             "batata_settle_live_tip_from_stripe",
             {
               p_tip_id: tipId,
               p_stripe_session_id: sessionId,
+              p_paid_amount_cents: paidCents,
             },
           );
           if (error) throw error;
@@ -162,7 +225,7 @@ Deno.serve(async (req) => {
             throw new Error("Não foi possível concluir a gorjeta.");
           }
         } catch (error) {
-          settleError = error instanceof Error ? error.message : String(error);
+          settleError = errorMessage(error);
         }
       }
 
@@ -207,8 +270,10 @@ Deno.serve(async (req) => {
       throw new Error("Invalid tip amount.");
     }
 
+    // Auth only: verify JWT with service key + caller Authorization.
     const supabaseForAuth = createClient(supabaseUrl, serviceRoleKey, {
       global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false, autoRefreshToken: false },
     });
     const {
       data: { user },
@@ -218,7 +283,6 @@ Deno.serve(async (req) => {
       throw new Error("Invalid checkout user.");
     }
 
-    // SEC-034b: anti-spam só — fail-open. 30/h >> gorjetas reais.
     const tipCreateRate = await checkAnonRate(
       supabase,
       `tip_create:${user.id}`,
@@ -226,13 +290,7 @@ Deno.serve(async (req) => {
       30,
     );
     if (tipCreateRate.rateLimited) {
-      return new Response(
-        JSON.stringify({ error: "Demasiadas gorjetas. Tenta daqui a pouco." }),
-        {
-          status: 429,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        },
-      );
+      return jsonError("Demasiadas gorjetas. Tenta daqui a pouco.", 429);
     }
 
     const amountCents = Math.round(amountEur * 100);
@@ -248,17 +306,36 @@ Deno.serve(async (req) => {
 
     let tipId = body.tip_id?.trim();
     if (!tipId) {
-      const { data: createdTipId, error: createTipError } = await supabaseForAuth
-        .rpc("batata_create_live_tip_pending", {
+      // F-309-001: call as service_role (not buyer JWT). Buyer is trusted p_buyer_id.
+      const { data: createdTipId, error: createTipError } = await supabase.rpc(
+        "batata_create_live_tip_pending",
+        {
           p_live_id: liveId,
           p_seller_id: sellerId,
           p_amount: amountEur,
           p_message: message,
-        });
+          p_stripe_session_id: null,
+          p_buyer_id: user.id,
+        },
+      );
       if (createTipError || !createdTipId) {
         throw createTipError ?? new Error("Could not create pending tip.");
       }
       tipId = String(createdTipId);
+    } else {
+      // Existing tip must belong to this buyer and stay pending.
+      const { data: tipRow, error: tipErr } = await supabase
+        .from("live_tips")
+        .select("id, buyer_id, status, amount")
+        .eq("id", tipId)
+        .maybeSingle();
+      if (tipErr) throw tipErr;
+      if (!tipRow || tipRow.buyer_id !== user.id) {
+        throw new Error("Gorjeta inválida para este utilizador.");
+      }
+      if (String(tipRow.status) !== "pending") {
+        throw new Error("Esta gorjeta já não está pendente.");
+      }
     }
 
     const checkoutSession = await stripe.checkout.sessions.create({
@@ -314,14 +391,6 @@ Deno.serve(async (req) => {
       },
     );
   } catch (error) {
-    return new Response(
-      JSON.stringify({
-        error: error instanceof Error ? error.message : String(error),
-      }),
-      {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-        status: 400,
-      },
-    );
+    return jsonError(errorMessage(error), 400);
   }
 });

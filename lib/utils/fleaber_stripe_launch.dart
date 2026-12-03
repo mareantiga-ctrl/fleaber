@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show FunctionException;
 import 'package:url_launcher/url_launcher.dart';
 
 import '/backend/supabase/supabase.dart';
@@ -594,6 +595,21 @@ Future<({String checkoutUrl, String? tipId, String? checkoutSessionId})>
       error: e,
       stackTrace: st,
     );
+    // Never surface "[object Object]" to the tip sheet (C3 F-309-001).
+    if (e is FunctionException) {
+      final details = e.details;
+      String? msg;
+      if (details is Map) {
+        msg = details['error']?.toString() ?? details['message']?.toString();
+      } else if (details is String && details.trim().isNotEmpty) {
+        msg = details.trim();
+      }
+      throw Exception(
+        (msg == null || msg.isEmpty || msg == '[object Object]')
+            ? 'Não foi possível iniciar o pagamento da gorjeta.'
+            : msg,
+      );
+    }
     rethrow;
   }
 }

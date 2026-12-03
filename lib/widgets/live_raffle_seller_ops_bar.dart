@@ -43,7 +43,8 @@ class _LiveRaffleSellerOpsBarState extends State<LiveRaffleSellerOpsBar> {
     final hasRaffle = state?.hasRaffle == true && raffle != null;
 
     if (!hasRaffle) {
-      // AD-311-04: sem CTA «Nova Rifa da Live».
+      // AD-311-04: create CTA permanently off while discontinued.
+      // Dead strings below kept only behind liveRaffleCreateAllowed (false).
       if (!liveRaffleCreateAllowed || widget.onCreate == null) {
         return const SizedBox.shrink();
       }

@@ -31,6 +31,7 @@ import '/utils/live_in_stream_checkout.dart';
 import '/widgets/live_bag_checkout_sheet.dart';
 import '/widgets/live_bag_sheet.dart';
 import '/widgets/live_vendor_ops_ui.dart';
+import '/utils/live_raffle_policy.dart';
 import '/utils/live_raffle_service.dart';
 import '/utils/live_raffle_share.dart';
 import '/utils/raffle_log.dart';
@@ -3675,6 +3676,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
   }
 
   Future<void> _maybeRegisterRaffleReferralVisit(String liveId) async {
+    if (!liveRaffleCreateAllowed) return;
     final code = widget.raffleRef?.trim() ?? '';
     if (code.isEmpty || liveId.trim().isEmpty || _raffleRefVisitRegistered) {
       return;
@@ -3857,6 +3859,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       'hasRaffle': _raffleState?.hasRaffle == true,
       'raffle': _raffleState?.debugSummary ?? 'null',
     });
+    if (!liveRaffleCreateAllowed) return;
     if (liveId.isEmpty || _raffleState?.hasRaffle != true) return;
 
     if (currentUserUid.isEmpty) {
@@ -5767,7 +5770,8 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                   ),
 
                 if (!widget.hubHideOverlaySideActions ||
-                    _raffleState?.hasRaffle == true)
+                    (liveRaffleCreateAllowed &&
+                        _raffleState?.hasRaffle == true))
                 Positioned(
                   right: 10,
                   bottom: sidebarBottom,
@@ -5780,7 +5784,8 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                           onTap: () => unawaited(_onShareLiveTap()),
                           style: _LiveActionStyle.secondary,
                         ),
-                        if (_raffleState?.hasRaffle == true) ...[
+                        if (liveRaffleCreateAllowed &&
+                            _raffleState?.hasRaffle == true) ...[
                           const SizedBox(height: 12),
                           LiveRaffleSidebarButton(
                             state: _raffleState!,
@@ -5905,7 +5910,8 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                             style: _LiveActionStyle.primary,
                           ),
                         ],
-                      ] else if (_raffleState?.hasRaffle == true)
+                      ] else if (liveRaffleCreateAllowed &&
+                          _raffleState?.hasRaffle == true)
                         LiveRaffleSidebarButton(
                           state: _raffleState!,
                           loading: _raffleJoinLoading,
@@ -6442,7 +6448,8 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                 },
               ),
             ],
-            if (_raffleState?.hasRaffle == true) ...[
+            if (liveRaffleCreateAllowed &&
+                _raffleState?.hasRaffle == true) ...[
               const SizedBox(height: 10),
               LiveRaffleSidebarButton(
                 state: _raffleState!,

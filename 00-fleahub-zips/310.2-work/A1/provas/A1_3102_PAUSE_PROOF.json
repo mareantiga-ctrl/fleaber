@@ -1,17 +1,75 @@
 ﻿{
-  "when_europe_lisbon": "2026-12-02 21:20:00",
-  "test_ref": "fxdknzrqjenzqcvnwqqq",
-  "paused": false,
-  "deleted": false,
-  "hold": true,
-  "pause_api_attempted": true,
-  "pause_api_ok": false,
-  "http_status": 400,
-  "body": "Projects on a paid plan cannot be paused. Downgrade the organization to the Free Plan first and try again.",
-  "prod_ref": "bpmpkzwnrbmuqnhgdscf",
-  "prod_auth_health": 200,
-  "prod_fully_healthy": true,
-  "test_unreachable_to_old_apps": false,
-  "note": "HOLD: no transfer/pause without owner OK. Backup completeness already proved. See A1_3102_PAUSE_BLOCKER.json.",
-  "ok": false
+    "when_europe_lisbon":  "2026-12-03 07:58:55",
+    "test_ref":  "fxdknzrqjenzqcvnwqqq",
+    "pre_status":  "ACTIVE_HEALTHY",
+    "post_status":  "INACTIVE",
+    "paused":  true,
+    "deleted":  false,
+    "org_after_transfer":  "nuzxwipqmkkqqviocodj",
+    "pre_test_probe":  {
+                           "ref":  "fxdknzrqjenzqcvnwqqq",
+                           "label":  "TEST_PRE",
+                           "auth_health":  {
+                                               "ok":  true,
+                                               "status":  200,
+                                               "body":  "{\"version\":\"v2.199.0\",\"name\":\"GoTrue\",\"description\":\"GoTrue is a user registration and authentication API\"}"
+                                           }
+                       },
+    "post_test_probe":  {
+                            "ref":  "fxdknzrqjenzqcvnwqqq",
+                            "label":  "TEST_POST",
+                            "auth_health":  {
+                                                "ok":  false,
+                                                "status":  540,
+                                                "error":  "O servidor remoto devolveu um erro: (540) \u003cnone\u003e."
+                                            }
+                        },
+    "test_extra_probes":  {
+                              "/rest/v1/":  {
+                                                "ok":  false,
+                                                "status":  540,
+                                                "error":  "O servidor remoto devolveu um erro: (540) \u003cnone\u003e."
+                                            },
+                              "/functions/v1/":  {
+                                                     "ok":  false,
+                                                     "status":  540,
+                                                     "error":  "O servidor remoto devolveu um erro: (540) \u003cnone\u003e."
+                                                 }
+                          },
+    "reactivation_probe":  {
+                               "ref":  "fxdknzrqjenzqcvnwqqq",
+                               "label":  "TEST_REACTIVATE_CHECK",
+                               "auth_health":  {
+                                                   "ok":  false,
+                                                   "status":  540,
+                                                   "error":  "O servidor remoto devolveu um erro: (540) \u003cnone\u003e."
+                                               }
+                           },
+    "still_paused_after_traffic":  true,
+    "no_auto_reactivation":  true,
+    "test_unreachable_to_old_apps":  true,
+    "pre_prod_probe":  {
+                           "ref":  "bpmpkzwnrbmuqnhgdscf",
+                           "label":  "PROD_PRE",
+                           "auth_health":  {
+                                               "ok":  true,
+                                               "status":  200,
+                                               "body":  "{\"version\":\"v2.199.0\",\"name\":\"GoTrue\",\"description\":\"GoTrue is a user registration and authentication API\"}"
+                                           }
+                       },
+    "post_prod_probe":  {
+                            "ref":  "bpmpkzwnrbmuqnhgdscf",
+                            "label":  "PROD_POST",
+                            "auth_health":  {
+                                                "ok":  true,
+                                                "status":  200,
+                                                "body":  "{\"version\":\"v2.199.0\",\"name\":\"GoTrue\",\"description\":\"GoTrue is a user registration and authentication API\"}"
+                                            }
+                        },
+    "prod_fully_healthy":  true,
+    "prod_org":  "hkqwxfyerfrxwekihxjz",
+    "biscateiro_status":  "INACTIVE",
+    "biscates_status":  "ACTIVE_HEALTHY",
+    "ok":  true,
+    "note":  "TEST paused on Free after transfer. Old fxdk clients fail healthy auth. PROD healthy. No auto-reactivation after traffic."
 }

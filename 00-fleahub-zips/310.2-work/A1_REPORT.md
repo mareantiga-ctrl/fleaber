@@ -1,15 +1,15 @@
 # A1_REPORT — Mission 310.2 (Isolamento definitivo TEST)
 
-**Agent:** A1 · **Branch:** `cursor/a1-3102-test-isolation-7c92`  
-**When:** 2026-12-02 Europe/Lisbon  
+**Agent:** A1 · **Branch:** `cursor/a1-3102-postmerge-docs-7c92` (code landed via PR #20 → `master` `7a88de5`)  
+**When:** 2026-12-03 Europe/Lisbon (GO DEFINITIVO execute)  
 **Authorized BD:** PRODUCTION `bpmpkzwnrbmuqnhgdscf`  
-**TEST:** `fxdknzrqjenzqcvnwqqq` — **FORBIDDEN** for delivery  
-**Policy:** **NO-GO** · Stripe TEST ≠ Supabase TEST · no C3 · no delete TEST · no Stripe LIVE  
+**TEST:** `fxdknzrqjenzqcvnwqqq` — **INACTIVE** on Free org `nuzxwipqmkkqqviocodj` (paused; not deleted)  
+**Policy:** **NO-GO** · Stripe TEST ≠ Supabase TEST · no C3 · no delete TEST · no Stripe LIVE · no #60  
 
 Maps A4 Phase1 FIX_NOW IDs (`A4_PHASE1_DISTRIBUTION.md`).
 
 Provas: `00-fleahub-zips/310.2-work/A1/provas/`  
-Offline backup (secrets, not in git/ZIP): `C:\Users\Casa\Desktop\Fleaber\_offline_backups\310.2-test-fxdk\`
+Offline backup (secrets, not in git/ZIP): `C:\Users\Casa\Desktop\Fleaber\_offline_backups\310.2-test-fxdk\` — **kept**
 
 ---
 
@@ -22,8 +22,8 @@ Offline backup (secrets, not in git/ZIP): `C:\Users\Casa\Desktop\Fleaber\_offlin
 | `OM-A1-3102-ALLOW-DESTRUCTIVE` | `-AllowDestructiveStaging` | **REMOVED** — deploy script PROD-only; TEST deploy always refused |
 | `OM-A1-3102-BACKUP-FULL` | Integral recoverable backup | **PASS** — schema + data COPY×110 (~323 MB) + roles + **EF TypeScript sources** + **Storage object files** + **DATA restore row-count proof** |
 | `OM-A1-3102-ZERO-DEPS` | PROD↔TEST runtime deps | **PASS** for delivery path; archaeology tool/ packs documented residual strings |
-| `OM-A1-3102-PIPELINES` | Mainline + CI gate | **LANDED on PR branch** — `.github/workflows/supabase-prod-only-gate.yml` + unit gates (CI `refuse-test-project` success) |
-| `OM-A1-3102-SUSPEND` / **FSA-30** | Pause TEST | **HOLD / WAITING owner OK** — pause API **400 paid-plan**; need Free-org transfer then pause; **blocked** until C1 relays owner OK |
+| `OM-A1-3102-PIPELINES` | Mainline + CI gate | **LANDED** — PR #20 merge `7a88de5`; `.github/workflows/supabase-prod-only-gate.yml` + unit gates |
+| `OM-A1-3102-SUSPEND` / **FSA-30** | Pause TEST | **DONE** — Biscateiro Test temp-paused → TEST transferred Pro→Free → TEST paused `INACTIVE`; auth/rest/functions **540**; no auto-reactivation; PROD healthy; phones+Hub PROD-only dial |
 
 GO comercial: **NO-GO**.
 
@@ -101,25 +101,31 @@ Stripe TEST CredMan (`FleaberStripeSecretTest` / `FleaberStripeWebhookTest`) **k
 
 ---
 
-## 4. Suspend — FSA-30 HOLD (pause blocker)
+## 4. Suspend — FSA-30 GO DEFINITIVO **DONE**
+
+Owner authorized (2026-12-03 Europe/Lisbon): temp-pause **Biscateiro Test** only, then transfer+pause Fleaber TEST.
+
+| Step | Result | Prova |
+|---|---|---|
+| 1. Pause Biscateiro Test `nwhmxvndnhufzsclkuwl` | `ACTIVE_HEALTHY` → **`INACTIVE`**; not deleted; **biscates** untouched `ACTIVE_HEALTHY` | `A1_3102_BISCATEIRO_PAUSE_PROOF.json` |
+| 2. TRANSFER TEST `fxdk…` Pro `hkqw…` → Free `nuzx…` | Transfer HTTP OK; org=`nuzxwipqmkkqqviocodj`; PROD never transferred | `A1_3102_TRANSFER_PREVIEW.json`, `A1_3102_TRANSFER_PROOF.json` |
+| 3. PAUSE TEST | pre=`ACTIVE_HEALTHY` → post=**`INACTIVE`**; not deleted | `A1_3102_PAUSE_PROOF.json`, `A1_3102_SUSPEND_EVAL.json` |
+| 4. Unreachable / no auto-reactivation | auth/rest/functions **540**; still **540** after traffic probe | same |
+| 5. PROD healthy | auth health **200** GoTrue; org stays Pro `hkqw…` | `A1_3102_PROD_STILL_WORKS.json` |
+| 6. Phones + Hub PROD-only | both devices `pt.fleaber.app` v3102; Hub SEO dials PROD; code refuse TEST; live TEST API 540 | `A1_3102_ISOLATION_DEVICES_HUB.json` |
 
 | Field | Value |
 |---|---|
-| Tracker | **FSA-30** — **STILL OPEN** / WAITING owner OK (docs PR #23 ≠ completion) |
-| TEST status now | `ACTIVE_HEALTHY` |
-| Backup validated before pause attempt | **Yes** (data restore + storage files + EF TS sources) |
-| Pause executed | **No** |
-| Transfer executed | **No** |
-| Delete | **No** |
-| Pause API | `POST /v1/projects/fxdknzrqjenzqcvnwqqq/pause` → **HTTP 400** |
-| Pause body | `Projects on a paid plan cannot be paused. Downgrade the organization to the Free Plan first and try again.` |
-| Org (current) | `hkqwxfyerfrxwekihxjz` **plan=pro** |
-| Free org (same Owner) | `nuzxwipqmkkqqviocodj` **plan=free** |
-| C1 instruction | **HOLD** — do not transfer/pause without C1 relay of owner OK. Idle OK until then. |
-| Ask (via C1) | Authorize **TRANSFER** TEST → free org **then PAUSE** (not delete)? Transfer removes paid add-ons. |
-| Provas | `A1_3102_PAUSE_BLOCKER.json`, `A1_3102_SUSPEND_EVAL.json` |
+| Tracker | **FSA-30** — execute complete; awaiting coordinator close |
+| TEST now | **`INACTIVE`** on Free `nuzxwipqmkkqqviocodj` |
+| PROD | `bpmpkzwnrbmuqnhgdscf` — healthy; never pause/transfer/delete |
+| Biscateiro Test | **`INACTIVE`** (temporary slot); owner may unpause later |
+| biscates | **`ACTIVE_HEALTHY`** (untouched) |
+| Delete | **No** (TEST, Biscateiro, backups all kept) |
+| Offline backups | **Kept** under `_offline_backups\310.2-test-fxdk\` |
+| Free ACTIVE after | `biscates` + (slot freed; TEST paused so not counting as ACTIVE) |
 
-Old apps can **still** reach TEST until pause succeeds after owner OK.
+APK note: both phones’ `libapp.so` contain PROD **and** TEST string constants (TEST = forbidden gate constant). Runtime dial + Hub SEO = PROD; live TEST endpoints return **540**.
 
 ---
 
@@ -127,11 +133,11 @@ Old apps can **still** reach TEST until pause succeeds after owner OK.
 
 | Item | Status |
 |---|---|
-| Merge PR #20 → `master` | **DONE** 2026-12-02 21:27 Europe/Lisbon — merge commit `7a88de5` (async merge after unstack + retarget). Prova `A1_3102_PR20_MERGE.json` |
-| GitHub stack #22 | Dissolved to allow master retarget (also unstacked A3 PR #21 — A3 must retarget/restack) |
-| Owner OK for transfer+pause | **HOLD** — waiting C1 relay |
-| After owner OK: transfer → pause → unreachable proof | A1 follow-up |
+| Merge PR #20 → `master` | **DONE** 2026-12-02 21:27 Europe/Lisbon — merge commit `7a88de5`. Prova `A1_3102_PR20_MERGE.json` |
+| Docs post-GO | This report + provas on `cursor/a1-3102-postmerge-docs-7c92` |
+| Owner OK transfer+pause | **USED** — Biscateiro Test then TEST |
 | Matrix / C3 PASS | **Not claimed** — NO-GO |
+| Stripe LIVE / #60 | **OFF / not opened** |
 
 ---
 
@@ -141,4 +147,6 @@ Old apps can **still** reach TEST until pause succeeds after owner OK.
 - Financial holds / `48fbe3f2` untouched  
 - Secrets not in ZIPs; dumps + storage blobs offline only  
 - Stripe TEST CredMan retained for PROD Stripe-TEST mode  
-- No org transfer / pause without explicit owner OK  
+- Offline backups **not** deleted  
+- PROD never paused/transferred/deleted  
+

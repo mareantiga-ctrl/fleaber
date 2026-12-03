@@ -210,6 +210,10 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
   RealtimeChannel? _sellerCatalogStockChannel;
   RealtimeChannel? _buyerCheckoutChannel;
   RealtimeChannel? _liveBagChannel;
+  /// F-309-002: sync status/is_active while viewer stays in player.
+  RealtimeChannel? _liveStatusChannel;
+  Timer? _liveStatusPollTimer;
+  bool _liveEndTransitionHandled = false;
   int _liveViewerCount = 0;
   int _liveBagCount = 0;
   /// Linhas do saco (mesma fetch que o badge) — painel B3 desktop.
@@ -536,6 +540,9 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
         _ensureLiveClock();
         _subscribeBuyerCheckoutRealtime(liveId);
         _subscribeSellerCatalogStockRealtime();
+        if (_liveRow != null && !_liveIsEnded(_liveRow!)) {
+          _subscribeLiveStatusWatch(liveId);
+        }
       }
       _ensurePrivateRoom();
       if (liveId.isNotEmpty &&
@@ -1635,17 +1642,115 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     final liveId = widget.liveId?.trim() ?? '';
     if (liveId.isEmpty || !_liveIsActive || !_playbackIsLive) return;
     try {
-      final lives = await LivesTable().queryRows(
-        queryFn: (q) => q.eqOrNull('id', liveId),
-        limit: 1,
-      );
-      if (lives.isEmpty || !mounted) return;
-      _liveRow = lives.first;
+      final live = await _fetchLiveRowForViewer(liveId);
+      if (live == null || !mounted) return;
+      await _applyLiveRowStatusUpdate(live);
+      if (!_liveIsActive) return;
       if (_streamStartFromLiveRow() != null) {
-        setState(() {});
         _ensureLiveClock();
       }
     } catch (_) {}
+  }
+
+  /// F-309-002 — buyer/Hub must leave AO VIVO when BD marks ended.
+  void _subscribeLiveStatusWatch(String liveId) {
+    final id = liveId.trim();
+    if (id.isEmpty) return;
+    if (_liveRow != null && _liveIsEnded(_liveRow!)) return;
+
+    if (_liveStatusChannel == null) {
+      final filter = PostgresChangeFilter(
+        type: PostgresChangeFilterType.eq,
+        column: 'id',
+        value: id,
+      );
+      _liveStatusChannel = SupaFlow.client
+          .channel('live_status:$id')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.update,
+            schema: 'public',
+            table: 'lives',
+            filter: filter,
+            callback: (_) => unawaited(_refreshLiveStatusFromDb(id)),
+          )
+          .subscribe();
+    }
+
+    _liveStatusPollTimer ??= Timer.periodic(const Duration(seconds: 4), (_) {
+      unawaited(_refreshLiveStatusFromDb(id));
+    });
+  }
+
+  void _stopLiveStatusWatch() {
+    _liveStatusPollTimer?.cancel();
+    _liveStatusPollTimer = null;
+    final ch = _liveStatusChannel;
+    _liveStatusChannel = null;
+    if (ch != null) {
+      unawaited(SupaFlow.client.removeChannel(ch));
+    }
+  }
+
+  Future<void> _refreshLiveStatusFromDb(String liveId) async {
+    if (!mounted || liveId.trim().isEmpty) return;
+    if (_liveEndTransitionHandled) {
+      _stopLiveStatusWatch();
+      return;
+    }
+    try {
+      final live = await _fetchLiveRowForViewer(liveId);
+      if (live == null || !mounted) return;
+      await _applyLiveRowStatusUpdate(live);
+    } catch (_) {}
+  }
+
+  Future<void> _applyLiveRowStatusUpdate(LivesRow live) async {
+    final wasEnded = _liveRow != null && _liveIsEnded(_liveRow!);
+    _liveRow = live;
+    final nowEnded = _liveIsEnded(live);
+    if (!nowEnded) {
+      if (mounted) {
+        setState(() {});
+        _logHeaderBadgeOnce();
+      }
+      return;
+    }
+    if (wasEnded && _liveEndTransitionHandled) {
+      if (mounted) setState(() {});
+      return;
+    }
+    await _handleLiveEndedWhileWatching(live);
+  }
+
+  Future<void> _handleLiveEndedWhileWatching(LivesRow live) async {
+    if (_liveEndTransitionHandled) return;
+    _liveEndTransitionHandled = true;
+    _playbackIsLive = false;
+    _stopLiveStatusWatch();
+    _liveClockTimer?.cancel();
+    final liveId = live.id?.trim() ?? widget.liveId?.trim() ?? '';
+
+    HubPlayerDiag.logUi(
+      liveId: liveId,
+      state: 'live_ended_while_watching',
+      reason: 'status=${live.status}|is_active=${live.isActive}',
+    );
+
+    if (mounted) {
+      setState(() {});
+      _logHeaderBadgeOnce();
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      messenger?.showSnackBar(
+        const SnackBar(content: Text('O directo terminou')),
+      );
+    }
+
+    if (liveId.isEmpty) return;
+    _playbackSourceFuture = _loadPlaybackSource();
+    if (live.muxVodPlaybackId?.trim().isEmpty ?? true) {
+      _startEndedVodPoll(liveId);
+    }
+    if (mounted) setState(() {});
   }
 
   String _formatClock(Duration d) {
@@ -3468,6 +3573,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       });
       _subscribeCatalogRealtime(liveId);
       _subscribeLiveBagRealtime(liveId);
+      _subscribeLiveStatusWatch(liveId);
       _startCatalogActivePoll(liveId);
       if ((widget.sellerId?.trim().isNotEmpty ?? false)) {
         _subscribeBuyerCheckoutRealtime(liveId);
@@ -4079,6 +4185,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     if (raffleCh != null) {
       unawaited(SupaFlow.client.removeChannel(raffleCh));
     }
+    _stopLiveStatusWatch();
     _tipStripePollTimer?.cancel();
     _liveClockTimer?.cancel();
     _catalogScrollController.dispose();

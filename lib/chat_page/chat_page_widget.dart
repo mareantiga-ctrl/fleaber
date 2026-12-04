@@ -1482,15 +1482,16 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     // Botão de envio no card desta encomenda se estiver paga e for a do card
     // (não depende de _orderForChat de outra thread).
     OrdersRow? cardOrder;
-    if (orderId != null && orderId.isNotEmpty) {
-      cardOrder = _ordersByIdForChat[orderId];
-      if (cardOrder == null && _orderForChat?.id == orderId) {
+    final resolvedOrderId = (orderId != null && orderId.isNotEmpty) ? orderId : null;
+    if (resolvedOrderId != null) {
+      cardOrder = _ordersByIdForChat[resolvedOrderId];
+      if (cardOrder == null && _orderForChat?.id == resolvedOrderId) {
         cardOrder = _orderForChat;
       }
       // F-309-005: receipt can paint before product-pair order query finishes.
       if (cardOrder == null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          unawaited(_ensureOrderInChatCache(orderId));
+          unawaited(_ensureOrderInChatCache(resolvedOrderId));
         });
       }
     }

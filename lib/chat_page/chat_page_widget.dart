@@ -346,9 +346,14 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
   int? _lastAutoScrolledMessageId;
   Timer? _reservationUiTimer;
   final Map<String, Future<String>> _chatImageResolveCache = {};
-  /// C1-298.2 F-A4-297-001: estado actual da LRR para remapar cartões «garantida».
+  /// C1-298.2 / RT-F-A4-297-001: estado actual da LRR para remapar cartões «garantida».
   final Map<String, String> _lrrStatusByRequestId = {};
   bool _lrrStatusHydrateBusy = false;
+  DateTime? _lrrStatusLastRefreshAt;
+  RealtimeChannel? _lrrStatusChannel;
+  final Set<String> _lrrRealtimeIds = {};
+  static const String _kLrrMissingSentinel = '__missing__';
+  static const Duration _kLrrRefreshMinInterval = Duration(seconds: 8);
 
   Future<String> _resolvedChatImageUrl(String imageUrl) =>
       _chatImageResolveCache.putIfAbsent(
@@ -361,13 +366,29 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     caseSensitive: false,
   );
 
+  static bool _lrrStatusIsTerminal(String? status) {
+    final st = (status ?? '').trim().toLowerCase();
+    return st == 'rejected' ||
+        st == 'declined' ||
+        st == 'cancelled' ||
+        st == 'canceled' ||
+        st == 'expired' ||
+        st == 'converted' ||
+        st == 'superseded' ||
+        st == _kLrrMissingSentinel;
+  }
+
   String _commerceKindForLrrStatus(String kind, String? status) {
     final st = (status ?? '').trim().toLowerCase();
     if (st.isEmpty) return kind;
     if (kind != 'reservation_guaranteed' && kind != 'reservation_accepted') {
       return kind;
     }
-    if (st == 'rejected' || st == 'declined' || st == 'cancelled' || st == 'canceled') {
+    if (st == 'rejected' ||
+        st == 'declined' ||
+        st == 'cancelled' ||
+        st == 'canceled' ||
+        st == _kLrrMissingSentinel) {
       return 'reservation_rejected';
     }
     if (st == 'expired') {
@@ -381,9 +402,8 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     return kind;
   }
 
-  void _scheduleLrrStatusHydrate(List<ChatMessagesRow> messages) {
-    if (_lrrStatusHydrateBusy) return;
-    final missing = <String>{};
+  Set<String> _collectTrackedLrrRefs(List<ChatMessagesRow> messages) {
+    final refs = <String>{};
     for (final m in messages) {
       final text = m.text ?? '';
       for (final match in _fleaberResMarkerRe.allMatches(text)) {
@@ -397,33 +417,66 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
             kind != 'pending_expired_buyer_notice') {
           continue;
         }
-        if (!_lrrStatusByRequestId.containsKey(ref)) {
-          missing.add(ref);
-        }
+        refs.add(ref);
       }
     }
-    if (missing.isEmpty) return;
+    return refs;
+  }
+
+  /// RT-F-A4-297-001: re-fetch non-terminal LRR (not only first miss) + missing → reject.
+  void _scheduleLrrStatusHydrate(List<ChatMessagesRow> messages) {
+    if (_lrrStatusHydrateBusy) return;
+    final refs = _collectTrackedLrrRefs(messages);
+    if (refs.isEmpty) return;
+
+    final now = DateTime.now();
+    final due = _lrrStatusLastRefreshAt == null ||
+        now.difference(_lrrStatusLastRefreshAt!) >= _kLrrRefreshMinInterval;
+    final toFetch = <String>{};
+    for (final ref in refs) {
+      final cached = _lrrStatusByRequestId[ref];
+      if (cached == null) {
+        toFetch.add(ref);
+      } else if (!_lrrStatusIsTerminal(cached) && due) {
+        // Reject while chat is open must flip card (298.2 only fetched once).
+        toFetch.add(ref);
+      }
+    }
+    if (toFetch.isEmpty) {
+      _ensureLrrStatusRealtime(refs);
+      return;
+    }
+
     _lrrStatusHydrateBusy = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         final rows = await LiveReservationRequestsTable().queryRows(
-          queryFn: (q) => q.inFilter('id', missing.toList()),
-          limit: missing.length,
+          queryFn: (q) => q.inFilter('id', toFetch.toList()),
+          limit: toFetch.length,
         );
         if (!mounted) return;
         var changed = false;
+        final found = <String>{};
         for (final row in rows) {
           final id = row.id?.trim() ?? '';
           final st = row.status.trim();
           if (id.isEmpty) continue;
+          found.add(id);
           if (_lrrStatusByRequestId[id] != st) {
             _lrrStatusByRequestId[id] = st;
             changed = true;
           }
         }
-        for (final id in missing) {
-          _lrrStatusByRequestId.putIfAbsent(id, () => '');
+        for (final id in toFetch) {
+          if (found.contains(id)) continue;
+          // LRR ausente: não deixar «garantida» (probe 297: lrr_missing).
+          if (_lrrStatusByRequestId[id] != _kLrrMissingSentinel) {
+            _lrrStatusByRequestId[id] = _kLrrMissingSentinel;
+            changed = true;
+          }
         }
+        _lrrStatusLastRefreshAt = DateTime.now();
+        _ensureLrrStatusRealtime(refs);
         if (changed && mounted) setState(() {});
       } catch (_) {
         // Best-effort: cartão mantém kind do marcador se a consulta falhar.
@@ -431,6 +484,59 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         _lrrStatusHydrateBusy = false;
       }
     });
+  }
+
+  void _ensureLrrStatusRealtime(Set<String> refs) {
+    final wanted = refs.where((id) {
+      final st = _lrrStatusByRequestId[id];
+      return st == null || !_lrrStatusIsTerminal(st);
+    }).toSet();
+    if (wanted.isEmpty) {
+      if (_lrrRealtimeIds.isEmpty) return;
+      _disposeLrrStatusWatch();
+      return;
+    }
+    if (_lrrStatusChannel != null &&
+        wanted.length == _lrrRealtimeIds.length &&
+        wanted.every(_lrrRealtimeIds.contains)) {
+      return;
+    }
+    final prev = _lrrStatusChannel;
+    _lrrStatusChannel = null;
+    if (prev != null) {
+      unawaited(SupaFlow.client.removeChannel(prev));
+    }
+    _lrrRealtimeIds
+      ..clear()
+      ..addAll(wanted);
+    // Match locally — multi-id PostgREST filters are awkward for this map.
+    _lrrStatusChannel = SupaFlow.client
+        .channel('chat_lrr_status:${widget.chatId ?? 'na'}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.update,
+          schema: 'public',
+          table: 'live_reservation_requests',
+          callback: (payload) {
+            final m = payload.newRecord;
+            final id = (m['id'] ?? '').toString().trim();
+            if (id.isEmpty || !_lrrRealtimeIds.contains(id)) return;
+            final st = (m['status'] ?? '').toString().trim();
+            if (st.isEmpty) return;
+            if (_lrrStatusByRequestId[id] == st) return;
+            _lrrStatusByRequestId[id] = st;
+            if (mounted) setState(() {});
+          },
+        )
+        .subscribe();
+  }
+
+  void _disposeLrrStatusWatch() {
+    final ch = _lrrStatusChannel;
+    _lrrStatusChannel = null;
+    _lrrRealtimeIds.clear();
+    if (ch != null) {
+      unawaited(SupaFlow.client.removeChannel(ch));
+    }
   }
 
   @override
@@ -7219,6 +7325,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
   void dispose() {
     _orderRefreshTimer?.cancel();
     _reservationUiTimer?.cancel();
+    _disposeLrrStatusWatch();
     _messagesScrollController.dispose();
     _model.dispose();
     super.dispose();

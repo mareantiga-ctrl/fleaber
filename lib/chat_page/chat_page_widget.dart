@@ -1329,6 +1329,21 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         .trim();
   }
 
+  /// Buyer vs seller for Seguro receipt cards — prefer order parties over sender.
+  bool _seguroPaidCardForBuyer(Map<String, dynamic>? payload) {
+    final oid = payload?['order_id']?.toString().trim() ?? '';
+    if (oid.isNotEmpty) {
+      final cached = _ordersByIdForChat[oid];
+      if (cached?.buyerId == currentUserUid) return true;
+      if (cached?.sellerId == currentUserUid) return false;
+      if (_orderForChat?.id == oid) {
+        if (_orderForChat?.buyerId == currentUserUid) return true;
+        if (_orderForChat?.sellerId == currentUserUid) return false;
+      }
+    }
+    return _orderForChat?.buyerId == currentUserUid;
+  }
+
   Widget _buildSeguroFleaberPaidCard({
     Map<String, dynamic>? payload,
     String? legacyPlainText,
@@ -1392,6 +1407,14 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         cardOrder != null &&
         !orderIsCancelled(cardOrder.status) &&
         _sellerCanSimulateShippingLabel(cardOrder);
+    // Same CTA copy as sale-management card (F-309-005): label ready → Marcar.
+    final shipLabel = () {
+      if (cardOrder == null) return 'Descarregar etiqueta de envio';
+      if (_isHandDeliveryOrder(cardOrder)) return 'Confirmei entrega em mão';
+      final hasLabel = (cardOrder.dpdLabelUrl ?? '').trim().isNotEmpty ||
+          (cardOrder.dpdTrackingCode ?? '').trim().isNotEmpty;
+      return hasLabel ? 'Marcar como enviado' : 'Obter etiqueta de envio';
+    }();
 
     return BundleChatPurchaseCard(
       key: ValueKey('seguro_paid_${orderId ?? 'x'}'),
@@ -1404,6 +1427,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       borderColor: _kShippingCardBorder,
       showSellerShipButton: showShip,
       sellerShipBusy: _shippingLabelActionBusy,
+      sellerShipLabel: shipLabel,
       onSellerConfirmShipment: showShip
           ? () {
               // Garantir que a acção usa esta encomenda.
@@ -10630,8 +10654,9 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                             case 'seguro_fleaber_paid':
                               inner = _buildSeguroFleaberPaidCard(
                                 payload: payload,
-                                forBuyer: msg.senderId == currentUserUid ||
-                                    _orderForChat?.buyerId == currentUserUid,
+                                // Role from order parties — not msg.senderId
+                                // (seller-sent system rows must not flip to buyer).
+                                forBuyer: _seguroPaidCardForBuyer(payload),
                                 allMessages: messages,
                               );
                               break;

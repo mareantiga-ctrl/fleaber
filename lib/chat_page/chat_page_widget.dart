@@ -313,6 +313,8 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
   OrdersRow? _orderForChat;
   /// Encomendas do par comprador/vendedor neste artigo (para cards por order_id).
   final Map<String, OrdersRow> _ordersByIdForChat = {};
+  /// In-flight fetches for Seguro/ship CTA when cache miss (F-309-005).
+  final Set<String> _orderCacheFetchInFlight = {};
   List<OrdersRow> _bundleOrdersForChat = [];
   List<OrdersRow> _bundlePaidTimelineOrders = [];
   String? _focusedBundleId;
@@ -762,6 +764,16 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     }
 
     final otherId = _resolvedOtherUserId();
+    // F-309-005: even before pair uid is ready, cache orders referenced in
+    // chat JSON so Seguro «Marcar como enviado» has cardOrder.
+    if (chatId.isNotEmpty &&
+        (otherId == null ||
+            otherId.isEmpty ||
+            currentUserUid.isEmpty)) {
+      await _cacheOrdersReferencedInChat(chatId, cacheOrders);
+      await _loadBundleOrdersForChat();
+      return;
+    }
     if (otherId == null || otherId.isEmpty || currentUserUid.isEmpty) {
       // Ainda assim carregar conjunto do chat (pedido pending) — não
       // depender de encomenda individual / uid para o header H10.
@@ -775,7 +787,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
             'and(buyer_id.eq.$currentUserUid,seller_id.eq.$otherId),and(buyer_id.eq.$otherId,seller_id.eq.$currentUserUid)',
           )
           .order('created_at', ascending: false),
-      limit: 20,
+      limit: 40,
     );
     cacheOrders(rows);
 
@@ -787,6 +799,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         final byId = <String, OrdersRow>{
           for (final o in rows)
             if ((o.id ?? '').isNotEmpty) o.id!: o,
+          ..._ordersByIdForChat,
         };
         final referencedOrders = <OrdersRow>[];
         for (final id in referencedIds) {
@@ -820,6 +833,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         }
         // CHAT-MULTI: este chat referencia encomendas, mas nenhuma activa.
         // Não importar a compra nova de outra conversa (card inject «clonava»).
+        // Keep referenced rows in _ordersByIdForChat for per-card ship CTAs.
         if (referencedOrders.isNotEmpty || referencedIds.isNotEmpty) {
           _orderForChat = null;
           _disputeThreadOrderId = null;
@@ -845,29 +859,88 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
   }
 
   /// IDs de encomenda referidos nas mensagens (mais recentes primeiro).
+  ///
+  /// Includes `is_reservation` rows **and** recent JSON rows (Seguro paid,
+  /// shipped, etc.) so F-309-005 ship CTA can resolve `cardOrder` even when
+  /// the receipt was seeded/sent without the reservation flag.
   Future<List<String>> _orderIdsReferencedInChat(String chatId) async {
     final cid = chatId.trim();
     if (cid.isEmpty) return const [];
     try {
-      final messages = await ChatMessagesTable().queryRows(
+      final reservationMsgs = await ChatMessagesTable().queryRows(
         queryFn: (q) => q
             .eqOrNull('chat_id', cid)
             .eqOrNull('is_reservation', true)
             .order('created_at', ascending: false),
         limit: 50,
       );
+      final recentMsgs = await ChatMessagesTable().queryRows(
+        queryFn: (q) =>
+            q.eqOrNull('chat_id', cid).order('created_at', ascending: false),
+        limit: 80,
+      );
       final out = <String>[];
       final seen = <String>{};
-      for (final m in messages) {
-        final p = _tryParseFleaberChatJson(m.text);
-        if (p == null) continue;
-        final oid = p['order_id']?.toString().trim() ?? '';
-        if (oid.isEmpty || !seen.add(oid)) continue;
-        out.add(oid);
+      void absorb(Iterable<ChatMessagesRow> messages) {
+        for (final m in messages) {
+          final p = _tryParseFleaberChatJson(m.text);
+          if (p == null) continue;
+          final oid = p['order_id']?.toString().trim() ?? '';
+          if (oid.isEmpty || !seen.add(oid)) continue;
+          out.add(oid);
+        }
       }
+
+      absorb(reservationMsgs);
+      absorb(recentMsgs);
       return out;
     } catch (_) {
       return const [];
+    }
+  }
+
+  Future<void> _cacheOrdersReferencedInChat(
+    String chatId,
+    void Function(Iterable<OrdersRow> list) cacheOrders,
+  ) async {
+    final ids = await _orderIdsReferencedInChat(chatId);
+    for (final id in ids) {
+      if (_ordersByIdForChat.containsKey(id)) continue;
+      try {
+        final fetched = await OrdersTable().querySingleRow(
+          queryFn: (q) => q.eqOrNull('id', id),
+        );
+        if (fetched.isNotEmpty) cacheOrders(fetched);
+      } catch (_) {}
+    }
+    final preferred = _pickPreferredOrderForChat(_ordersByIdForChat.values);
+    if (preferred != null && _orderForChat == null) {
+      _orderForChat = preferred;
+    }
+  }
+
+  /// Lazy cache fill when Seguro card paints before `_loadOrderForChat` finishes.
+  Future<void> _ensureOrderInChatCache(String orderId) async {
+    final oid = orderId.trim();
+    if (oid.isEmpty) return;
+    if (_ordersByIdForChat.containsKey(oid)) return;
+    if (!_orderCacheFetchInFlight.add(oid)) return;
+    try {
+      final fetched = await OrdersTable().querySingleRow(
+        queryFn: (q) => q.eqOrNull('id', oid),
+      );
+      if (fetched.isEmpty) return;
+      _ordersByIdForChat[oid] = fetched.first;
+      if (_orderForChat == null &&
+          !orderIsCancelled(fetched.first.status) &&
+          normalizeOrderStatusKey(fetched.first.status) == 'pago') {
+        _orderForChat = fetched.first;
+      }
+      if (mounted) setState(() {});
+    } catch (_) {
+      /* ignore — next rebuild may retry */
+    } finally {
+      _orderCacheFetchInFlight.remove(oid);
     }
   }
 
@@ -1401,6 +1474,10 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       cardOrder = _ordersByIdForChat[orderId];
       if (cardOrder == null && _orderForChat?.id == orderId) {
         cardOrder = _orderForChat;
+      }
+      // F-309-005: receipt can paint before product-pair order query finishes.
+      if (cardOrder == null) {
+        unawaited(_ensureOrderInChatCache(orderId));
       }
     }
     final showShip = !forBuyer &&

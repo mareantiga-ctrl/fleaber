@@ -352,6 +352,9 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
   DateTime? _lrrStatusLastRefreshAt;
   RealtimeChannel? _lrrStatusChannel;
   final Set<String> _lrrRealtimeIds = {};
+  /// While-open poll: StreamBuilder only rebuilds on new chat rows — reject
+  /// without a new message must still flip the card (RT-297 device gap).
+  Timer? _lrrStatusPollTimer;
   static const String _kLrrMissingSentinel = '__missing__';
   static const Duration _kLrrRefreshMinInterval = Duration(seconds: 8);
 
@@ -444,6 +447,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     }
     if (toFetch.isEmpty) {
       _ensureLrrStatusRealtime(refs);
+      _ensureLrrStatusPollTimer(refs);
       return;
     }
 
@@ -477,12 +481,39 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
         }
         _lrrStatusLastRefreshAt = DateTime.now();
         _ensureLrrStatusRealtime(refs);
+        _ensureLrrStatusPollTimer(refs);
         if (changed && mounted) setState(() {});
       } catch (_) {
         // Best-effort: cartão mantém kind do marcador se a consulta falhar.
       } finally {
         _lrrStatusHydrateBusy = false;
       }
+    });
+  }
+
+  /// Periodic re-hydrate while chat stays open with non-terminal LRRs.
+  /// Complements realtime (which may miss RLS/filter) and StreamBuilder
+  /// (which only rebuilds when a new chat_messages row arrives).
+  void _ensureLrrStatusPollTimer(Set<String> refs) {
+    final needsPoll = refs.any((id) {
+      final st = _lrrStatusByRequestId[id];
+      return st == null || !_lrrStatusIsTerminal(st);
+    });
+    if (!needsPoll) {
+      _lrrStatusPollTimer?.cancel();
+      _lrrStatusPollTimer = null;
+      return;
+    }
+    if (_lrrStatusPollTimer != null) return;
+    _lrrStatusPollTimer = Timer.periodic(_kLrrRefreshMinInterval, (_) {
+      if (!mounted) {
+        _lrrStatusPollTimer?.cancel();
+        _lrrStatusPollTimer = null;
+        return;
+      }
+      final msgs = _lastChatMessagesForMerge;
+      if (msgs.isEmpty) return;
+      _scheduleLrrStatusHydrate(msgs);
     });
   }
 
@@ -524,6 +555,13 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
             if (st.isEmpty) return;
             if (_lrrStatusByRequestId[id] == st) return;
             _lrrStatusByRequestId[id] = st;
+            // Stop poll when all tracked LRRs are terminal.
+            _ensureLrrStatusPollTimer(_collectTrackedLrrRefs(_lastChatMessagesForMerge));
+            if (_lrrStatusIsTerminal(st)) {
+              _ensureLrrStatusRealtime(
+                _collectTrackedLrrRefs(_lastChatMessagesForMerge),
+              );
+            }
             if (mounted) setState(() {});
           },
         )
@@ -531,6 +569,8 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
   }
 
   void _disposeLrrStatusWatch() {
+    _lrrStatusPollTimer?.cancel();
+    _lrrStatusPollTimer = null;
     final ch = _lrrStatusChannel;
     _lrrStatusChannel = null;
     _lrrRealtimeIds.clear();
@@ -7325,6 +7365,8 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
   void dispose() {
     _orderRefreshTimer?.cancel();
     _reservationUiTimer?.cancel();
+    _lrrStatusPollTimer?.cancel();
+    _lrrStatusPollTimer = null;
     _disposeLrrStatusWatch();
     _messagesScrollController.dispose();
     _model.dispose();

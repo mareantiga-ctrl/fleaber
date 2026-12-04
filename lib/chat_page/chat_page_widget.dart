@@ -948,7 +948,13 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
           normalizeOrderStatusKey(row.status) == 'pago') {
         _orderForChat = row;
       }
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() {});
+        // Re-pin to bottom after Seguro card grows (CTA / label lines).
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _scrollMessagesToBottom(animate: false);
+        });
+      }
     } catch (_) {
       /* next rebuild / seller tap may retry */
     } finally {
@@ -10240,14 +10246,26 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                       _scrollMessagesToBottom(
                         animate: hadPreviousAutoScroll,
                       );
+                      // Second pass: Seguro/purchase cards can grow after the
+                      // first layout; re-pin so Marcar stays above composer.
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (!mounted) return;
+                        _scrollMessagesToBottom(animate: false);
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted) _scrollMessagesToBottom(animate: false);
+                        });
+                      });
                     } else if (lastMsgId == null &&
                         _lastAutoScrolledMessageId == null) {
                       _scrollMessagesToBottom();
                     }
                     final threadList = ListView.builder(
                       controller: _messagesScrollController,
+                      // Extra bottom inset so last system cards (Seguro CTA)
+                      // clear the composer; under-measured extents still leave
+                      // room to scroll the Marcar button into view.
                       padding: EdgeInsets.only(
-                        bottom: 12,
+                        bottom: 96,
                         top: 4,
                         left: hubWide ? 12 : 4,
                         right: hubWide ? 12 : 4,
@@ -10796,6 +10814,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                               inner = const SizedBox.shrink();
                           }
                           return Column(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
                               if (showSeparator)
                                 Padding(

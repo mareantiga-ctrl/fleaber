@@ -84,18 +84,22 @@ class BundleChatPurchaseCard extends StatelessWidget {
                   ],
                   if (showSellerShipButton) ...[
                     const SizedBox(height: 14),
-                    FleaberPrimaryButton(
-                      width: double.infinity,
+                    Semantics(
+                      button: true,
                       label: sellerShipLabel,
-                      loading: sellerShipBusy,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      textAlign: TextAlign.center,
-                      borderRadius: 10,
-                      height: null,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      onPressed:
-                          sellerShipBusy ? null : onSellerConfirmShipment,
+                      child: FleaberPrimaryButton(
+                        width: double.infinity,
+                        label: sellerShipLabel,
+                        loading: sellerShipBusy,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        textAlign: TextAlign.center,
+                        borderRadius: 10,
+                        height: null,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        onPressed:
+                            sellerShipBusy ? null : onSellerConfirmShipment,
+                      ),
                     ),
                   ],
                 ],

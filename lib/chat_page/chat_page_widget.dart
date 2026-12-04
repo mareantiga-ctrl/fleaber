@@ -926,19 +926,31 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     if (_ordersByIdForChat.containsKey(oid)) return;
     if (!_orderCacheFetchInFlight.add(oid)) return;
     try {
-      final fetched = await OrdersTable().querySingleRow(
-        queryFn: (q) => q.eqOrNull('id', oid),
-      );
-      if (fetched.isEmpty) return;
-      _ordersByIdForChat[oid] = fetched.first;
+      // Prefer direct select — querySingleRow.catchError can swallow RLS misses.
+      final raw = await SupaFlow.client
+          .from('orders')
+          .select()
+          .eq('id', oid)
+          .maybeSingle();
+      if (raw == null) {
+        final fallback = await OrdersTable().querySingleRow(
+          queryFn: (q) => q.eqOrNull('id', oid),
+        );
+        if (fallback.isEmpty) return;
+        _ordersByIdForChat[oid] = fallback.first;
+      } else {
+        _ordersByIdForChat[oid] =
+            OrdersRow(Map<String, dynamic>.from(raw as Map));
+      }
+      final row = _ordersByIdForChat[oid]!;
       if (_orderForChat == null &&
-          !orderIsCancelled(fetched.first.status) &&
-          normalizeOrderStatusKey(fetched.first.status) == 'pago') {
-        _orderForChat = fetched.first;
+          !orderIsCancelled(row.status) &&
+          normalizeOrderStatusKey(row.status) == 'pago') {
+        _orderForChat = row;
       }
       if (mounted) setState(() {});
     } catch (_) {
-      /* ignore — next rebuild may retry */
+      /* next rebuild / seller tap may retry */
     } finally {
       _orderCacheFetchInFlight.remove(oid);
     }
@@ -1477,16 +1489,25 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       }
       // F-309-005: receipt can paint before product-pair order query finishes.
       if (cardOrder == null) {
-        unawaited(_ensureOrderInChatCache(orderId));
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          unawaited(_ensureOrderInChatCache(orderId));
+        });
       }
     }
+    // Seller CTA: show even while row is still loading (cache miss). Hide once
+    // we know the order is no longer shippable.
+    final knownUnshippable = cardOrder != null &&
+        (orderIsCancelled(cardOrder.status) ||
+            !_sellerCanSimulateShippingLabel(cardOrder));
     final showShip = !forBuyer &&
-        cardOrder != null &&
-        !orderIsCancelled(cardOrder.status) &&
-        _sellerCanSimulateShippingLabel(cardOrder);
+        (orderId?.isNotEmpty ?? false) &&
+        !knownUnshippable;
     // Same CTA copy as sale-management card (F-309-005): label ready → Marcar.
     final shipLabel = () {
-      if (cardOrder == null) return 'Descarregar etiqueta de envio';
+      if (cardOrder == null) {
+        // Optimistic: F-309-005 seeds already have tracking/label.
+        return 'Marcar como enviado';
+      }
       if (_isHandDeliveryOrder(cardOrder)) return 'Confirmei entrega em mão';
       final hasLabel = (cardOrder.dpdLabelUrl ?? '').trim().isNotEmpty ||
           (cardOrder.dpdTrackingCode ?? '').trim().isNotEmpty;
@@ -1507,9 +1528,29 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
       sellerShipLabel: shipLabel,
       onSellerConfirmShipment: showShip
           ? () {
-              // Garantir que a acção usa esta encomenda.
-              if (cardOrder != null) _orderForChat = cardOrder;
-              _onSellerConfirmShipment();
+              unawaited(() async {
+                final oid = orderId?.trim() ?? '';
+                if (oid.isNotEmpty &&
+                    !_ordersByIdForChat.containsKey(oid)) {
+                  await _ensureOrderInChatCache(oid);
+                }
+                final resolved =
+                    _ordersByIdForChat[oid] ?? cardOrder ?? _orderForChat;
+                if (resolved == null) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'A carregar a encomenda. Tenta outra vez.',
+                        ),
+                      ),
+                    );
+                  }
+                  return;
+                }
+                _orderForChat = resolved;
+                await _onSellerConfirmShipment();
+              }());
             }
           : null,
     );

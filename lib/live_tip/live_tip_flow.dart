@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '/auth/supabase_auth/auth_util.dart';
 import '/backend/supabase/supabase.dart';
 import '/utils/fee_calculator.dart';
+import '/utils/fleaber_stripe_launch.dart';
 import '/utils/fleaber_stripe_tip_context.dart';
 import '/wallet/wallet_service.dart';
 import '/widgets/fleaber_primary_button.dart';
@@ -161,13 +161,18 @@ class _LiveTipSheetState extends State<_LiveTipSheet> {
         isLive: widget.args.isLive,
         checkoutSessionId: checkout.checkoutSessionId,
       );
-      final uri = Uri.parse(checkout.checkoutUrl);
-      final opened = await launchUrl(
-        uri,
-        mode: LaunchMode.inAppBrowserView,
-        webViewConfiguration: const WebViewConfiguration(
-          enableDomStorage: true,
-        ),
+      // Same Android Intent / fallback sheet path as order checkout.
+      // Raw inAppBrowserView often returns false after await edge (owner FAIL).
+      final opened = await fleaberEnsureStripeCheckoutOpened(
+        context,
+        checkoutUrl: checkout.checkoutUrl,
+        logContext: {
+          'source': 'live_tip_flow',
+          'live_id': widget.args.liveId,
+          'seller_id': widget.args.sellerId,
+          'tip_id': checkout.tipId,
+          'checkout_session_id': checkout.checkoutSessionId,
+        },
       );
       if (!opened) {
         await FleaberStripeTipContext.clear();

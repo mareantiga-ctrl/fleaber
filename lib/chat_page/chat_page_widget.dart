@@ -8457,12 +8457,13 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
           setState(() {});
           return;
         }
+        // F-309-005: carrier/DPD path must NOT call hand RPC (not_hand_delivery).
         final toMark = activeOrders.isNotEmpty ? activeOrders : [if (o != null) o];
         for (final bo in toMark) {
           final oid = bo.id?.trim() ?? '';
           if (oid.isEmpty) continue;
           final raw = await SupaFlow.client.rpc(
-            'batata_seller_mark_hand_enviado',
+            'batata_seller_mark_carrier_enviado',
             params: {'p_order_id': oid},
           );
           final map = raw is Map
@@ -8470,12 +8471,12 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
               : <String, dynamic>{};
           if (map['ok'] != true) {
             if (mounted) {
+              final err = (map['error'] ?? 'erro').toString();
+              final msg = err == 'label_required'
+                  ? 'Gera a etiqueta antes de marcar como enviado.'
+                  : 'Não foi possível marcar como enviado ($err).';
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    'Não foi possível marcar como enviado (${map['error'] ?? 'erro'}).',
-                  ),
-                ),
+                SnackBar(content: Text(msg)),
               );
             }
             return;

@@ -572,7 +572,9 @@ class _PerfilWidgetState extends State<PerfilWidget> {
       ));
       out.add(_ProfileMenuItem(
         section: _ProfileNavSection.vendas,
-        title: 'Gestão de referências',
+        // DE-312-17 / RT-A3-2973-OWNER-MEUS-ANUNCIOS: align mobile label with
+        // desktop shell («Os meus anúncios») — same GestaoReferencias route.
+        title: 'Os meus anúncios',
         icon: Icons.qr_code_2_outlined,
         onTap: () => HubAccountRoutes.openReferencias(context),
       ));

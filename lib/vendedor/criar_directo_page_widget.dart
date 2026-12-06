@@ -628,9 +628,8 @@ class _CriarDirectoPageWidgetState extends State<CriarDirectoPageWidget>
       context,
       report: report,
     );
-    if (!proceed && mounted) {
-      context.pop();
-    }
+    // DE-312-17 / RT-A3-2972-GAP-STUDIO-OPS: cancel must stay on Criar Directo
+    // (not pop the whole page — orphan Mux / «Iniciar failed» illusion).
     return proceed;
   }
 

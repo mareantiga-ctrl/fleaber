@@ -168,9 +168,11 @@ abstract final class HubAccountRoutes {
     bool replace = false,
     String? orderId,
   }) {
-    // A3-281-F05: abrir sempre via shell Perfil (?secao=encomendas) para
-    // Back / Favoritos / Definições continuarem a funcionar (evita rota
+    // A3-281-F05 / AD-312-A2-ENCOMENDAS: abrir via shell Perfil (?secao=encomendas)
+    // para Back / Favoritos / Definições continuarem a funcionar (evita rota
     // standalone MinhasEncomendas a «prender» o stack).
+    // App nativa + Hub: PerfilWidget honra ?secao= com PerfilMobileSectionScaffold
+    // (não só kIsWeb) — sem isso o tap só reabria o menu Perfil.
     final oid = (orderId ?? '').trim();
     final loc = perfilPath(PerfilDesktopPane.encomendas, orderId: oid.isEmpty ? null : oid);
     if (replace) {

@@ -283,7 +283,8 @@ class ChatPageWidget extends StatefulWidget {
   State<ChatPageWidget> createState() => _ChatPageWidgetState();
 }
 
-class _ChatPageWidgetState extends State<ChatPageWidget> {
+class _ChatPageWidgetState extends State<ChatPageWidget>
+    with WidgetsBindingObserver {
   late ChatPageModel _model;
   final scaffoldKey = GlobalKey<ScaffoldState>();
   final ImagePicker _picker = ImagePicker();
@@ -327,8 +328,17 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
   bool _bundleHeaderExpanded = false;
   bool _bundleHeaderMsgHydrateBusy = false;
   List<ChatMessagesRow> _lastChatMessagesForMerge = const [];
+  /// While-open REST poll snapshot — used when realtime stream stalls (RT-F-A4-297-001 residual).
+  List<ChatMessagesRow> _polledChatMessages = const [];
   bool _metaReady = false;
   Timer? _orderRefreshTimer;
+  /// Complements chat_messages realtime: poll + reconnect while thread stays open.
+  Timer? _chatWhileOpenPollTimer;
+  RealtimeChannel? _ordersWhileOpenChannel;
+  final Set<String> _ordersWhileOpenIds = {};
+  bool _chatWhileOpenPollBusy = false;
+  static const Duration _kChatWhileOpenPollInterval = Duration(seconds: 8);
+  static const Duration _kOrderWhileOpenRefreshInterval = Duration(seconds: 15);
   bool _cancelChatBusy = false;
   bool _routeCancelHandled = false;
   bool _shippingLabelActionBusy = false;
@@ -581,9 +591,168 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     }
   }
 
+  void _disposeOrdersWhileOpenWatch() {
+    final ch = _ordersWhileOpenChannel;
+    _ordersWhileOpenChannel = null;
+    _ordersWhileOpenIds.clear();
+    if (ch != null) {
+      unawaited(SupaFlow.client.removeChannel(ch));
+    }
+  }
+
+  int? _lastPersistedMessageIdOf(List<ChatMessagesRow> rows) {
+    for (var i = rows.length - 1; i >= 0; i--) {
+      final id = rows[i].id;
+      // Optimistic outgoing uses large negative ids — ignore for poll compare.
+      if (id != null && id > 0) return id;
+    }
+    return null;
+  }
+
+  List<ChatMessagesRow> _preferNewerChatMessages(
+    List<ChatMessagesRow> streamRows,
+    List<ChatMessagesRow> polledRows,
+  ) {
+    if (polledRows.isEmpty) return streamRows;
+    if (streamRows.isEmpty) return polledRows;
+    final streamLast = _lastPersistedMessageIdOf(streamRows);
+    final polledLast = _lastPersistedMessageIdOf(polledRows);
+    if (polledLast == null) return streamRows;
+    if (streamLast == null) return polledRows;
+    if (polledLast > streamLast || polledRows.length > streamRows.length) {
+      return polledRows;
+    }
+    return streamRows;
+  }
+
+  /// RT-F-A4-297-001 residual: while-open REST poll for messages + orders (beyond LRR).
+  /// Realtime stream alone can stall (Hub/App); leave/re-enter must not be required.
+  Future<void> _pollChatWhileOpen() async {
+    if (_chatWhileOpenPollBusy || !mounted) return;
+    final cid = widget.chatId?.trim() ?? '';
+    if (cid.isEmpty) return;
+    _chatWhileOpenPollBusy = true;
+    try {
+      final rows = await ChatMessagesTable().queryRows(
+        queryFn: (q) =>
+            q.eqOrNull('chat_id', cid).order('created_at', ascending: true),
+        limit: 500,
+      );
+      if (!mounted) return;
+      final streamLast = _lastPersistedMessageIdOf(_lastChatMessagesForMerge);
+      final polledLast = _lastPersistedMessageIdOf(rows);
+      final messagesChanged = polledLast != streamLast ||
+          rows.length != _lastChatMessagesForMerge.length;
+      if (messagesChanged) {
+        setState(() {
+          _polledChatMessages = rows;
+          _lastChatMessagesForMerge = rows;
+          // Reconnect realtime stream when it fell behind.
+          _model.containerSupabaseStream = null;
+        });
+      }
+      final pid = _product?.id?.trim() ?? '';
+      if (pid.isNotEmpty) {
+        await _loadOrderForChat(pid);
+        if (!mounted) return;
+        await _maybeInsertReservationReminderFromDb();
+      }
+      _ensureOrdersWhileOpenRealtime();
+      if (mounted && (messagesChanged || pid.isNotEmpty)) {
+        setState(() {});
+      }
+    } catch (_) {
+      // Best-effort: next tick retries; stream may still deliver.
+    } finally {
+      _chatWhileOpenPollBusy = false;
+    }
+  }
+
+  void _ensureChatWhileOpenPollTimer() {
+    if (_chatWhileOpenPollTimer != null) return;
+    _chatWhileOpenPollTimer =
+        Timer.periodic(_kChatWhileOpenPollInterval, (_) {
+      if (!mounted) {
+        _chatWhileOpenPollTimer?.cancel();
+        _chatWhileOpenPollTimer = null;
+        return;
+      }
+      unawaited(_pollChatWhileOpen());
+    });
+  }
+
+  void _ensureOrdersWhileOpenRealtime() {
+    final wanted = <String>{};
+    final primary = _orderForChat?.id?.trim() ?? '';
+    if (primary.isNotEmpty) wanted.add(primary);
+    for (final id in _ordersByIdForChat.keys) {
+      final t = id.trim();
+      if (t.isNotEmpty) wanted.add(t);
+    }
+    for (final o in _bundleOrdersForChat) {
+      final id = o.id?.trim() ?? '';
+      if (id.isNotEmpty) wanted.add(id);
+    }
+    final pinned = widget.orderId?.trim() ?? '';
+    if (pinned.isNotEmpty) wanted.add(pinned);
+    if (wanted.isEmpty) {
+      _disposeOrdersWhileOpenWatch();
+      return;
+    }
+    if (_ordersWhileOpenChannel != null &&
+        wanted.length == _ordersWhileOpenIds.length &&
+        wanted.every(_ordersWhileOpenIds.contains)) {
+      return;
+    }
+    final prev = _ordersWhileOpenChannel;
+    _ordersWhileOpenChannel = null;
+    if (prev != null) {
+      unawaited(SupaFlow.client.removeChannel(prev));
+    }
+    _ordersWhileOpenIds
+      ..clear()
+      ..addAll(wanted);
+    _ordersWhileOpenChannel = SupaFlow.client
+        .channel('chat_orders_while_open:${widget.chatId ?? 'na'}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.update,
+          schema: 'public',
+          table: 'orders',
+          callback: (payload) {
+            final m = payload.newRecord;
+            final id = (m['id'] ?? '').toString().trim();
+            if (id.isEmpty || !_ordersWhileOpenIds.contains(id)) return;
+            unawaited(() async {
+              final pid = _product?.id?.trim() ?? '';
+              if (pid.isNotEmpty) {
+                await _loadOrderForChat(pid);
+              }
+              if (mounted) setState(() {});
+            }());
+          },
+        )
+        .subscribe();
+  }
+
+  Future<void> _refreshChatWhileOpenNow({bool reconnectStream = true}) async {
+    if (!mounted) return;
+    if (reconnectStream) {
+      _model.containerSupabaseStream = null;
+    }
+    await _pollChatWhileOpen();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshChatWhileOpenNow());
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _model = createModel(context, () => ChatPageModel());
     _model.inputMensagemTextController ??= TextEditingController();
     _model.inputMensagemFocusNode ??= FocusNode();
@@ -596,12 +765,17 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
     );
     _loadMeta();
     WidgetsBinding.instance.addPostFrameCallback((_) => safeSetState(() {}));
-    _orderRefreshTimer = Timer.periodic(const Duration(minutes: 1), (_) async {
+    _ensureChatWhileOpenPollTimer();
+    // Order card status while open (paid/enviado/…) — was 1min; too slow vs
+    // counterparty actions. Poll + orders realtime (RT-F-A4-297-001 residual).
+    _orderRefreshTimer =
+        Timer.periodic(_kOrderWhileOpenRefreshInterval, (_) async {
       final pid = _product?.id;
       if (!mounted || pid == null || pid.isEmpty) return;
       await _loadOrderForChat(pid);
       if (!mounted) return;
       await _maybeInsertReservationReminderFromDb();
+      _ensureOrdersWhileOpenRealtime();
       if (mounted) setState(() {});
     });
     _reservationUiTimer =
@@ -692,9 +866,12 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
 
     if (mounted) {
       setState(() => _metaReady = true);
+      _ensureOrdersWhileOpenRealtime();
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
         await _maybeInsertReservationReminderFromDb();
+        // First while-open poll after meta — don't wait for the 8s tick.
+        await _pollChatWhileOpen();
       });
       if (widget.requestCancelOnOpen && !_routeCancelHandled) {
         _routeCancelHandled = true;
@@ -7512,11 +7689,15 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _orderRefreshTimer?.cancel();
     _reservationUiTimer?.cancel();
+    _chatWhileOpenPollTimer?.cancel();
+    _chatWhileOpenPollTimer = null;
     _lrrStatusPollTimer?.cancel();
     _lrrStatusPollTimer = null;
     _disposeLrrStatusWatch();
+    _disposeOrdersWhileOpenWatch();
     _messagesScrollController.dispose();
     _model.dispose();
     super.dispose();
@@ -10179,13 +10360,23 @@ class _ChatPageWidgetState extends State<ChatPageWidget> {
                       .map((list) =>
                           list.map((item) => ChatMessagesRow(item)).toList()),
                   builder: (context, snapshot) {
-                    if (!snapshot.hasData) {
+                    // Prefer polled snapshot when realtime stream is empty/stale
+                    // (RT-F-A4-297-001 residual while-open beyond LRR poll).
+                    if (!snapshot.hasData && _polledChatMessages.isEmpty) {
                       return const Center(child: CircularProgressIndicator());
                     }
-                    final messages =
-                        _messagesWithOptimistic(snapshot.data!);
-                    _lastChatMessagesForMerge = messages;
+                    final streamRows =
+                        snapshot.data ?? const <ChatMessagesRow>[];
+                    final baseRows = _preferNewerChatMessages(
+                      streamRows,
+                      _polledChatMessages,
+                    );
+                    // Keep merge/poll baseline without optimistic rows (negative
+                    // ids) so while-open REST poll does not thrash reconnect.
+                    _lastChatMessagesForMerge = baseRows;
+                    final messages = _messagesWithOptimistic(baseRows);
                     _scheduleLrrStatusHydrate(messages);
+                    _ensureOrdersWhileOpenRealtime();
                     // H10: se o sticky ainda mostra 1 artigo mas o fio já tem
                     // pedido de conjunto (≥2), hidratar header a partir das msgs.
                     if (!_bundleHeaderMsgHydrateBusy &&

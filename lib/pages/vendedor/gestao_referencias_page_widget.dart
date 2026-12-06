@@ -374,7 +374,7 @@ class _GestaoReferenciasPageWidgetState extends State<GestaoReferenciasPageWidge
         backgroundColor: Colors.white,
         elevation: 0,
         title: Text(
-          'Gestão de referências',
+          'Os meus anúncios',
           style: GoogleFonts.inter(
             color: const Color(0xFF101518),
             fontWeight: FontWeight.w700,

@@ -533,15 +533,18 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
           ),
         );
       }
-    } catch (_) {
+    } catch (e) {
+      // DE-312-17 / RT-A3-2973-OWNER-SAVE-SNACK: never show schema/column hints
+      // to owners — any RLS/network/validation failure looked like a DB bug.
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Erro ao guardar. Verifica nomes das colunas (ex.: state, image_urls) na tabela products.',
+            'Não foi possível guardar o anúncio. Tenta outra vez.',
           ),
         ),
       );
+      debugPrint('SellerProductForm save failed: $e');
     } finally {
       if (mounted) safeSetState(() => _saving = false);
     }

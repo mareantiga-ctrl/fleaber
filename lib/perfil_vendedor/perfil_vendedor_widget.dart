@@ -377,26 +377,27 @@ class _PerfilVendedorWidgetState extends State<PerfilVendedorWidget>
               actions: [
                 Padding(
                   padding: EdgeInsetsDirectional.fromSTEB(8.0, 0.0, 8.0, 0.0),
-                  // C1-307.1 / F-A3-303-DENUNCIAR-APP: Builder = posição do ⋮.
+                  // DE-312-11 / MAN-H26: mirror Hub ⋮ — showMenu(btnContext) +
+                  // initialAction (page FutureBuilder context left menus off-screen).
                   child: Builder(
                     builder: (btnContext) {
-                      return FlutterFlowIconButton(
-                        borderColor: Colors.transparent,
-                        borderRadius: 22.0,
-                        borderWidth: 0.0,
-                        buttonSize: 44.0,
+                      final isOwn = widget.sellerID == currentUserUid;
+                      return IconButton(
+                        tooltip: isOwn ? 'Definições' : 'Mais',
                         icon: Icon(
-                          widget.sellerID == currentUserUid
+                          isOwn
                               ? Icons.settings_outlined
                               : Icons.more_vert_outlined,
-                          color: Color(0xFF111111),
+                          color: const Color(0xFF111111),
                           size: 24.0,
                         ),
                         onPressed: () async {
-                          if (widget.sellerID == currentUserUid) {
+                          if (isOwn) {
                             HubAccountRoutes.openContaDefinicoes(context);
                             return;
                           }
+                          final sellerId = (widget.sellerID ?? '').trim();
+                          if (sellerId.isEmpty) return;
                           final box =
                               btnContext.findRenderObject() as RenderBox?;
                           final overlay = Overlay.of(btnContext)
@@ -407,17 +408,38 @@ class _PerfilVendedorWidgetState extends State<PerfilVendedorWidget>
                             Offset.zero,
                             ancestor: overlay,
                           );
+                          final position = RelativeRect.fromLTRB(
+                            topLeft.dx,
+                            topLeft.dy + box.size.height,
+                            overlay.size.width -
+                                topLeft.dx -
+                                box.size.width,
+                            0,
+                          );
+                          final choice = await showMenu<String>(
+                            context: btnContext,
+                            position: position,
+                            items: const [
+                              PopupMenuItem(
+                                value: 'block',
+                                child: Text('Bloquear'),
+                              ),
+                              PopupMenuItem(
+                                value: 'unblock',
+                                child: Text('Desbloquear'),
+                              ),
+                              PopupMenuItem(
+                                value: 'report',
+                                child: Text('Denunciar'),
+                              ),
+                            ],
+                          );
+                          if (!btnContext.mounted || choice == null) return;
                           await showFleaberUserModerationMenu(
-                            context: context,
-                            targetUserId: widget.sellerID ?? '',
-                            position: RelativeRect.fromLTRB(
-                              topLeft.dx,
-                              topLeft.dy + box.size.height,
-                              overlay.size.width -
-                                  topLeft.dx -
-                                  box.size.width,
-                              0,
-                            ),
+                            context: btnContext,
+                            targetUserId: sellerId,
+                            position: position,
+                            initialAction: choice,
                           );
                         },
                       );

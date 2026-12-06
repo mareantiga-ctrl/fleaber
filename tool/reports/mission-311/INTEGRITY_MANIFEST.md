@@ -17,7 +17,7 @@
 | Campo | Valor |
 |---|---|
 | Branch | `cursor/a2-311-revoke-anon-truncate-2d16` |
-| Commit efectivo | (filled after push) |
+| Commit efectivo | `444a3a3` |
 | Untracked relevantes | A2 migration + provas + scripts only for this PR |
 
 ## Backend

@@ -556,6 +556,7 @@ class _HubLiveFleaberLayoutState extends State<HubLiveFleaberLayout> {
                 height: 40,
                 borderRadius: 14,
                 fontSize: FleaHubSiteLayout.typeBody,
+                maxLines: 1,
                 onPressed: _followBusy == true ? null : _onToggleFollow,
               ),
             if (!isOwn) const SizedBox(height: 8),

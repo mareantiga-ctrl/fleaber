@@ -5553,10 +5553,15 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                                         horizontal: 12,
                                         vertical: 5,
                                       ),
+                                      // OBS-309-SEGUIR-WRAP: Expanded top bar can
+                                      // squeeze this chip → «A se»/«guir» without
+                                      // a single-line lock (E77 #154).
                                       child: Text(
                                         _isFollowingSeller == true
                                             ? 'A seguir'
                                             : 'Seguir',
+                                        maxLines: 1,
+                                        softWrap: false,
                                         style: GoogleFonts.inter(
                                           color: Colors.white,
                                           fontSize: 11,

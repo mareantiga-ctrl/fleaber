@@ -1,4 +1,4 @@
-﻿import { buildCorsHeaders } from "../_shared/cors.ts";
+import { buildCorsHeaders } from "../_shared/cors.ts";
 import { checkAnonRate } from "../_shared/anon_rate.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import Stripe from "https://esm.sh/stripe@16.12.0?target=deno";
@@ -201,7 +201,9 @@ Deno.serve(async (req) => {
               p_payout_idempotency_key: null,
               p_attempt_id: null,
               p_amount_cents: paidCents,
-              p_source: "edge_create_live_tip_checkout",
+              // Must match batata_stripe_verified_ops_source_check
+              // (edge_stripe_api | stripe_webhook | edge_reconcile).
+              p_source: "edge_stripe_api",
               p_payload: {
                 purpose: "live_tip",
                 payment_status: session.payment_status,

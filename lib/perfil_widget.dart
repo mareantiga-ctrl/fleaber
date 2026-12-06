@@ -292,9 +292,10 @@ class _PerfilWidgetState extends State<PerfilWidget> {
     final desktop = _isDesktopAccount(context);
     final qpEarly = GoRouterState.of(context).uri.queryParameters;
     final secaoEarly = PerfilDesktopPaneParsing.tryParse(qpEarly['secao']);
-    // Secção mobile: o próprio PerfilMobileSectionScaffold traz AppBar.
+    // Secção mobile (App + Hub): o próprio PerfilMobileSectionScaffold traz
+    // AppBar. Sem isto na App nativa, ?secao=encomendas era ignorado e o tap
+    // «Encomendas e Compras» só reabria o menu Perfil (AD-312-A2-ENCOMENDAS / A3-281-F05).
     final mobileSectionChrome = !desktop &&
-        kIsWeb &&
         secaoEarly != null &&
         secaoEarly != PerfilDesktopPane.resumo;
     return GestureDetector(
@@ -408,9 +409,10 @@ class _PerfilWidgetState extends State<PerfilWidget> {
                       initialOrderId: orderId,
                     );
                   }
-                  // Mobile web com ?secao= → conteúdo a ecrã inteiro (sem sidebar).
-                  if (kIsWeb &&
-                      secaoPane != null &&
+                  // Mobile App + Hub com ?secao= → conteúdo a ecrã inteiro
+                  // (sem sidebar). Paridade: openEncomendas / openFavoritos via
+                  // shell Perfil têm de embutir MinhasEncomendas também na App.
+                  if (secaoPane != null &&
                       secaoPane != PerfilDesktopPane.resumo) {
                     return PerfilMobileSectionScaffold(
                       pane: secaoPane,

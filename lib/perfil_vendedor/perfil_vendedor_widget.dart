@@ -11,6 +11,7 @@ import '/widgets/marketplace_product_card.dart';
 import '/widgets/profile_avatar.dart';
 import '/utils/seller_vacation_mode.dart';
 import '/utils/fleaber_user_moderation.dart';
+import '/hub/data/hub_public_repository.dart';
 import '/hub/hub_account_routes.dart';
 import '/widgets/profile_lives_tab.dart';
 import '/widgets/fleaber_verification_badges.dart';
@@ -98,6 +99,87 @@ class _PerfilVendedorWidgetState extends State<PerfilVendedorWidget>
     final u = row.imageUrls;
     if (u.isEmpty) return null;
     return u.first;
+  }
+
+  /// F-A4-2971-003 / Mission 312: base `profiles` is own-row RLS — peers must
+  /// load via `profiles_directory_public` (and Hub public as fallback). Own
+  /// row still uses `profiles` for verification badges (`phone_verified_at`).
+  Future<List<ProfilesRow>> _loadSellerProfile() async {
+    final sid = widget.sellerID?.trim() ?? '';
+    if (sid.isEmpty) return const [];
+
+    if (sid == currentUserUid) {
+      return ProfilesTable().querySingleRow(
+        queryFn: (q) => q.eq('id', sid),
+      );
+    }
+
+    final directory = await ProfilesDirectoryTable().querySingleRow(
+      queryFn: (q) => q.eq('id', sid),
+    );
+    if (directory.isNotEmpty) return directory;
+
+    try {
+      final hub = await HubPublicRepository().fetchProfileById(sid);
+      if (hub != null) {
+        return [
+          ProfilesRow({
+            'id': hub.id,
+            'full_name': hub.fullName,
+            'photo_url': hub.photoUrl,
+            'location': hub.location,
+            'total_lives': hub.totalLives,
+            'is_live': hub.isLive,
+            'vacation_mode': hub.vacationMode,
+            'next_live': hub.nextLive?.toIso8601String(),
+            'last_live': hub.lastLive?.toIso8601String(),
+          }),
+        ];
+      }
+    } catch (_) {}
+
+    return const [];
+  }
+
+  Widget _unavailableProfileScaffold(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        automaticallyImplyLeading: false,
+        leading: FlutterFlowIconButton(
+          borderColor: Colors.transparent,
+          borderRadius: 22.0,
+          borderWidth: 0.0,
+          buttonSize: 44.0,
+          icon: const Icon(
+            Icons.arrow_back_rounded,
+            color: Color(0xFF007782),
+            size: 24.0,
+          ),
+          onPressed: () async {
+            context.safePop();
+          },
+        ),
+        elevation: 0.0,
+      ),
+      body: const SafeArea(
+        child: Center(
+          child: Padding(
+            padding: EdgeInsets.all(24.0),
+            child: Text(
+              'Perfil indisponível.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Color(0xFF57636C),
+                fontSize: 15.0,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildSellerMarketplaceGrid() {
@@ -226,13 +308,13 @@ class _PerfilVendedorWidgetState extends State<PerfilVendedorWidget>
 
   @override
   Widget build(BuildContext context) {
+    final sellerId = widget.sellerID?.trim() ?? '';
+    if (sellerId.isEmpty) {
+      return _unavailableProfileScaffold(context);
+    }
+
     return FutureBuilder<List<ProfilesRow>>(
-      future: ProfilesTable().querySingleRow(
-        queryFn: (q) => q.eqOrNull(
-          'id',
-          widget.sellerID,
-        ),
-      ),
+      future: _loadSellerProfile(),
       builder: (context, snapshot) {
         // Customize what your widget looks like when it's loading.
         if (!snapshot.hasData) {
@@ -253,9 +335,10 @@ class _PerfilVendedorWidgetState extends State<PerfilVendedorWidget>
         }
         List<ProfilesRow> perfilVendedorProfilesRowList = snapshot.data!;
 
-        // Return an empty Container when the item does not exist.
+        // Mission 312: never return a bare Container() (black route).
+        // Mirror HubProfilePage empty copy + keep teal back affordance.
         if (snapshot.data!.isEmpty) {
-          return Container();
+          return _unavailableProfileScaffold(context);
         }
         final perfilVendedorProfilesRow =
             perfilVendedorProfilesRowList.isNotEmpty
@@ -1097,7 +1180,8 @@ class _PerfilVendedorWidgetState extends State<PerfilVendedorWidget>
                                       itemBuilder: (context, listViewIndex) {
                                         final review = reviews[listViewIndex];
                                         return FutureBuilder<List<ProfilesRow>>(
-                                          future: ProfilesTable().querySingleRow(
+                                          future: ProfilesDirectoryTable()
+                                              .querySingleRow(
                                             queryFn: (q) => q.eqOrNull(
                                               'id',
                                               review.buyerId,

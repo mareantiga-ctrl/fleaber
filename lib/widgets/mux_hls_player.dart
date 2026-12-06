@@ -508,9 +508,15 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer>
     final value = (pos.inMilliseconds / totalMs).clamp(0.0, 1.0);
     final mq = MediaQuery.paddingOf(context);
     final atTop = widget.vodControlsAtTop;
+    // Shell often already folds safe-area into vodControls*Inset — do not
+    // double-count MediaQuery padding when a non-zero inset was provided.
     final edge = atTop
-        ? widget.vodControlsTopInset + mq.top
-        : widget.vodControlsBottomInset + mq.bottom;
+        ? (widget.vodControlsTopInset > 0
+            ? widget.vodControlsTopInset
+            : mq.top)
+        : (widget.vodControlsBottomInset > 0
+            ? widget.vodControlsBottomInset
+            : mq.bottom);
 
     return Positioned(
       left: 0,
@@ -647,7 +653,14 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer>
     final controller = _controller;
     final playUrl = (_activeUrl ?? widget.url).trim();
 
+    // H-05 / Mission 312: when the shell owns seek (`onProvideSeek`), it paints
+    // the single scrubber above overlays — suppress the in-player duplicate bar.
+    final shellOwnsSeek = widget.onProvideSeek != null;
+
     // Web (Chrome/Edge): iframe Mux — HLS nativo do browser não chega.
+    // On web the shell seek API has no VideoPlayerController; Mux iframe keeps
+    // native controls unless the shell would own seek on native (then still show
+    // Mux controls — shell scrubber is gated off on web in the live player).
     if (kIsWeb && _ready && playUrl.isNotEmpty) {
       return Stack(
         fit: StackFit.expand,
@@ -664,14 +677,15 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer>
 
     if (_ready && controller != null && controller.value.isInitialized) {
       return GestureDetector(
-        onTap: widget.isRecording ? _toggleVodControls : null,
+        onTap: widget.isRecording && !shellOwnsSeek ? _toggleVodControls : null,
         behavior: HitTestBehavior.opaque,
         child: Stack(
           fit: StackFit.expand,
           children: [
             const ColoredBox(color: Colors.black),
             Positioned.fill(child: _buildFullScreenVideo(controller)),
-            if (widget.isRecording) _buildVodControls(controller),
+            if (widget.isRecording && !shellOwnsSeek)
+              _buildVodControls(controller),
           ],
         ),
       );

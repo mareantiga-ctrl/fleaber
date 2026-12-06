@@ -83,7 +83,7 @@ class _HubLiveFleaberLayoutState extends State<HubLiveFleaberLayout> {
     _reservationPoll = Timer.periodic(const Duration(seconds: 15), (_) {
       unawaited(_reloadReservations(silent: true));
     });
-    // F-309-002 Hub chrome: refresh bundle when live ends while watching.
+    // F-309-002 Hub: detect live end while watching → leave (not auto GRAVADO).
     if (widget.bundle.live?.isLiveNow == true) {
       _liveStatusPoll = Timer.periodic(const Duration(seconds: 5), (_) {
         unawaited(_pollLiveEndedForHubChrome());
@@ -115,7 +115,18 @@ class _HubLiveFleaberLayoutState extends State<HubLiveFleaberLayout> {
       if (fresh.isEnded) {
         _liveStatusPoll?.cancel();
         _liveStatusPoll = null;
-        await widget.onRefresh();
+        // Mission 312 / F-309-002 SUPERSEDED: leave live page → seller articles.
+        // Do not onRefresh into GRAVADO presentation. Recording remains voluntary.
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        messenger?.showSnackBar(
+          const SnackBar(content: Text('O directo terminou')),
+        );
+        final handle = widget.handle.trim();
+        if (handle.isNotEmpty) {
+          context.go(HubRoutePaths.profileTabFor(handle, 'marketplace'));
+        } else {
+          context.go(HubRoutePaths.landing);
+        }
       }
     } catch (_) {}
   }

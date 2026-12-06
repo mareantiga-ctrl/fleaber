@@ -1734,7 +1734,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     HubPlayerDiag.logUi(
       liveId: liveId,
       state: 'live_ended_while_watching',
-      reason: 'status=${live.status}|is_active=${live.isActive}',
+      reason: 'status=${live.status}|is_active=${live.isActive}|nav=home_or_seller',
     );
 
     if (mounted) {
@@ -1746,12 +1746,31 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       );
     }
 
-    if (liveId.isEmpty) return;
-    _playbackSourceFuture = _loadPlaybackSource();
-    if (live.muxVodPlaybackId?.trim().isEmpty ?? true) {
-      _startEndedVodPoll(liveId);
-    }
-    if (mounted) setState(() {});
+    // F-309-002 Mission 312: do NOT auto-route buyer into GRAVADO/VOD.
+    // Recording stays voluntarily reachable from Home/Diretos / seller profile.
+    // Hub embed: HubLiveFleaberLayout owns exit (seller articles / landing).
+    if (widget.embedInHub) return;
+    _leaveBuyerAfterLiveEnded();
+  }
+
+  /// Buyer post-end → seller articles (marketplace) when known, else Home.
+  void _leaveBuyerAfterLiveEnded() {
+    if (!mounted) return;
+    final seller = (_sellerId ?? widget.sellerId)?.trim() ?? '';
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (seller.isNotEmpty) {
+        context.goNamed(
+          PerfilVendedorWidget.routeName,
+          queryParameters: {
+            'sellerID': serializeParam(seller, ParamType.String),
+            'initialTab': serializeParam('marketplace', ParamType.String),
+          }.withoutNulls,
+        );
+        return;
+      }
+      context.goNamed(HomePageWidget.routeName);
+    });
   }
 
   String _formatClock(Duration d) {

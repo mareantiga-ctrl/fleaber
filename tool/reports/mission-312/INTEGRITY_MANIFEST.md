@@ -93,3 +93,21 @@ Sem delta C3 / 927 nesta bake.
 | PROD mig apply + stripe-webhook deploy | **handed to Windows ops** `bc-2ccb98b2` |
 | Soft-hold 300 | not present |
 | ≠ C3 PASS · Stripe TEST · NO-GO | yes |
+
+---
+
+## Momento — A3 E81 FINAL bake (3121 / 312-C1-E02)
+
+**Data (Europe/Lisbon):** 2026-12-06 ~16:41–16:50  
+**Autor:** A3 bake · tip `1e9953b` (#49+#50)
+
+| Campo | Valor |
+|---|---|
+| Branch | `cursor/a3-312-e81-bake-final-54d0` |
+| Commit tip baked | `1e9953b3b39181f0bb87f5c34e0da334feb26080` |
+| APK | **3121** / stamp **312-C1-E02** · SHA256 `69AE71CF181D1AA984C58B9DD5FF5462178BEB688DDF9D2AD3598C5BB2846EED` |
+| Hub | stamp **312-C1-E02** · fleaber_build `3121-c1-e02-20261206_164429` |
+| Devices | TCL+Redmi versionCode **3121** |
+| Lives | active=0 · live=0 |
+| Stripe bridges | restored post-publish (Caddy left intact in script thereafter) |
+| ≠ C3 PASS · Stripe TEST · NO-GO | yes |

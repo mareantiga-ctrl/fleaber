@@ -1,17 +1,21 @@
 ﻿#Requires -Version 5.1
-# Mission 312 FINAL — Hub bake + OVH publish PROD-only (NO-GO comercial).
+# Mission 312 E81 FINAL — Hub bake + OVH publish PROD-only (NO-GO comercial) stamp 312-C1-E02 / 3121.
 $ErrorActionPreference = 'Stop'
 $Repo = if ($env:FLEABER_BAKE_REPO) { $env:FLEABER_BAKE_REPO } else { 'C:\Users\Casa\Desktop\Fleaber\fleaber-wt-a3-312' }
 $MainRepo = 'C:\Users\Casa\Desktop\Fleaber\fleaber'
-$Stamp = '312-C1'
+$Stamp = '312-C1-E02'
 $StampTs = Get-Date -Format 'yyyyMMdd_HHmmss'
-$FullStamp = "3120-c1-$StampTs"
-$BuildNumber = '3120'
+$FullStamp = "3121-c1-e02-$StampTs"
+$BuildNumber = '3121'
 $Report = Join-Path $MainRepo 'tool\reports\mission-312'
 $Stage = Join-Path $Report 'ovh_publish_stage'
 $HubDeploy = Join-Path $Stage 'fleahub'
-$RepoDeploy = Join-Path $MainRepo 'deploy\fleaber_pt'
-$Evidence = Join-Path $MainRepo '00-fleahub-zips\312-work\a3-evidence'
+# Prefer tip worktree deploy (assetlinks / stamps from E81 #47+), not dirty main checkout.
+$RepoDeploy = Join-Path $Repo 'deploy\fleaber_pt'
+if (-not (Test-Path (Join-Path $RepoDeploy '.well-known\assetlinks.json'))) {
+  $RepoDeploy = Join-Path $MainRepo 'deploy\fleaber_pt'
+}
+$Evidence = Join-Path $MainRepo '00-fleahub-zips\312-work\a3-e81-bake-evidence'
 $prodUrl = 'https://bpmpkzwnrbmuqnhgdscf.supabase.co'
 $envPath = Join-Path $MainRepo 'tool\live_ops_production.env'
 $Key = "$env:USERPROFILE\.ssh\fleaber_pt_ovh"
@@ -97,6 +101,27 @@ Copy-Item (Join-Path $RepoDeploy 'index.html') (Join-Path $Stage 'index.html') -
 if (Test-Path (Join-Path $RepoDeploy 'hub.html')) {
   Copy-Item (Join-Path $RepoDeploy 'hub.html') (Join-Path $Stage 'hub.html') -Force
 }
+# Preserve DE-312-13 stripe bridge HTML across Hub releases (apex + fleahub).
+foreach ($bridge in @('stripe-success', 'stripe-cancel')) {
+  $apexSrc = Join-Path $RepoDeploy $bridge
+  if (-not (Test-Path (Join-Path $apexSrc 'index.html'))) {
+    $apexSrc = Join-Path $MainRepo "deploy\fleaber_pt\$bridge"
+  }
+  if (Test-Path (Join-Path $apexSrc 'index.html')) {
+    $apexDst = Join-Path $Stage $bridge
+    New-Item -ItemType Directory -Force -Path $apexDst | Out-Null
+    Copy-Item (Join-Path $apexSrc 'index.html') (Join-Path $apexDst 'index.html') -Force
+  }
+  $hubSrc = Join-Path $RepoDeploy "fleahub\$bridge"
+  if (-not (Test-Path (Join-Path $hubSrc 'index.html'))) {
+    $hubSrc = Join-Path $MainRepo "deploy\fleaber_pt\fleahub\$bridge"
+  }
+  if (Test-Path (Join-Path $hubSrc 'index.html')) {
+    $hubDst = Join-Path $HubDeploy $bridge
+    New-Item -ItemType Directory -Force -Path $hubDst | Out-Null
+    Copy-Item (Join-Path $hubSrc 'index.html') (Join-Path $hubDst 'index.html') -Force
+  }
+}
 $wkSrc = Join-Path $RepoDeploy '.well-known'
 $wkDst = Join-Path $Stage '.well-known'
 New-Item -ItemType Directory -Force -Path $wkDst | Out-Null
@@ -107,15 +132,26 @@ if (-not (Test-Path $assetLinks)) {
 if (-not (Test-Path $assetLinks)) { throw "assetlinks.json missing ($wkSrc and 311 fallback)" }
 Copy-Item $assetLinks (Join-Path $wkDst 'assetlinks.json') -Force
 New-Item -ItemType Directory -Force -Path $wkSrc | Out-Null
-Copy-Item $assetLinks (Join-Path $wkSrc 'assetlinks.json') -Force
-Copy-Item (Join-Path $MainRepo 'infra\ovh-fleaber-pt\Caddyfile.production.example') (Join-Path $Stage 'Caddyfile.production.example') -Force
+$wkSrcAsset = Join-Path $wkSrc 'assetlinks.json'
+$srcResolved = (Resolve-Path $assetLinks).Path
+$dstResolved = if (Test-Path $wkSrcAsset) { (Resolve-Path $wkSrcAsset).Path } else { '' }
+if ($srcResolved -ne $dstResolved) {
+  Copy-Item $assetLinks $wkSrcAsset -Force
+} else {
+  Write-Host 'ASSETLINKS_ALREADY_IN_REPO_DEPLOY'
+}
+# Do NOT stage/overwrite live /etc/caddy/Caddyfile from example — A2 DE-312-13
+# live handles (apex file_server + fleahub stripe bridges before SPA) must survive Hub publishes.
 
 $Tar = Join-Path $Report 'provas\ovh_stage_312.tgz'
 if (Test-Path $Tar) { Remove-Item $Tar -Force }
 Push-Location $Stage
 try {
-  $tarArgs = @('fleahub', 'version.json', 'index.html', '.well-known', 'Caddyfile.production.example')
+  $tarArgs = @('fleahub', 'version.json', 'index.html', '.well-known')
   if (Test-Path 'hub.html') { $tarArgs += 'hub.html' }
+  foreach ($bridge in @('stripe-success', 'stripe-cancel')) {
+    if (Test-Path $bridge) { $tarArgs += $bridge }
+  }
   & tar -czf $Tar @tarArgs
   if ($LASTEXITCODE -ne 0) { throw "tar failed $LASTEXITCODE" }
 } finally { Pop-Location }
@@ -145,16 +181,20 @@ if [ -d /tmp/ovh_stage_312/.well-known ]; then
   sudo mkdir -p /var/www/fleaber-pt/current/.well-known
   sudo cp -r /tmp/ovh_stage_312/.well-known/. /var/www/fleaber-pt/current/.well-known/
 fi
-if [ -f /tmp/ovh_stage_312/Caddyfile.production.example ]; then
-  sudo cp /tmp/ovh_stage_312/Caddyfile.production.example /etc/caddy/Caddyfile
-  sudo caddy validate --config /etc/caddy/Caddyfile
-  sudo systemctl reload caddy
-  echo CADDY_RELOADED
-fi
+# Preserve / restore DE-312-13 stripe bridge HTML into the new release tree.
+for d in stripe-success stripe-cancel fleahub/stripe-success fleahub/stripe-cancel; do
+  if [ -f "/tmp/ovh_stage_312/\$d/index.html" ]; then
+    sudo mkdir -p "/var/www/fleaber-pt/current/\$d"
+    sudo cp "/tmp/ovh_stage_312/\$d/index.html" "/var/www/fleaber-pt/current/\$d/index.html"
+    echo STRIPE_BRIDGE_COPIED \$d
+  fi
+done
+echo 'CADDY_LEFT_INTACT (no example overwrite)'
 echo '--- probes ---'
 curl -fsS https://fleaber.pt/fleahub/version.json; echo
 curl -fsS https://fleaber.pt/fleahub/FLEABER_BUILD_STAMP.txt; echo
 curl -sS -o /dev/null -w "apex:%{http_code}`n" https://fleaber.pt/ || true
+curl -sS -o /tmp/br.html -w "stripe_success:%{http_code}`n" https://fleaber.pt/stripe-success/ || true
 "@
 $remotePath = Join-Path $Report 'provas\remote_publish_312.sh'
 $remoteUnix = ($remote -replace "`r`n", "`n") -replace "`r", "`n"
@@ -174,5 +214,6 @@ hub_url=https://fleaber.pt/fleahub/
 supabase=bpmpkzwnrbmuqnhgdscf
 published_at_utc=$((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))
 no_go_comercial=true
-"@ | Set-Content (Join-Path $Evidence 'hub_312_publish_meta.txt') -Encoding utf8
+e81_final=true
+"@ | Set-Content (Join-Path $Evidence 'hub_312_e81_publish_meta.txt') -Encoding utf8
 Write-Host "HUB_PUBLISH_DONE $FullStamp"

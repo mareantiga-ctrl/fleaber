@@ -1,5 +1,5 @@
 ﻿#Requires -Version 5.1
-# Mission 312 FINAL — identifiable APK 3120 PROD-only (NO-GO comercial / Stripe TEST inside PROD).
+# Mission 312 E81 FINAL bake — APK 3121 / stamp 312-C1-E02 PROD-only (NO-GO comercial / Stripe TEST inside PROD).
 $ErrorActionPreference = 'Stop'
 $Repo = if ($env:FLEABER_BAKE_REPO) { $env:FLEABER_BAKE_REPO } else { 'C:\Users\Casa\Desktop\Fleaber\fleaber-wt-a3-312' }
 $MainRepo = 'C:\Users\Casa\Desktop\Fleaber\fleaber'
@@ -9,16 +9,17 @@ $env:ANDROID_HOME = $sdk
 $env:ANDROID_SDK_ROOT = $sdk
 $env:PATH = "C:\desenvolvimento\flutter\bin;$env:LOCALAPPDATA\flutter\bin;C:\flutter\bin;$sdk\platform-tools;$env:PATH"
 $Report = Join-Path $MainRepo 'tool\reports\mission-312'
-$Evidence = Join-Path $MainRepo '00-fleahub-zips\312-work\a3-evidence'
+$Evidence = Join-Path $MainRepo '00-fleahub-zips\312-work\a3-e81-bake-evidence'
 $DefineFile = Join-Path $Report '_tmp\fleaber_prod_defines.json'
 $envPath = Join-Path $MainRepo 'tool\live_ops_production.env'
-$BuildNumber = '3120'
+$BuildNumber = '3121'
+$Stamp = '312-C1-E02'
 $adb = Join-Path $sdk 'platform-tools\adb.exe'
 New-Item -ItemType Directory -Force -Path (Join-Path $Report 'provas'), (Join-Path $Report '_tmp'), $Evidence | Out-Null
 
 $gitSha = (git -C $Repo rev-parse HEAD).Trim()
 $gitShort = $gitSha.Substring(0, 7)
-Write-Host "BAKE_REPO=$Repo SHA=$gitSha"
+Write-Host "BAKE_REPO=$Repo SHA=$gitSha STAMP=$Stamp BUILD=$BuildNumber"
 
 python -c @"
 import json, pathlib
@@ -62,7 +63,7 @@ $hash = Get-FileHash $apkSrc -Algorithm SHA256
 $hash | Format-List | Tee-Object (Join-Path $Evidence "apk_${BuildNumber}_sha256.txt")
 @"
 mission=312
-stamp=312-C1
+stamp=$Stamp
 build_number=$BuildNumber
 build_name=1.0.0
 git_sha=$gitSha
@@ -75,12 +76,13 @@ baked_at_utc=$((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))
 no_go_comercial=true
 stripe=TEST
 dpd=OFF
-"@ | Set-Content (Join-Path $Evidence 'apk_312_bake_meta.txt') -Encoding utf8
+e81_final=true
+"@ | Set-Content (Join-Path $Evidence 'apk_312_e81_bake_meta.txt') -Encoding utf8
 Write-Host "APK_OK $apkDst sha=$($hash.Hash)"
 
 $serials = @('a698f0de', 'JRK7AINR9DIJEQ8P') # TCL, Redmi
 $devices = & $adb devices | Select-String -Pattern 'device$' | ForEach-Object { ($_ -split '\s+')[0] }
-$installLog = Join-Path $Evidence 'apk_312_install_both.txt'
+$installLog = Join-Path $Evidence 'apk_312_e81_install_both.txt'
 '' | Set-Content $installLog -Encoding utf8
 foreach ($serial in $serials) {
   if ($devices -notcontains $serial) {

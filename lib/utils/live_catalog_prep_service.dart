@@ -78,15 +78,6 @@ abstract final class LiveCatalogPrepService {
     await LivePrepRefDetails.removeKeys(refs);
   }
 
-  static Future<void> _purgeRefsFromLive(String? liveId) async {
-    if (liveId == null || liveId.trim().isEmpty) return;
-    final refs =
-        await LiveCatalogStockService.fetchLiveOnlyNormalizedRefs(liveId);
-    if (refs.isEmpty) return;
-    await LivePrepRefs.purgeNormalizedRefs(refs);
-    await LivePrepRefDetails.removeKeys(refs);
-  }
-
   static Future<void> onMuxLiveCreated({
     required String newLiveId,
     required String sellerId,
@@ -102,15 +93,44 @@ abstract final class LiveCatalogPrepService {
         toLiveId: newLiveId,
         sellerId: sellerId,
       );
-      await _purgeRefsFromLive(draftId);
+      // Keep prep ref prefs until clearPrepAfterLiveEnd. Early purge of schemes
+      // after migrate made merge/enforce treat live_only as stale whenever a
+      // non-empty marketplace allow-list existed (Mission 312 vanish-on-start).
     }
     await clearDraftLivePref();
-    // Garante FX/marketplace no live canónico mesmo se migrate falhou
-    // ou houve 2.º create-mux (Studio usa o live_id mais recente).
+
+    final lid = newLiveId.trim();
+    final sid = sellerId.trim();
+    // After migrate the draft row is gone. If prefs were empty (sticky BD ON
+    // without re-toggle), seed allow-list from what actually landed on the live
+    // so ensureSelectedProductsOnLive → enforcePrepAllowList cannot delete it.
+    await seedSelectedProductIdsFromLiveIfEmpty(lid);
     await ensureSelectedProductsOnLive(
-      liveId: newLiveId.trim(),
-      sellerId: sellerId.trim(),
+      liveId: lid,
+      sellerId: sid,
     );
+  }
+
+  /// When prep prefs are missing, adopt marketplace product_ids already on [liveId].
+  static Future<void> seedSelectedProductIdsFromLiveIfEmpty(String liveId) async {
+    final lid = liveId.trim();
+    if (lid.isEmpty) return;
+    final existing = await readSelectedProductIds();
+    if (existing.isNotEmpty) return;
+
+    final rows = await LiveItemsTable().queryRows(
+      queryFn: (q) => q.eqOrNull('live_id', lid),
+      limit: 500,
+    );
+    final ids = <String>{};
+    for (final row in rows) {
+      final kind = (row.itemKind ?? '').trim();
+      if (kind == 'live_only') continue;
+      final pid = row.productId?.trim() ?? '';
+      if (pid.isNotEmpty) ids.add(pid);
+    }
+    if (ids.isEmpty) return;
+    await writeSelectedProductIds(ids);
   }
 
   /// Re-upsert da allow-list prep → `live_items` deste [liveId].

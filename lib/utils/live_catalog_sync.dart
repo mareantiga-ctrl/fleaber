@@ -410,9 +410,27 @@ abstract final class LiveCatalogSync {
       if (fromDraft.isNotEmpty) return fromDraft;
     }
 
+    // Mission 312: after migrate the draft is deleted. Prefer product_ids already
+    // on *this* live (migrated catalog) over empty→prune-all. APP-200 uncheck
+    // still works: setProductInCatalog(false) removes the row before merge, so
+    // [existing]/productIdsOnLive] no longer contains deselected ids. Never
+    // re-expand from shop available_for_live (that was the APP-200 creep).
+    final lid = liveId.trim();
+    if (lid.isNotEmpty) {
+      final fromLive = await productIdsOnLive(lid);
+      if (fromLive.isNotEmpty) return fromLive;
+    }
+    final fromExisting = <String>{};
+    for (final row in existing) {
+      final kind = (row.itemKind ?? '').trim();
+      if (kind == 'live_only') continue;
+      final pid = row.productId?.trim() ?? '';
+      if (pid.isNotEmpty) fromExisting.add(pid);
+    }
+    if (fromExisting.isNotEmpty) return fromExisting;
+
     // Prep sem marketplace (só refs live_only / tudo desmarcado): allow-list
-    // vazia. NÃO cair no que já está na live — isso impedia o prune e
-    // reapareciam T01–T10 após desmarcar no Preparar (APP-200).
+    // vazia → prune residual marketplace if any.
     return {};
   }
 

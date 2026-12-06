@@ -1,0 +1,81 @@
+{
+  "project": "bpmpkzwnrbmuqnhgdscf",
+  "migration": "20261206103000_a2_311_revoke_anon_truncate_user_moderation_batata.sql",
+  "applied_at": "2026-12-06T10:28:19.761864+00:00",
+  "privilege_matrix": [
+    {
+      "table": "user_blocks",
+      "role": "anon",
+      "truncate": false,
+      "trigger": false,
+      "references": false,
+      "select": false,
+      "insert": false,
+      "delete": false,
+      "update": false
+    },
+    {
+      "table": "user_blocks",
+      "role": "authenticated",
+      "truncate": false,
+      "trigger": false,
+      "references": false,
+      "select": true,
+      "insert": true,
+      "delete": true,
+      "update": false
+    },
+    {
+      "table": "user_blocks",
+      "role": "service_role",
+      "truncate": true,
+      "trigger": true,
+      "references": true,
+      "select": true,
+      "insert": true,
+      "delete": true,
+      "update": true
+    },
+    {
+      "table": "user_reports",
+      "role": "anon",
+      "truncate": false,
+      "trigger": false,
+      "references": false,
+      "select": false,
+      "insert": false,
+      "delete": false,
+      "update": false
+    },
+    {
+      "table": "user_reports",
+      "role": "authenticated",
+      "truncate": false,
+      "trigger": false,
+      "references": false,
+      "select": true,
+      "insert": true,
+      "delete": false,
+      "update": false
+    },
+    {
+      "table": "user_reports",
+      "role": "service_role",
+      "truncate": true,
+      "trigger": true,
+      "references": true,
+      "select": true,
+      "insert": true,
+      "delete": true,
+      "update": true
+    }
+  ],
+  "anon_truncate_public_tables_remaining": [],
+  "note": "Behavioral SET ROLE + TRUNCATE denial is in A2_311_TRUNCATE_DENIED_PROOF.json",
+  "checks": {
+    "anon_has_no_truncate_on_targets": true,
+    "authenticated_has_no_truncate_on_targets": true,
+    "no_public_anon_truncate_left": true,
+    "pass": true
+  }
+}

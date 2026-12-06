@@ -1,33 +1,28 @@
-﻿> **A3 gaps clear 2026-12-06:** REG+stock+AD-311-03 closed · lives **0**. Missão **não encerrada** · **≠ C3 PASS** · **NO-GO**.
-# HANDOFF → C3 — Missão 311 (continuity checkpoint)
+﻿# HANDOFF → C3 — Missão 311 (fecho · A2 #38 folded)
 
-**From:** A3/A4 · **Date:** 2026-12-06 Europe/Lisbon · ~09:53 UTC  
-**Status:** **Continuity GO** · A3 remaining gaps **cleared** · missão **NÃO ENCERRADA** · **≠ C3 PASS** · **NO-GO**  
-**Runtime:** APK **3111** · Hub **311-C1** · master tip `3ca1a46`  
-**Rule:** auto-reseal ZIP+SHA before any pause
+**From:** A4 · **Date:** 2026-12-06 Europe/Lisbon  
+**Status:** Fecho **IN_PROGRESS** · A2 **FIXED_IN_PROD** ([#38](https://github.com/mareantiga-ctrl/fleaber/pull/38)) · A1/A3 open · **≠ C3 PASS** · **NO-GO**  
+**Runtime tip:** `dfc32fb` (#37) · APK **3111** · Hub **311-C1**  
+**Política:** **FIXED_IN_PROD ≠ C3 PASS** · Stripe TEST · DPD OFF · matrix **927 intacta**
 
-Matriz: `A4/A4_MATRIZ_IMPLEMENTACAO.md`
+## Pack
 
----
+| Campo | Valor |
+|---|---|
+| ZIP | `C:\Users\Casa\Desktop\Fleaber\fleaber\00-fleahub-zips\311-C1-E01.zip` |
+| SHA-256 | `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| Bytes | `138776335` |
 
-## Landing
+## Fecho
 
-| ID | Estado | Nota |
-|---|---|---|
-| **F-309-001 tip** | **PASS** | #36 · wallet 14.72 |
-| **F-309-005** | **PASS** | `65a3bde8` enviado |
-| **F-309-006** | **PASS** | natural cron |
-| **RT-F-A4-297-001** | **PASS** | while-open «Reserva recusada» |
-| **F-A4-301-003/004** | **PASS** | Live Catálogo Disp qty↔BD · live `2fe4a32b` · empty aviso **cleared** |
-| **REG-311 / cross-publish** | **PASS** | tips+reservas+pay+publish · `A3_311_REG_CROSS_PUBLISH.json` |
-| **AD-311-03 no-handle** | **N/A** | 0 sellers without handle (reconfirm) |
+| ID | Estado |
+|---|---|
+| TRUNCATE `user_blocks` / `user_reports` | **FIXED_IN_PROD** · #38 · ≠ C3 PASS |
+| `products.state IS NULL` | A1 **IN_PROGRESS** |
+| AD-311-03 + phones | A3 **IN_PROGRESS** |
+
+**0** linhas 927 fechadas por 311.
 
 ## Next
 
-1. Final A4 crosscut + C1 revisão pessoal  
-2. Mission close only after C1 GO (NO-GO until then)  
-3. Independent C3 retest still required — FIXED/device PASS ≠ C3 PASS
-
-## Hard flags
-
-NO-GO · lives 0 · DPD OFF · Stripe TEST · FIXED≠PASS · no secrets · Mux moderated
+A1+A3 land → reseal · C1 revisão · C3 retest **not** claimed

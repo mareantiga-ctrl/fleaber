@@ -1,24 +1,23 @@
-# C1 — Revisão pessoal Missão 311 (pós A3 gaps clear)
+﻿# C1 — Revisão pessoal Missão 311 (fecho definitivo)
 
 **Data:** 2026-12-06 Europe/Lisbon  
-**Master tip:** `3ca1a46` (#36)  
-**Runtime:** APK **3111** · Hub **311-C1**  
-**Pack:** `00-fleahub-zips/311-C1-UNIFICACAO-COMERCIAL-APP-HUB-E-CORRECOES-309.zip`  
-**SHA-256:** `50DBE3515B60F334A965269227F18B52CF676F65B81A60E2D8A4AD75C59D1EBC`  
-**NO-GO** · **≠ C3 PASS**
+**Tip:** `dfc32fb` (#37) · A2 [#38](https://github.com/mareantiga-ctrl/fleaber/pull/38)  
+**Pack:** `311-C1-E01.zip` · SHA `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395`  
+**NO-GO** · **FIXED_IN_PROD ≠ C3 PASS** · matriz 927 intocada
 
-## A3 gaps (owner priority) — closed
+## Veredito A4
 
-| Track | Estado |
-|---|---|
-| REG-311 cross-publish (tips/reservas/pay/publish) | **PASS** |
-| Stock Catálogo empty aviso | **PASS** (cleared · live `2fe4a32b`) |
-| AD-311-03 no-handle | **N/A** (0 sellers) |
+A2 TRUNCATE (#38) **FIXED_IN_PROD** folded in E01 · **≠ C3 PASS**.  
+A1 state NULL + A3 phones ainda abertos. Missão **não encerrada**.
 
-## Prior PASS unchanged
+## Closed (≠ C3 PASS)
 
-tip · 005 · 006 · RT-297 · bake/Hub · live-end · rifas · guest PDP · no-showcase · App↔Hub
+#27–#37 MERGED · bake/Hub PASS · tip/005/006/RT-297/stock/REG PASS · TRUNCATE **FIXED_IN_PROD** #38
 
-## C1 gate
+## Open
 
-Missão **não encerrada** até revisão C1 + eventual C3. Comercial **NO-GO**.
+A1 `products.state` · A3 phones · C1 GO fecho formal WAITING
+
+## Decisão C1
+
+**GO técnico parcial** A2. **HOLD** fecho formal até A1+A3 + C3 + auth comercial.

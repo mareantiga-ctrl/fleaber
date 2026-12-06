@@ -251,6 +251,7 @@ class HubProfileHero extends StatelessWidget {
                           height: 32,
                           borderRadius: 14,
                           fontSize: 11,
+                          maxLines: 1,
                           onPressed: onFollow,
                         ),
                       )
@@ -259,6 +260,7 @@ class HubProfileHero extends StatelessWidget {
                         height: 40,
                         borderRadius: 14,
                         fontSize: 13,
+                        maxLines: 1,
                         onPressed: onFollow,
                       ),
               if (onFollow != null && onShare != null)

@@ -27,6 +27,7 @@ class FleaberPrimaryButton extends StatelessWidget {
   });
 
   /// Chip compacto (ex. «Seguir» no live player) — mantém padding/radius menores.
+  /// OBS-309-SEGUIR-WRAP: default [maxLines]=1 so «A seguir» never wraps.
   const FleaberPrimaryButton.compact({
     super.key,
     required this.label,
@@ -44,7 +45,7 @@ class FleaberPrimaryButton extends StatelessWidget {
         fontSize = 11,
         fontWeight = FontWeight.w700,
         letterSpacing = null,
-        maxLines = null,
+        maxLines = 1,
         textAlign = null;
 
   static const Color kTeal = Color(0xFF007782);

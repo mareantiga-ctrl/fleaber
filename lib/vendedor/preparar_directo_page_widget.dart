@@ -458,6 +458,18 @@ class _PrepararDirectoPageWidgetState extends State<PrepararDirectoPageWidget>
       if (!resolved || !mounted) return;
     }
 
+    // Mission 312: UI toggles (available_for_live) must become draft + prefs
+    // before create-mux. Sticky ON after clearPrepAfterLiveEnd left prefs empty
+    // → migrate then enforcePrepAllowList pruned the whole catalog.
+    final selectedIds = _products
+        .where((p) => p.availableForLive == true)
+        .map((p) => p.id?.trim() ?? '')
+        .where((id) => id.isNotEmpty);
+    await LiveCatalogPrepService.reconcileDraftToSelectedProducts(
+      selectedProductIds: selectedIds,
+      sellerId: currentUserUid,
+    );
+
     if (!mounted) return;
     context.pushNamed(CriarDirectoPageWidget.routeName);
   }

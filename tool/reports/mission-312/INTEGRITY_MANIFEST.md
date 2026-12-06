@@ -76,3 +76,20 @@ Sem delta C3 / 927 nesta bake.
 | PROD apply / edge deploy | **PENDENTE** CredMan/pooler (MCP Free-org only nesta VM) |
 | Stripe | TEST only · NO-GO · ≠ C3 PASS |
 | HOLD | DE-312-05 · DE-312-07 |
+
+---
+
+## Momento — encerramento A1 E81 código (#49)
+
+**Data (Europe/Lisbon):** 2026-12-06 ~16:27 UTC  
+**Autor:** A1
+
+| Campo | Valor |
+|---|---|
+| PR | [#49](https://github.com/mareantiga-ctrl/fleaber/pull/49) **MERGED** |
+| Merge commit | `5592f632799258c3e8fa74b59527e10c8e3022c3` |
+| Head commit | `cffcbc3a79ef7bf8666ed7961ca1a0e856babd9d` |
+| CI | 2× `refuse-test-project` SUCCESS |
+| PROD mig apply + stripe-webhook deploy | **handed to Windows ops** `bc-2ccb98b2` |
+| Soft-hold 300 | not present |
+| ≠ C3 PASS · Stripe TEST · NO-GO | yes |

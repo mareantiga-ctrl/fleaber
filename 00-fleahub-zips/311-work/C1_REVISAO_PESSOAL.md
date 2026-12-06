@@ -2,25 +2,39 @@
 
 **Data:** 2026-12-06 Europe/Lisbon  
 **Tip:** `dfc32fb` (#37) · A2 [#38](https://github.com/mareantiga-ctrl/fleaber/pull/38) · A1 [#39](https://github.com/mareantiga-ctrl/fleaber/pull/39)  
-**Pack:** `311-C1-E01.zip` · SHA `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92`  
-**NO-GO** · **FIXED_IN_PROD ≠ C3 PASS** · matriz 927 intocada
+**Pack:** `311-C1-E01.zip` · SHA `AAC8BEECA3EAE29929AFC79A49DB2DAD8696A5A8A43DA9CE1BAEA7A46E99FD29`  
+**Runtime:** APK **3111** · Hub **311-C1** · bake **SKIP** · phones **FREED**  
+**NO-GO** · **FIXED_IN_PROD ≠ C3 PASS** · matriz 927 intocada · **0** fechadas por 311
 
-## Veredito A4
+## Veredito A4 (para C1)
 
-- A2 TRUNCATE (#38) **FIXED_IN_PROD** folded.  
-- A1 `products.state` NULL (#39) **FIXED_IN_PROD** · 170→**51** justified residual · listed/sold NULL **0** · folded.  
-- A3 phones ainda aberto. Missão **não encerrada**.
+Fila executável de fecho definitivo **esgotada**:
 
-## Closed (≠ C3 PASS)
+| Track | Estado |
+|---|---|
+| A2 TRUNCATE #38 | **FIXED_IN_PROD** |
+| A1 state NULL #39 (170→51) | **FIXED_IN_PROD** · listed/sold **0** |
+| A3 AD-311-03 | **PASS** |
+| Bake/Hub | **SKIP** (não necessário) |
+| Phones | **FREED** para C3 · lives **0** |
 
-#27–#37 · bake/Hub · tip/005/006/RT-297/stock/REG · TRUNCATE #38 · state NULL #39
+Missão **ainda não encerrada** no sentido formal/C3/comercial.
 
-## Open
+## Aceite proposto (C1 confirma)
 
-A3 phones / AD-311-03 · C1 GO fecho formal WAITING
+- P0 #27–#39 stack / FIXED_IN_PROD peers  
+- Pack E01 cumulative com provas A1/A2/A3  
+- Spot regression OK (tip completed · F-005 enviado · TRUNCATE revoked)
 
-## Decisão C1
+## HOLD
 
-**GO técnico parcial** A2+A1. **HOLD** fecho formal até A3 + C3 + auth comercial.
+1. Reteste **C3 independente** — não iniciado · FIXED ≠ C3 PASS  
+2. Autorização **comercial** (Master/owner) · **NO-GO** mantido  
+3. Não reescrever matriz **927**
+
+## Decisão C1 (proposta)
+
+**GO técnico** da fila executável 311 fecho.  
+**HOLD** fecho formal/C3/comercial. Pack SHA no sidecar E01.
 
 

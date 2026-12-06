@@ -171,12 +171,29 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         useMaterial3: false,
         scaffoldBackgroundColor: FleaberColors.bgTint,
         colorScheme: FleaberColors.lightColorScheme,
+        // AD-312-A3-BACK-ARROWS: M2 AppBar fg defaults to onPrimary (white).
+        // Light pages that only set backgroundColor left system back arrows
+        // invisible (white-on-white). Dark Hub AppBars already set fg white.
+        appBarTheme: const AppBarTheme(
+          backgroundColor: FleaberColors.surface,
+          foregroundColor: FleaberColors.text,
+          iconTheme: IconThemeData(color: FleaberColors.text),
+          actionsIconTheme: IconThemeData(color: FleaberColors.text),
+          elevation: 0,
+        ),
       ),
       darkTheme: ThemeData(
         brightness: Brightness.light,
         useMaterial3: false,
         scaffoldBackgroundColor: FleaberColors.bgTint,
         colorScheme: FleaberColors.lightColorScheme,
+        appBarTheme: const AppBarTheme(
+          backgroundColor: FleaberColors.surface,
+          foregroundColor: FleaberColors.text,
+          iconTheme: IconThemeData(color: FleaberColors.text),
+          actionsIconTheme: IconThemeData(color: FleaberColors.text),
+          elevation: 0,
+        ),
       ),
       themeMode: ThemeMode.light,
       routerConfig: _router,

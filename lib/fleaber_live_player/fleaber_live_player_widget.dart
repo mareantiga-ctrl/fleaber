@@ -5701,7 +5701,11 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                 // Barra lateral — encostada ao carrossel (sem sobrepor cards).
                 // H03 desktop: hubHideOverlaySideActions → só rifa se activa.
                 // H-05: scrubber GRAVADO por cima dos overlays (seek utilizável).
-                if (_isVodReplay && _playbackDuration > Duration.zero)
+                // Mission 312: on web Mux iframe owns controls (no Flutter
+                // VideoPlayer seek) — skip shell scrubber to avoid dual bars.
+                if (_isVodReplay &&
+                    !kIsWeb &&
+                    _playbackDuration > Duration.zero)
                   Positioned(
                     left: 10,
                     right: 10,

@@ -192,10 +192,12 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
             );
           },
         ),
-        // C1-300 — apex /stripe-cancel → Hub (simétrico ao success).
+        // C1-300 / DE-312-13 — apex /stripe-cancel → Hub (simétrico ao success).
+        // Guest cancel must not bounce to login (parity with StripeReturn).
         FFRoute(
           name: 'StripeCancel',
           path: '/stripe-cancel',
+          requireAuth: false,
           builder: (context, params) {
             return _StripeCancelResolver(
               sessionId: params.getParam(

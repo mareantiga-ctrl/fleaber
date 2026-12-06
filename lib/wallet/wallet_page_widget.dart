@@ -660,7 +660,8 @@ class _BalanceCard extends StatelessWidget {
         onTap: onPendingTap,
         borderRadius: BorderRadius.circular(16),
         child: _WalletAmountBlock(
-          title: 'Pendente (vendas a aguardar libertação)',
+          // DE-312-14: distinguish pending (awaiting release) from available.
+          title: 'Pendente — ainda não disponível',
           amount: pendingBalance,
           icon: Icons.hourglass_top_rounded,
           color: const Color(0xFFB7791F),

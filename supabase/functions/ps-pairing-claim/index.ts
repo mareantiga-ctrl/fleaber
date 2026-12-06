@@ -34,13 +34,22 @@ async function enrichHubLink(
   const liveId = String(result.live_id ?? "").trim();
   if (!sellerId || !liveId) return result;
 
-  const { data: prof } = await supabase
-    .from("profiles")
-    .select("handle, handle_suggested")
+  // DE-312-15: prefer public directory (no phone/shipping); fallback profiles handle-only.
+  let handle = "";
+  const { data: dir } = await supabase
+    .from("profiles_directory_public")
+    .select("handle")
     .eq("id", sellerId)
     .maybeSingle();
-
-  const handle = String(prof?.handle ?? prof?.handle_suggested ?? "").trim();
+  handle = String(dir?.handle ?? "").trim();
+  if (!handle) {
+    const { data: prof } = await supabase
+      .from("profiles")
+      .select("handle, handle_suggested")
+      .eq("id", sellerId)
+      .maybeSingle();
+    handle = String(prof?.handle ?? prof?.handle_suggested ?? "").trim();
+  }
   if (!handle) return result;
 
   const url = hubLiveUrl(handle, liveId);

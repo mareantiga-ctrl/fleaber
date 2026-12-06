@@ -147,9 +147,12 @@ async function resolveStripeCheckoutSessionIdempotencyKey(
     checkoutAttemptId: string;
     claimToken: string;
     buyerId: string | undefined;
+    /** DE-312-13 / RT-A2-295-002: after clearing an expired CS, bump before first create. */
+    forceFresh?: boolean;
   },
 ): Promise<string> {
   const attemptId = opts.checkoutAttemptId.trim();
+  let base = "";
   if (attemptId.length > 0) {
     const { data: att } = await admin
       .from("commerce_checkout_attempts")
@@ -158,14 +161,21 @@ async function resolveStripeCheckoutSessionIdempotencyKey(
       .maybeSingle();
     const idem = String(att?.client_idempotency_key ?? "").trim();
     if (idem.length >= 8) {
-      return `fleaber_cs_idem_${idem.slice(0, 200)}`;
+      base = `fleaber_cs_idem_${idem.slice(0, 200)}`;
     }
   }
-  const tok = opts.claimToken.trim();
-  if (tok.startsWith("claiming:")) {
-    return `fleaber_cs_${tok.slice(0, 200)}`;
+  if (!base) {
+    const tok = opts.claimToken.trim();
+    if (tok.startsWith("claiming:")) {
+      base = `fleaber_cs_${tok.slice(0, 200)}`;
+    } else {
+      base = `fleaber_cs_${opts.buyerId ?? "anon"}_${crypto.randomUUID()}`;
+    }
   }
-  return `fleaber_cs_${opts.buyerId ?? "anon"}_${crypto.randomUUID()}`;
+  if (opts.forceFresh) {
+    return `${base}:resume:${crypto.randomUUID().slice(0, 12)}`;
+  }
+  return base;
 }
 
 async function unitPriceEurForCheckout(
@@ -5915,6 +5925,8 @@ Deno.serve(async (req) => {
 
     // RTBB-1115-P1 / Indep P2 / RTI1606-P2-01: 1 order → 1 Session.
     // Claim atómico (FOR UPDATE) evita 2 cs_ em POST paralelo.
+    // DE-312-13: when an expired prior CS is cleared, bump idempotency before create.
+    let forceFreshCheckoutIdempotency = false;
     let singleClaimToken = "";
     if (!isBagCheckout && quote.authOrderId) {
       singleClaimToken = `claiming:${Date.now()}:${crypto.randomUUID()}`;
@@ -6009,6 +6021,7 @@ Deno.serve(async (req) => {
             .update({ stripe_checkout_session_id: null })
             .eq("id", quote.authOrderId)
             .eq("stripe_checkout_session_id", prior.id);
+          forceFreshCheckoutIdempotency = true;
           return null;
         }
         // 296 C1: Session avulsa de OUTRA order (metadata) → nunca reutilizar
@@ -6796,6 +6809,7 @@ Deno.serve(async (req) => {
         checkoutAttemptId: String(body.checkout_attempt_id ?? "").trim(),
         claimToken: ourTok,
         buyerId: user?.id,
+        forceFresh: forceFreshCheckoutIdempotency,
       });
 
     const sessionCreateParams: Stripe.Checkout.SessionCreateParams = {

@@ -1,0 +1,60 @@
+# INTEGRITY_MANIFEST — Missão 312
+
+**Momento:** encerramento bake A3  
+**Data (UTC):** 2026-12-06T15:55:07Z  
+**Autor:** A3 (bake) · Commander C1
+
+## Baseline
+
+| Campo | Valor |
+|---|---|
+| Missão anterior | 311 (`311-C1` / APK 3110–3111 / tip `dd3823b`) |
+| Baseline commit | `310e50ecb9487ec3368b04710c3c0e3392b86b23` (master tip pós-#45) |
+| Baseline APK / Hub | APK **3120** · Hub **312-C1** `3120-c1-20261206_155450` |
+
+## Git
+
+| Campo | Valor |
+|---|---|
+| Branch bake | `cursor/a3-312-bake-final-0390` @ tip `310e50e` |
+| Commit efectivo | `310e50ecb9487ec3368b04710c3c0e3392b86b23` |
+| Confirma tip #41–#45? | **sim** — #45 SEGUIR merge tip |
+| `git status` resumido | bake worktree clean tip + bake script commits |
+| Untracked relevantes | `third_party/flutter_webrtc` junction local (not in git) |
+| Ignored com risco | `assets/jsons/live_cover_catalog.json` restored from main for Hub gate |
+
+## Builds
+
+| Artefacto | Versão / stamp | SHA256 | Notas |
+|---|---|---|---|
+| APK | 3120 / 1.0.0 / **312-C1** | `2B7DBCB6AFC1B1112FD73A8A49FE07DB2C2FD5F496F9EE5AE35FBCA505D761E6` | PROD defines |
+| APK instalado TCL | versionCode=**3120** | device=`a698f0de` | OK 15:49:52 |
+| APK instalado Redmi | versionCode=**3120** | device=`JRK7AINR9DIJEQ8P` | OK 15:50:13 |
+| Hub | stamp=**312-C1** · fleaber_build=`3120-c1-20261206_155450` | git_sha=`310e50e…` | https://fleaber.pt/fleahub/ |
+
+## Backend
+
+| Item | Valor |
+|---|---|
+| Migrações aplicadas nesta bake | nenhuma (bake only) |
+| Edge publicadas | nenhuma nesta ronda |
+| Drift guard | N/A bake |
+
+## Flags
+
+Stripe TEST · DPD comercial OFF · ship_by OFF · NO-GO · FIXED≠C3 PASS
+
+## Matriz
+
+Sem delta C3 / 927 nesta bake.
+
+## Findings abertos
+
+- Dual-bar GRAVADO player: spot **SKIP/NEEDS_EVIDENCE** (home GRAVADO → profile; no VOD player opened; 0 lives)
+- OBS Encomendas: possible duplicate DPD transport lines on one card (not claimed FIXED)
+
+## Backups recuperáveis
+
+- OVH pre-publish backup: `/var/backups/fleaber-pt/pre_272_20261206_155506` (from publish log)
+- Previous Hub release: `311-C1`
+- Evidence: `00-fleahub-zips/312-work/a3-evidence/`

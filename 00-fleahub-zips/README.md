@@ -244,7 +244,7 @@ N?o deixar `.zip` soltos na raiz do repo.
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `01-landing-2027-proposal.zip` | Proposta V1 |
 | `01-landing-2027-proposal-v2.zip` | Proposta V2 |
 | `01-landing-2027-implementation.zip` | Implementa??o |
@@ -262,7 +262,7 @@ N?o deixar `.zip` soltos na raiz do repo.
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `02-vendedor-recapture.zip` | Recaptura visual real |
 | `02-vendedor-2027-proposal.zip` | Proposta desktop |
 | `02-vendedor-2027-implementation.zip` | Implementa??o |
@@ -272,7 +272,7 @@ N?o deixar `.zip` soltos na raiz do repo.
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `05-opinioes-recapture-20261004-194136.zip` | Recaptura / auditoria (pr?-implementa??o) |
 | `05-opinioes-qa-seed-20261004-205545.zip` | Seed QA + proposta layout B |
 | `05-opinioes-implementacao-final-20261011.zip` | **Implementa??o visual layout B + leitura p?blica staging** ? PRODUCTION NO ? STOP |
@@ -283,7 +283,7 @@ N?o deixar `.zip` soltos na raiz do repo.
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `03-live-recapture-functional-map.zip` | Recaptura real + mapa funcional (sem mockup / sem c?digo) |
 | `03-live-2027-proposal.zip` | Propostas visuais A (conservadora) + B (desktop 2027) ? sem implementa??o |
 | `03-live-2027-final.zip` | **B FINAL** aprovada como direc??o ? refer?ncia visual + B1/B2/B3 (sem implementa??o) |
@@ -302,7 +302,7 @@ N?o deixar `.zip` soltos na raiz do repo.
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `13-fase4-existing-audit-and-delta.zip` | Auditoria existente + delta (recupera??o) |
 | `13-fase4.1-checkout-payment.zip` | Checkout / payment implementado |
 | `13-fase4.2-final-correction.zip` | Guest foundation + regress?o auth |
@@ -324,7 +324,7 @@ As pastas de trabalho (`01-landing-2027-?/`, `02-vendedor-?/`) continuam na raiz
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `14-unified-commerce-phase5.1-live-seller-studio-tcl-screenshots.zip` | TCL real shots A?F,H?K,O + ?ndice/veredicto PASS COM AVISO |
 | `14-unified-commerce-phase5.2-final-evidence.zip` | Evid?ncia final G+L+M+N (UI?BD) + regress?o F5/F3?4 ? PHASE 5 PASS |
 | `14-unified-commerce-phase5.3-final-polish.zip` | Polimento PT-PT Seller Studio + expiry history + checkout copy ? PHASE 5 PASS |
@@ -375,35 +375,35 @@ As pastas de trabalho (`01-landing-2027-?/`, `02-vendedor-?/`) continuam na raiz
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `20-auditoria-hub-publicado-tcl-fecho-20261014.zip` | Hub publicado = pack 14-Out; P05 FAIL RPC prod; TCL NOT RUN (smoke parcial); invent?rio; PT-PT pendente; **sem** deploy/migration prod |
 
 ## Entrega 21 ? Bloqueios reais Hub (2026-10-14)
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `21-bloqueios-reais-hub-20261014.zip` | P05 SQL proposto (n?o aplicado); P02=RPC; P08 cookies PASS; TCL prep parcial; invent?rio |
 
 ## Entrega 22 ? P02/P05 SQL + APK prep (2026-10-15)
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `22-p02-p05-apk-prep-20261015.zip` | SQL m?nimo P02/P05 (n?o aplicado); APK e22prep gerado n?o instalado; TCL features novas NOT RUN |
 
 ## Ronda web ? Congelamento + P07 Hub Dev (2026-10-15)
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `23-hub-web-p07-congelamento-20261015.zip` | Congelamento Flutter/backend registado; P07 `/hub-dev` redesign responsivo + capturas + testes ? **sem deploy** ? Entrega 23 Flutter cancelada |
 
 ## Ronda web ? P10 Mensagens (2026-10-16)
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `24-hub-web-p10-mensagens-20261016.zip` | P10 Mensagens: tema Hub web + split lista/conversa =1024; before/after; login staging com dados reais ? **sem deploy** ? P11 n?o iniciado |
 | `25-hub-web-p10-fecho-20261016.zip` | P10 fecho: chrome conversa escuro (cards claros); Notifica??es Hub; capturas; envio/realtime/disputa **NOT RUN** ? **sem deploy** ? sem P11 |
 | `26-hub-web-p10-refinamento-final-20261016.zip` | P10 refinamento final desktop: lista =480, empty state, notif =840, thread =720; before/after 390?1920; envio/realtime **NOT RUN** ? **sem deploy** ? sem P11 |
@@ -489,105 +489,105 @@ Hist?rico Waves UC (permanente): `tool/reports/UC_WAVE_HISTORICO.md`.
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `92-fleaber-h01-validacao-visual-home-20261025.zip` | **2026-10-25 Entrega 92** valida??o visual H01 Home ? 10 viewports ? preview `notif-center+footer-slim` ? sem correc??es ? STOP |
 
 ## Entrega 93 ? H01 correc??o responsiva
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `93-fleaber-h01-responsive-compact-20261025.zip` | **2026-10-25 Entrega 93** chrome compacto ?+3 tabs ? breakpoints 720/1180 ? preview `h01-responsive-compact` ? auth capturas ? **CDN n?o publicado** ? STOP |
 
 ## Entrega 94 ? Diretos/Marketplace + topbar slim
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `94-fleaber-h01-diretos-marketplace-topbar-20261025.zip` | **2026-10-25 Entrega 94** tabs Diretos/Marketplace ? avatar dropdown ? preview `h01-diretos-marketplace-topbar` ? **CDN n?o publicado** ? STOP |
 
 ## Entrega 95 ? H02 perfil visual H01 (rejeitada)
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `95-fleaber-h02-perfil-visual-h01-20261025.zip` | **2026-10-25 Entrega 95** perfil p?blico ? **rejeitada** (panor?micos / grelhas empilhadas / opini?es no fundo) ? CDN n?o publicado |
 
 ## Entrega 96 ? H02 perfil tabs + cards H01
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `96-fleaber-h02-perfil-tabs-cards-h01-20261025.zip` | **2026-10-25 Entrega 96** H02: rating no header ? tabs Diretos\|Marketplace ? HomeMuxLiveCard 9:16 ? Seguir/Partilhar compactos desktop ? mobile 390 auth ? preview `#/vendedora-prod` ? **CDN n?o publicado** ? STOP |
 
 ## Entrega 97 ? H02 perfil final (dois eixos)
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `97-fleaber-h02-perfil-final-20261025.zip` | **2026-10-25 Entrega 97** H02 dois eixos ? 3 tabs ? MarketplaceProductCard ? H04/H05 redirect compat ? mobile 390 ? **CDN n?o publicado** ? STOP (sem Entrega 98) |
 
 ## Entrega 98 ? H02 polish tipografia / loading / demo
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `98-fleaber-h02-polish-type-loading-demo-20261025.zip` | **2026-10-25 Entrega 98** tipografia partilhada ? topbar bleed ? loading claro ? tabs sticky ? artigos demo realistas ? shots m390+d1440 ? **CDN n?o publicado** ? STOP |
 
 ## Entrega 99 ? H01/H02 corre??es visuais
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `99-fleaber-h01-h02-visual-corrections-20261025.zip` | **2026-10-25 Entrega 99** hairline 1px ? H02 MP default ? MP 5/6 vs Diretos 6 ? H01 card partilhado ? mobile compacto ? empty Opini?es ? shots m390 ? **CDN n?o publicado** ? STOP |
 
 ## Entrega 100 ? H02 acabamento visual
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `100-fleaber-h02-finish-spacing-footer-back-20261025.zip` | **2026-10-25 Entrega 100** gap topbar ? rodap? centrado ? Seguir\|Partilhar 60/40 ? voltar topbar ? shots m390 ? **CDN n?o publicado** ? STOP |
 
 ## Entrega 101 ? H02 valida??o final
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `101-fleaber-h02-final-responsive-demo-reviews-20261025.zip` | **2026-10-25 Entrega 101** hairline 14px ? rodap? sem dup Contactos ? 12 demo reviews locais ? matriz 10 viewports (67 shots) ? **CDN n?o publicado** ? H02 GO humano pendente ? STOP (sem H03) |
 
 ## Entrega 102 ? Fecho H02 + H03 Live light
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `102-fleaber-h02-close-h03-live-light-20261025.zip` | **2026-10-25 Entrega 102** H02 hairline s? multi-eixo + Opini?es s? ? ? H03 chrome light + 3 eixos desktop ? shots 390/768/1180/1440 ? **CDN n?o publicado** ? STOP (sem H04) |
 
 ## Entrega 103 ? H03 reformula??o
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `103-fleaber-h03-reform-player-axes-20261025.zip` | **2026-10-25 Entrega 103** H03 mobile = player Fleaber ? desktop eixos + marketplace compacto ? Em breve Play ? chip Facebook ? shots 360?1920 ? **CDN n?o publicado** ? STOP (sem H04) |
 
 ## Entrega 104 ? H03 revis?o final
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `104-fleaber-h03-final-five-zones-20261025.zip` | **2026-10-25 Entrega 104** H03 5 zonas desktop ? rail a??es ? FB permanente ? mobile + cookies ? shots 390/768/1366/1920 ? **CDN n?o publicado** ? STOP (sem H04) |
 
 ## Entrega 105 ? H03 v?deo + layout + modals
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `105-fleaber-h03-video-layout-modals-20261026.zip` | **2026-10-26 Entrega 105** H03 v?deo gravado restaurado ? layout apertado ? modal produto ? saco lateral ? FB copy ? matriz testes ? **CDN n?o publicado** ? STOP (sem H04) |
 
 ## Dossier 87 ? actualiza??o H01?H19 (2026-10-25)
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `87-fleaber-hub-web-auditoria-final-dossier.zip` | Dossier actualizado (?ndice H01?H19 + ZIPs 87.15?87.19) |
 | `87.15-hub-audit-como-funciona.zip` ? `87.19-hub-audit-contactos.zip` | P?ginas informativas / Contactos (preview 390/768/1440) |
 
@@ -595,7 +595,7 @@ Hist?rico Waves UC (permanente): `tool/reports/UC_WAVE_HISTORICO.md`.
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `106-fleaber-h03-polish-layout-mp-bag-20261026.zip` | **2026-10-26 Entrega 106** H03 chat fixo ? MP 2 cols/faixa ? saco claro ? modal foto ? gorjeta ? FB Consultar reservas ? **CDN n?o publicado** ? STOP |
 - `107-fleaber-h03-integral-layout-controls-20261026.zip` ? H03 Entrega 107 integral (layout 1280/1920, invent?rio, saco/modal/FB/v?deo); **sem publish dom?nio**; GO pendente.
 
@@ -603,7 +603,7 @@ Hist?rico Waves UC (permanente): `tool/reports/UC_WAVE_HISTORICO.md`.
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `108-fleaber-h03-surgical-desktop-bag-modal-20261026.zip` | **2026-10-26 Entrega 108** H03 5 zonas flex ? chat +18?22% ? saco light drawer ? modal TESTE 05 foto ? painel FB/saco ? **CDN n?o publicado** ? STOP |
 
 ## H03 ? Live (108.1)
@@ -627,7 +627,7 @@ Hist?rico Waves UC (permanente): `tool/reports/UC_WAVE_HISTORICO.md`.
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `111-fleaber-h11-perfil-desktop-redesign-20261026.zip` | **2026-10-26** redesenho desktop (header+sidebar+cart?es claros) + mobile tema branco ? capturas 1440/1920/390 ? PRODUCTION WEB NO ? STOP |
 
 | `111.1-fleaber-auth-recup-split-desktop-20261026.zip` | **2026-10-26** Esqueci+Nova com split desktop igual Login/Registo ? preview :7380 ? **CDN N?O** ? STOP |
@@ -636,35 +636,35 @@ Hist?rico Waves UC (permanente): `tool/reports/UC_WAVE_HISTORICO.md`.
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `112-fleaber-h11-perfil-nav-architecture-plan-20261026.zip` | **2026-10-26** invent?rio 16 op??es + extras + tabela t?cnica + menu definitivo + excep??es ? **s? planeamento** ? sem c?digo ? PRODUCTION WEB NO ? STOP |
 
 ## H10 ? Mensagens ? auditoria visual (pr?-implementa??o)
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `114-fleaber-h10-mensagens-audit-visual-20261026.zip` | **2026-10-26** invent?rio 17 fam?lias F1?F17 + matriz cores + contraste + proposta layout + estrat?gia capturas + riscos ? ref 87.10 ? **sem c?digo** ? PRODUCTION WEB NO ? STOP ? pendente auth 111.1 (bordas NovaSenha + cookies) registado ? parte |
 
 ## H11 ? Perfil app ? shell desktop (implementa??o)
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `113-fleaber-h11-perfil-desktop-shell-20261026.zip` | **2026-10-26** menu lateral + painel conte?do real full-width ? embeds 16 op??es ? capturas 1280?2560/390 ? PRODUCTION WEB NO ? STOP |
 
 ## H10 ? Mensagens tema branco (implementa??o)
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `115-fleaber-h10-mensagens-tema-branco-20261026.zip` | **2026-10-26** H10 Mensagens tema branco + cat?logo 17 fam?lias ? preview :7380 ? **CDN N?O** ? STOP |
 
 ## H10 ? Mensagens acabamento visual 115.1
 
 | Ficheiro | O qu? |
 |----------|--------|
-| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 TRUNCATE **#38 FIXED_IN_PROD** folded · tip `dfc32fb` · A1/A3 open · **NO-GO** · FIXED≠C3 PASS · SHA256 `0E962FF09DE969B301BF3E4C1F5569D31F9AF663931785A450C3E242239E7395` |
+| `311-C1-E01.zip` | **2026-12-06** Mission **311** fecho · A2 #38 TRUNCATE + A1 #39 state NULL **170→51** FIXED_IN_PROD · A3 open · **NO-GO** · SHA256 `D58011D81660DFD335CC8A59571A24AC2B4EAD86D1A493F6C2C4128728B7FF92` |
 | `115.1-fleaber-h10-mensagens-polish-visual-20261026.zip` | **2026-10-26** cabe?alho+cart?o artigo+composer+tabs+17 fam?lias MD5 ?nicos ? preview :7380 ? **CDN N?O** ? STOP |
 
 | `113.1-fleaber-h11-perfil-shell-fix-publish-20261026.zip` | **2026-10-26** H11 Perfil shell fix + 16 sec??es distintas + publish Prod stamp h11-perfil-shell-113.1 ? hash CBF59FFA? |
@@ -784,4 +784,5 @@ Hist?rico Waves UC (permanente): `tool/reports/UC_WAVE_HISTORICO.md`.
 | `307-C1-CONTINUIDADE-CONCLUSAO-INTEGRAL-304.zip` | **2026-12-01** Missão 307 C1 continuidade + conclusão integral face a 304 · A1–A4 reports · reconciliações · AUDIT_HANDOFF C3 · **NO-GO** · SHA256 `3E5DF375ED70735800D2EC4BB73E43144499FE2C0673FABA07FBA25020085A44` |
 | `307.1-C1-FECHO-OPERACIONAL-INTEGRAL-307.zip` | **2026-12-01** Missão 307.1 fecho operacional integral · matriz 944 · omitted findings · A4 pack · **NO-GO** · SHA256 `D9948D1AD80A389FF83DC697FD44F5F3021811D91D6163CF719E4D3F826EA330` |
 - `307.1-work/A3_REPORT.md` — A3 Hub/APK/FB: restored wiped hunks; Hub 307.1 stage publish + apex 200; APK blocked on product-tree compile; Stripe return coordinated with A1.
+
 

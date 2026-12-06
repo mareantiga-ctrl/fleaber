@@ -1,0 +1,96 @@
+{
+  "project": "bpmpkzwnrbmuqnhgdscf",
+  "captured_at": "2026-12-06T10:32:01.803452+00:00",
+  "phase": "after",
+  "migration": "20261206120000_a1_311_products_state_null_commercial_backfill_batata.sql",
+  "policy": {
+    "fill": [
+      "list_on_marketplace=true via seller modal state",
+      "is_sold=true via seller modal state",
+      "unpublished non-draft with seller modal state"
+    ],
+    "keep_null_justified": [
+      "pure drafts (is_draft AND NOT list_on_marketplace) — form allows",
+      "live-only / unpublished C3 audit rows with no seller mode — no signal",
+      "fill-cohort rows failing owner_guard price/title (no price mutate)"
+    ],
+    "never": "blind one-state force (no global Novo/Bom default)"
+  },
+  "totals": [
+    {
+      "total": 267,
+      "state_null": 51,
+      "state_set": 216
+    }
+  ],
+  "null_cohorts": [
+    {
+      "listed_null": 0,
+      "sold_null": 0,
+      "pure_draft_null": 37,
+      "unpublished_with_mode_null": 1,
+      "live_only_no_mode_null": 1,
+      "unpublished_no_mode_null": 12,
+      "state_null_total": 51
+    }
+  ],
+  "state_dist": [
+    {
+      "state": "Bom",
+      "n": 150
+    },
+    {
+      "state": "<NULL>",
+      "n": 51
+    },
+    {
+      "state": "Novo",
+      "n": 22
+    },
+    {
+      "state": "Muito bom",
+      "n": 21
+    },
+    {
+      "state": "Satisfatório",
+      "n": 20
+    },
+    {
+      "state": "Com Defeito",
+      "n": 3
+    }
+  ],
+  "residual_reasons": [
+    {
+      "reason": "pure_draft_form_allows_null",
+      "n": 37
+    },
+    {
+      "reason": "unpublished_c3_audit_no_seller_mode",
+      "n": 12
+    },
+    {
+      "reason": "live_only_no_seller_mode",
+      "n": 1
+    },
+    {
+      "reason": "owner_guard_price_title_blocked",
+      "n": 1
+    }
+  ],
+  "listed_still_null": [
+    {
+      "n": 0
+    }
+  ],
+  "sold_still_null": [
+    {
+      "n": 0
+    }
+  ],
+  "fn_canonicalize_exists": [
+    {
+      "n": 1
+    }
+  ]
+}

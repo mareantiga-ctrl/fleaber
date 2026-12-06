@@ -351,6 +351,8 @@ Future<void> batataBuyerCancelReservaPendente({
   final cid = chat.id;
   if (cid == null || cid.isEmpty) return;
 
+  // DE-312-21 / RT-A2-295-003: message + preview on the order's chat;
+  // preview token must be allowlisted ('reserva cancelada').
   await ChatMessagesTable().insert({
     'sender_id': currentUserUid,
     'receiver_id': sellerId,
@@ -361,7 +363,7 @@ Future<void> batataBuyerCancelReservaPendente({
   });
   await touchChatLastMessage(
     chatId: cid,
-    preview: 'Pedido de reserva cancelado',
+    preview: 'Reserva cancelada',
   );
 }
 

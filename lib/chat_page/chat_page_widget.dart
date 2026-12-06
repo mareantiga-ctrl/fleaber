@@ -9178,8 +9178,9 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
         'chat_id': chatId,
         'is_reservation': true,
       });
+      // DE-312-09 / DE-312-21: allowlisted inbox tokens only.
       await _touchChatLastMessage(
-        hand ? 'Receção em mão confirmada' : 'Venda concluída',
+        hand ? 'Entrega em mão confirmada' : 'Encomenda concluída',
       );
       await _loadOrderForChat(o.productId ?? '');
       if (!mounted) return;
@@ -9248,6 +9249,15 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
           data: {'status': 'concluido'},
           matchingRows: (rows) => rows.eqOrNull('id', oid),
         );
+        // DE-312-14: defensive release (trigger + RPC) so pending→available.
+        try {
+          await SupaFlow.client.rpc(
+            'batata_release_seller_wallet_for_order',
+            params: {'p_order_id': oid},
+          );
+        } catch (e) {
+          debugPrint('WALLET_RELEASE_ON_BUNDLE_CONCLUIDO $e');
+        }
       }
       await ChatMessagesTable().insert({
         'sender_id': currentUserUid,
@@ -9262,8 +9272,9 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
         'chat_id': chatId,
         'is_reservation': true,
       });
+      // DE-312-09 / DE-312-21: allowlisted preview tokens only.
       await _touchChatLastMessage(
-        hand ? 'Receção em mão confirmada' : 'Receção do conjunto confirmada',
+        hand ? 'Entrega em mão confirmada' : 'Encomenda concluída',
       );
       final pid = orders.first.productId ?? '';
       await _loadOrderForChat(pid);

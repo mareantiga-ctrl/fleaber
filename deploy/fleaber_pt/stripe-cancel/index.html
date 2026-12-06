@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pagamento cancelado — Fleaber</title>
+  <meta http-equiv="refresh" content="0;url=fleaber://fleaber.pt/stripe-cancel" />
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; color: #102028; }
+    a { color: #007782; }
+  </style>
+</head>
+<body>
+  <h1>Pagamento cancelado</h1>
+  <p>Podes retomar o pagamento em <strong>Encomendas</strong>.</p>
+  <p><a id="deep" href="fleaber://fleaber.pt/stripe-cancel">Abrir a app Fleaber</a></p>
+  <script>
+    (function () {
+      var q = window.location.search || "";
+      var a = document.getElementById("deep");
+      if (a && q) a.href = "fleaber://fleaber.pt/stripe-cancel" + q;
+      try { window.location.replace(a.href); } catch (_) {}
+      setTimeout(function () {
+        try { window.location.replace("/fleahub/#/stripe-cancel" + q); } catch (_) {}
+      }, 800);
+    })();
+  </script>
+</body>
+</html>

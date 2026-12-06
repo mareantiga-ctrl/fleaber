@@ -122,10 +122,9 @@ Future<void> _insertOfferChatMessage({
   final chatId = offer.chatId;
   if (chatId == null || chatId.isEmpty) return;
 
-  final amount = offer.amount ?? 0;
-  final preview = offer.offeredBy == 'seller'
-      ? 'Contra-proposta: ${formatEuros(amount)}'
-      : 'Proposta: ${formatEuros(amount)}';
+  // DE-312-21: inbox preview must be allowlisted (exact token) — € amounts fail guard.
+  final preview =
+      offer.offeredBy == 'seller' ? 'nova proposta' : 'proposta';
 
   await ChatMessagesTable().insert({
     'sender_id': senderId,
@@ -136,13 +135,18 @@ Future<void> _insertOfferChatMessage({
     'is_reservation': false,
   });
 
-  await ChatsTable().update(
-    data: {
-      'last_message': preview,
-      'last_message_time': DateTime.now().toUtc().toIso8601String(),
-    },
-    matchingRows: (rows) => rows.eqOrNull('id', chatId),
-  );
+  try {
+    await ChatsTable().update(
+      data: {
+        'last_message': preview,
+        'last_message_time': DateTime.now().toUtc().toIso8601String(),
+      },
+      matchingRows: (rows) => rows.eqOrNull('id', chatId),
+    );
+  } catch (e) {
+    // Message already persisted; preview guard must not fail the offer.
+    print('BATATA_OFFER_PREVIEW_SKIP $e');
+  }
 }
 
 Future<void> _insertOutcomeChatMessage({
@@ -154,9 +158,9 @@ Future<void> _insertOutcomeChatMessage({
   final chatId = offer.chatId;
   if (chatId == null || chatId.isEmpty) return;
 
-  final label = outcome == 'accepted'
-      ? 'Proposta aceite (${formatEuros(offer.amount ?? 0)})'
-      : 'Proposta recusada';
+  // DE-312-21: allowlisted tokens (migration a2_312_e81 adds exact PT stems).
+  final label =
+      outcome == 'accepted' ? 'proposta aceite' : 'proposta recusada';
 
   await ChatMessagesTable().insert({
     'sender_id': senderId,
@@ -169,13 +173,17 @@ Future<void> _insertOutcomeChatMessage({
     'is_reservation': false,
   });
 
-  await ChatsTable().update(
-    data: {
-      'last_message': label,
-      'last_message_time': DateTime.now().toUtc().toIso8601String(),
-    },
-    matchingRows: (rows) => rows.eqOrNull('id', chatId),
-  );
+  try {
+    await ChatsTable().update(
+      data: {
+        'last_message': label,
+        'last_message_time': DateTime.now().toUtc().toIso8601String(),
+      },
+      matchingRows: (rows) => rows.eqOrNull('id', chatId),
+    );
+  } catch (e) {
+    print('BATATA_OFFER_OUTCOME_PREVIEW_SKIP $e');
+  }
 }
 
 /// Comprador envia proposta inicial ou nova proposta após recusa.

@@ -58,3 +58,21 @@ Sem delta C3 / 927 nesta bake.
 - OVH pre-publish backup: `/var/backups/fleaber-pt/pre_272_20261206_155506` (from publish log)
 - Previous Hub release: `311-C1`
 - Evidence: `00-fleahub-zips/312-work/a3-evidence/`
+
+---
+
+## Momento — pré-publicação A1 E81 (DE-312-16 / DE-312-20)
+
+**Data (Europe/Lisbon):** 2026-12-06 ~16:20 UTC  
+**Autor:** A1 · tip baseline master `67774b5` (#46)
+
+| Campo | Valor |
+|---|---|
+| Branch | `cursor/a1-312-e81-reserve-dispute-a1b0` |
+| Tip rebase | `67774b5` |
+| Migrações novas (repo) | `20261206140000_a1_312_e81_reserve_lineage_lock_batata.sql` · `20261206141000_a1_312_e81_dispute_order_link_heal_batata.sql` |
+| Edge (repo) | `supabase/functions/stripe-webhook/index.ts` (charge→PI + PI override) |
+| Soft-hold 300 | **NÃO** reintroduzido |
+| PROD apply / edge deploy | **PENDENTE** CredMan/pooler (MCP Free-org only nesta VM) |
+| Stripe | TEST only · NO-GO · ≠ C3 PASS |
+| HOLD | DE-312-05 · DE-312-07 |

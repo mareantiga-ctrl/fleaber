@@ -244,14 +244,18 @@ type DisputeOrderLink = {
   amountPaidCents: number | null;
 };
 
-/** F-275B-001 — all bag lines sharing PI/charge (not limit 1). */
+/** F-275B-001 — all bag lines sharing PI/charge (not limit 1).
+ * DE-312-20: optional piOverride (e.g. charge→PI retrieve) + checkout_events fallback.
+ */
 async function resolveOrdersForDispute(
   admin: AdminClient,
   dispute: Stripe.Dispute,
+  piOverride: string | null = null,
 ): Promise<DisputeOrderLink[]> {
-  const pi = typeof dispute.payment_intent === "string"
-    ? dispute.payment_intent
-    : dispute.payment_intent?.id ?? null;
+  const pi = piOverride ??
+    (typeof dispute.payment_intent === "string"
+      ? dispute.payment_intent
+      : dispute.payment_intent?.id ?? null);
   const charge = typeof dispute.charge === "string"
     ? dispute.charge
     : dispute.charge?.id ?? null;
@@ -327,6 +331,31 @@ async function resolveOrdersForDispute(
     }
   }
   return links;
+}
+
+/** DE-312-20: when dispute.payment_intent is absent, recover PI from charge (Stripe TEST/LIVE by event mode). */
+async function resolvePaymentIntentForDispute(
+  stripe: Stripe,
+  dispute: Stripe.Dispute,
+): Promise<string | null> {
+  const direct = typeof dispute.payment_intent === "string"
+    ? dispute.payment_intent
+    : dispute.payment_intent?.id ?? null;
+  if (direct) return direct;
+  const chargeId = typeof dispute.charge === "string"
+    ? dispute.charge
+    : dispute.charge?.id ?? null;
+  if (!chargeId) return null;
+  try {
+    const ch = await stripe.charges.retrieve(chargeId);
+    const pi = typeof ch.payment_intent === "string"
+      ? ch.payment_intent
+      : ch.payment_intent?.id ?? null;
+    return pi;
+  } catch (err) {
+    console.warn("stripe-webhook dispute charge→PI retrieve failed", chargeId, err);
+    return null;
+  }
 }
 
 function apportionCentsAcrossLines(
@@ -597,6 +626,7 @@ async function applyDisputeFreezeAllOrders(
 
 async function handleDisputeEvent(
   admin: AdminClient,
+  stripe: Stripe,
   event: Stripe.Event,
 ): Promise<Response> {
   const dispute = event.data.object as Stripe.Dispute;
@@ -605,7 +635,9 @@ async function handleDisputeEvent(
     return json({ ok: true, skipped: "no_dispute_id" });
   }
 
-  const links = await resolveOrdersForDispute(admin, dispute);
+  // DE-312-20: enrich PI from charge when dispute payload omits payment_intent.
+  const piId = await resolvePaymentIntentForDispute(stripe, dispute);
+  const links = await resolveOrdersForDispute(admin, dispute, piId);
   const primary = links[0] ?? { orderId: null, sellerId: null, amountPaidCents: null };
   const orderId = primary.orderId;
   const sellerId = primary.sellerId;
@@ -615,9 +647,6 @@ async function handleDisputeEvent(
   const chargeId = typeof dispute.charge === "string"
     ? dispute.charge
     : dispute.charge?.id ?? null;
-  const piId = typeof dispute.payment_intent === "string"
-    ? dispute.payment_intent
-    : dispute.payment_intent?.id ?? null;
   const evidenceDue = dispute.evidence_details?.due_by
     ? new Date(dispute.evidence_details.due_by * 1000).toISOString()
     : null;
@@ -1489,7 +1518,7 @@ Deno.serve(async (req) => {
     event.type === "charge.dispute.updated" ||
     event.type === "charge.dispute.closed"
   ) {
-    return await finish(await handleDisputeEvent(admin, event));
+    return await finish(await handleDisputeEvent(admin, stripe, event));
   }
 
   if (event.type === "account.updated") {

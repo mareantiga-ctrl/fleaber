@@ -1,3 +1,5 @@
+**Último 313 A3 bake:** `313-C1-E01-A3-BAKE.zip` · SHA-256 `1CD1E8EFDC4AB479DA58E1CC0B41AD4C24AD08BC05538A227074B83B72676663` · tip `fffc389` · merge `6a6c8f5` · APK/Hub 3130 · NO-GO · ≠ C3 PASS
+
 | `311-A2-TRUNCATE-REVOKE.zip` | **2026-12-06** Mission **311** · **A2** · REVOKE anon(+auth) TRUNCATE/TRIGGER/REFERENCES on `user_blocks`/`user_reports` PROD `bpmp…` · proof 42501 · fold into E01 · **NO-GO** · SHA256 `845735C0559FBC6646812D8FC5D120F0FEE8DC3662BEBA914672F8DBBDA9F954` |
 | `311-C1-UNIFICACAO-COMERCIAL-APP-HUB-E-CORRECOES-309.zip` | **2026-12-06** Mission **311** · A3 gaps clear · REG+stock+AD-311-03 · APK **3111**/Hub **311-C1** · tip `3ca1a46` · **NO-GO** · SHA256 `50DBE3515B60F334A965269227F18B52CF676F65B81A60E2D8A4AD75C59D1EBC` |
 | `310.2-work/A1_REPORT.md` + `310.2-work/A1/provas/` | **2026-12-03** Mission **310.2** · A1 · FSA-30 **DONE** · Biscateiro Test temp-paused · TEST `fxdk…` transferred → Free then **INACTIVE** (auth 540) · PROD healthy · phones+Hub PROD-only · backups kept · **NO-GO** · no #60 · Stripe LIVE OFF |

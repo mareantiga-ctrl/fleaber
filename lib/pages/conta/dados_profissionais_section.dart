@@ -71,12 +71,21 @@ class _DadosProfissionaisSectionState extends State<DadosProfissionaisSection> {
     super.dispose();
   }
 
+  static const Duration _kLoadTimeout = Duration(seconds: 12);
+
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
       final uid = currentUserUid;
-      final p = await SellerProfessionalService.loadOwn(uid);
-      final docs = await SellerProfessionalService.listOwnDocuments(uid);
+      // Mission 313: timeouts — secção embutida nas Definições não pode
+      // ficar em spinner infinito se RPC/tabela pendurar no Hub.
+      final p = await SellerProfessionalService.loadOwn(uid)
+          .timeout(_kLoadTimeout);
+      List<Map<String, dynamic>> docs = const [];
+      try {
+        docs = await SellerProfessionalService.listOwnDocuments(uid)
+            .timeout(_kLoadTimeout);
+      } catch (_) {}
       if (!mounted) return;
       _applyControllers(p);
       setState(() {
@@ -86,7 +95,10 @@ class _DadosProfissionaisSectionState extends State<DadosProfissionaisSection> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _loading = false);
+      setState(() {
+        _profile ??= SellerTradeProfile.empty(currentUserUid);
+        _loading = false;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Não foi possível carregar dados profissionais: $e')),
       );

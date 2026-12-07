@@ -197,8 +197,33 @@ class _ContaDefinicoesWidgetState extends State<ContaDefinicoesWidget> {
     setState(() => _shippingCityCtrl.text = look.locality);
   }
 
+  /// Mission 313: Hub Definições ficava em spinner se profiles/RPC pendurassem
+  /// sem timeout (FutureBuilder do Perfil já tinha; este ecrã não).
+  static const Duration _kLoadTimeout = Duration(seconds: 12);
+  static const Duration _kPayoutTimeout = Duration(seconds: 6);
+
+  Future<void> _hydratePayoutDetailsSoft() async {
+    try {
+      final payout = await SupaFlow.client
+          .rpc('batata_get_my_payout_details')
+          .timeout(_kPayoutTimeout);
+      if (!mounted) return;
+      if (payout is List && payout.isNotEmpty) {
+        final p = Map<String, dynamic>.from(payout.first as Map);
+        setState(() {
+          _mbWayCtrl.text = p['mb_way']?.toString().trim() ?? '';
+          _ibanCtrl.text = p['iban']?.toString().trim() ?? '';
+          if (p['external_payments_enabled'] == true) {
+            _externalPaymentsEnabled = true;
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
   Future<void> _load() async {
     setState(() => _loading = true);
+    Object? loadError;
     try {
       for (var i = 0; i < 25 && currentUserUid.isEmpty; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 120));
@@ -207,28 +232,38 @@ class _ContaDefinicoesWidgetState extends State<ContaDefinicoesWidget> {
         _applyProfileToForm(null);
         return;
       }
-      await ProfilePatchService.ensureOwnProfileRow();
-      final row = await SupaFlow.client
-          .from('profiles')
-          .select(_profileShippingSelect)
-          .eq('id', currentUserUid)
-          .maybeSingle();
-      _applyProfileToForm(
-        row != null ? ProfilesRow(Map<String, dynamic>.from(row)) : null,
-      );
       try {
-        final payout = await SupaFlow.client.rpc('batata_get_my_payout_details');
-        if (payout is List && payout.isNotEmpty) {
-          final p = Map<String, dynamic>.from(payout.first as Map);
-          _mbWayCtrl.text = p['mb_way']?.toString().trim() ?? '';
-          _ibanCtrl.text = p['iban']?.toString().trim() ?? '';
-          if (p['external_payments_enabled'] == true) {
-            _externalPaymentsEnabled = true;
-          }
-        }
+        await ProfilePatchService.ensureOwnProfileRow()
+            .timeout(_kLoadTimeout);
       } catch (_) {}
+      try {
+        final row = await SupaFlow.client
+            .from('profiles')
+            .select(_profileShippingSelect)
+            .eq('id', currentUserUid)
+            .maybeSingle()
+            .timeout(_kLoadTimeout);
+        _applyProfileToForm(
+          row != null ? ProfilesRow(Map<String, dynamic>.from(row)) : null,
+        );
+      } catch (e) {
+        loadError = e;
+        _applyProfileToForm(null);
+      }
+      // Nunca bloquear o spinner no RPC de payout (falha/rede lenta no Hub).
+      unawaited(_hydratePayoutDetailsSoft());
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+    if (loadError != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Não foi possível carregar o perfil a tempo. '
+            'Podes editar e guardar — ou volta a abrir Definições.',
+          ),
+        ),
+      );
     }
   }
 

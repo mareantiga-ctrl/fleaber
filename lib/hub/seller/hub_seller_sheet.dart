@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -677,6 +679,8 @@ class _HubSellerHubManageBodyState extends State<HubSellerHubManageBody> {
     }
   }
 
+  static const Duration _kHubSellerLoadTimeout = Duration(seconds: 12);
+
   Future<void> _refreshAfterAction({
     bool setLoadingDone = true,
     String? preserveHandle,
@@ -684,7 +688,9 @@ class _HubSellerHubManageBodyState extends State<HubSellerHubManageBody> {
   }) async {
     HubSellerStatus? status;
     try {
-      status = await _service.fetchStatus();
+      status = await _service
+          .fetchStatus()
+          .timeout(_kHubSellerLoadTimeout);
     } catch (_) {
       status = _status;
     }
@@ -707,10 +713,12 @@ class _HubSellerHubManageBodyState extends State<HubSellerHubManageBody> {
     }
     var suggestions = _suggestions;
     try {
-      suggestions = await _service.suggestHandles(
-        seed: status?.fullName,
-        limit: 5,
-      );
+      suggestions = await _service
+          .suggestHandles(
+            seed: status?.fullName,
+            limit: 5,
+          )
+          .timeout(_kHubSellerLoadTimeout);
     } catch (_) {}
     if (!mounted) return;
     final handle = status?.handle?.trim();

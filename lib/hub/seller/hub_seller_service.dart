@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '/auth/supabase_auth/auth_util.dart';
 import '/backend/supabase/supabase.dart';
 
@@ -10,6 +12,9 @@ class HubSellerService {
 
   final SupabaseClient _client;
 
+  /// Mission 313: evitar FutureBuilder/spinner infinito no Hub (rede/RPC).
+  static const Duration kHubSellerQueryTimeout = Duration(seconds: 12);
+
   String get _authenticatedProfileId {
     final fromSession = _client.auth.currentUser?.id?.trim();
     if (fromSession != null && fromSession.isNotEmpty) return fromSession;
@@ -19,32 +24,43 @@ class HubSellerService {
   Future<HubSellerStatus?> fetchStatus([String? profileId]) async {
     final id = (profileId ?? _authenticatedProfileId).trim();
     if (id.isEmpty) return null;
-    final row = await _client
-        .from('profiles')
-        .select(
-          'id, full_name, handle, handle_suggested, hub_published, phone_verified_at',
-        )
-        .eq('id', id)
-        .maybeSingle();
-    if (row == null) return null;
-    return HubSellerStatus.fromMap(Map<String, dynamic>.from(row));
+    try {
+      final row = await _client
+          .from('profiles')
+          .select(
+            'id, full_name, handle, handle_suggested, hub_published, phone_verified_at',
+          )
+          .eq('id', id)
+          .maybeSingle()
+          .timeout(kHubSellerQueryTimeout);
+      if (row == null) return null;
+      return HubSellerStatus.fromMap(Map<String, dynamic>.from(row));
+    } on TimeoutException {
+      return null;
+    }
   }
 
   Future<List<String>> suggestHandles({String? seed, int limit = 5}) async {
     final uid = _authenticatedProfileId;
     if (uid.isEmpty) return const [];
-    final raw = await _client.rpc(
-      'batata_suggest_handles',
-      params: {
-        'p_seed': seed?.trim(),
-        'p_profile_id': uid,
-        'p_limit': limit,
-      },
-    );
-    if (raw is! Map) return const [];
-    final list = raw['suggestions'];
-    if (list is! List) return const [];
-    return list.map((e) => e.toString()).where((s) => s.isNotEmpty).toList();
+    try {
+      final raw = await _client
+          .rpc(
+            'batata_suggest_handles',
+            params: {
+              'p_seed': seed?.trim(),
+              'p_profile_id': uid,
+              'p_limit': limit,
+            },
+          )
+          .timeout(kHubSellerQueryTimeout);
+      if (raw is! Map) return const [];
+      final list = raw['suggestions'];
+      if (list is! List) return const [];
+      return list.map((e) => e.toString()).where((s) => s.isNotEmpty).toList();
+    } on TimeoutException {
+      return const [];
+    }
   }
 
   Future<HubSellerActionResult> claimHandle(String handle) async {

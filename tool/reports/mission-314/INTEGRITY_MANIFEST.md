@@ -1,53 +1,56 @@
 # INTEGRITY_MANIFEST — Missão 314
 
-**Momento:** início  
-**Data (UTC):** 2026-12-07  
-**Autor:** A1 (cloud)
+**Momento:** encerramento A3 bake  
+**Data (Europe/Lisbon):** 2026-12-07 ~19:21  
+**Autor:** A3 (Windows DESKTOP-7V43EAE)
 
 ## Baseline
 
 | Campo | Valor |
 |---|---|
-| Missão anterior | 313 (tip merge #54) |
-| Baseline commit | `2a0699db7303f7c0ab0c1a9208106bff038c8b7b` |
-| Baseline APK / Hub | APK/Hub 3130-c1-e01 (A3 bake) — A1 não bake |
+| Missão anterior | 313 (tip merge #54 `2a0699d`) |
+| Baseline pré-314 | `9e2c507` (#55) then hotfix `#56` |
+| Bake tip efectivo | **`caa57234e62182e07ce975dfd008a504afd3ab63`** |
 
 ## Git
 
 | Campo | Valor |
 |---|---|
-| Branch | `cursor/a1-314-app-home-postauth-77df` |
-| Commit efectivo | WIP — post-auth App vs Hub |
-| Confirma tip master? | sim (`2a0699d`) |
-| `git status` resumido | feature branch clean at create |
-| Untracked relevantes | mission-314 reports |
+| Branch bake | `cursor/a3-314-bake-final-745e` |
+| Commit efectivo (produto) | `caa57234e62182e07ce975dfd008a504afd3ab63` |
+| Confirma tip master? | sim (`caa5723` = origin/master at bake) |
+| Inclui #55? | sim (ancestor) |
+| Inclui #56? | sim (tip merge) |
+| Untracked relevantes | evidência local + scripts bake |
 
 ## Builds
 
 | Artefacto | Versão / stamp | SHA256 | Notas |
 |---|---|---|---|
-| Código fonte (paths chave) | hub_actions / login / nav | — | AC-0003 structural |
-| APK | — | — | A3 bake later |
-| Hub | — | — | A3 publish later |
+| APK | `1.0.0+3140` | `606043D1E0CF382CD48B7DFCDCDCC4D0D2EEE4E29D36BE005244C1B20EBBD7B0` | PROD-only gate OK |
+| Hub | `314-C1-E01` / `3140-c1-e01-20261207_191839` | git_sha=`caa5723…` | live https://fleaber.pt/fleahub/ |
+| Hold ZIP | archived | `16F6242B…` | `_archive_314/` — not product |
 
 ## Backend
 
 | Item | Valor |
 |---|---|
-| Migrações aplicadas nesta missão | nenhuma (A1 routing) |
-| Edge publicadas | nenhuma |
+| Migrações nesta bake | nenhuma |
+| Edge publicadas | nenhuma nesta bake |
 | PROD project | `bpmpkzwnrbmuqnhgdscf` only |
-| Stripe | TEST · NO-GO · DPD OFF |
+| Stripe | TEST · bridges 200 · Caddy preserved |
+| DPD / ship_by | OFF |
+| Lives activas pós-bake | **0** |
 
 ## Flags
 
-Stripe TEST · DPD comercial OFF · ship_by OFF · NO-GO · FIXED≠C3 PASS · no photo impose · no bake by A1
+Stripe TEST · DPD comercial OFF · ship_by OFF · NO-GO · FIXED≠C3 PASS · photo OWNER_GATED HOLD
 
 ## Findings abertos
 
-- AC-0003 App login → Hub (LM-00505/507) — em correção A1
-- A4 E85 dispatch ainda pendente
+- Device gesture C3 retest App login → Home (AC-0003) — **C3 / Master**
+- Photo ER-004 — OWNER_GATED
 
 ## Backups
 
-N/A início missão
+OVH pre-publish backup via `ovh_backup_and_publish_272.sh` (stamp `314-C1-E01`; log `tool/reports/mission-314/provas/publish_314.log`)

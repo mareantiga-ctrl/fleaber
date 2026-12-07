@@ -835,9 +835,14 @@ class _OAuthCallbackResolverState extends State<_OAuthCallbackResolver> {
           return;
         }
 
-        final returnTo = uri.queryParameters['returnTo']?.trim() ??
-            uri.queryParameters[FleaberOAuthRedirect.returnToQueryKey]?.trim() ??
-            (appState.hasRedirect() ? appState.getRedirectLocation() : null);
+        final explicitReturnTo = uri.queryParameters['returnTo']?.trim() ??
+            uri.queryParameters[FleaberOAuthRedirect.returnToQueryKey]?.trim();
+        final returnTo = HubActions.pickPostAuthDestination(
+          queryReturnTo: explicitReturnTo,
+          memoryRedirect:
+              appState.hasRedirect() ? appState.getRedirectLocation() : null,
+          isWeb: kIsWeb,
+        );
 
         if (returnTo != null && returnTo.trim().isNotEmpty) {
           if (HubActions.isFleaHubReturnPath(returnTo)) {
@@ -850,6 +855,12 @@ class _OAuthCallbackResolverState extends State<_OAuthCallbackResolver> {
           appState.clearRedirectLocation();
           context.go(returnTo.trim());
           return;
+        }
+        // Memória Hub stale na App: limpar antes de Home.
+        if (!kIsWeb &&
+            appState.hasRedirect() &&
+            HubActions.isFleaHubReturnPath(appState.getRedirectLocation())) {
+          appState.clearRedirectLocation();
         }
 
         appState.clearRedirectLocation();
@@ -1442,6 +1453,12 @@ class FFRoute {
         redirect: (context, state) {
           if (appStateNotifier.shouldRedirect) {
             final redirectLocation = appStateNotifier.getRedirectLocation();
+            // AC-0003: na App nativa, não auto-bounce para Hub por memória stale.
+            // Hub-initiated login usa ?returnTo= + finishAuth*; Stripe/App OK.
+            if (!kIsWeb && HubActions.isFleaHubReturnPath(redirectLocation)) {
+              appStateNotifier.clearRedirectLocation();
+              return null;
+            }
             appStateNotifier.clearRedirectLocation();
             return redirectLocation;
           }

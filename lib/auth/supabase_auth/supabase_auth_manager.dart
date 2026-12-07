@@ -126,6 +126,8 @@ class SupabaseAuthManager extends AuthManager
     try {
       await FleaberFcmService.onLogout();
     } catch (_) {}
+    // AC-0003: logout não deve deixar returnTo Hub stale para o próximo login App.
+    AppStateNotifier.instance.clearRedirectLocation();
     return SupaFlow.client.auth.signOut();
   }
 

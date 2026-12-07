@@ -94,9 +94,13 @@ class _LoginWidgetState extends State<LoginWidget> {
   void _captureReturnToFromRoute() {
     final returnTo =
         GoRouterState.of(context).uri.queryParameters['returnTo']?.trim();
-    if (returnTo != null && returnTo.isNotEmpty) {
+    final hasExplicit = returnTo != null && returnTo.isNotEmpty;
+    if (hasExplicit) {
       HubActions.captureReturnTo(returnTo);
+      return;
     }
+    // AC-0003: bare App /login must not inherit stale Hub _redirectLocation.
+    HubActions.discardStaleHubMemoryRedirect(hasExplicitReturnTo: false);
   }
 
   Future<void> _submitLogin() async {

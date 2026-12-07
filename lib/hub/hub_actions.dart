@@ -160,19 +160,69 @@ abstract final class HubActions {
     return resolveAuthDestination(context);
   }
 
+  /// AC-0003 / LM-00505·507: picker único pós-auth (App vs Hub).
+  ///
+  /// Invariante:
+  /// - Login **iniciado no App** (sem `returnTo` explícito) → App Home /
+  ///   destino App (requireAuth), **nunca** Hub por memória stale.
+  /// - Login **iniciado no Hub** (`?returnTo=` / capture explícito) → Hub.
+  /// - Stripe / deep-links autorizados (não-Hub) em memória → preservados.
+  ///
+  /// [captured] = decisão já tomada pelo caller (ex. finishAuthRedirect).
+  /// [queryReturnTo] = `returnTo` (ou alias OAuth) na URL do login.
+  /// [memoryRedirect] = `AppStateNotifier._redirectLocation`.
+  static String? pickPostAuthDestination({
+    String? captured,
+    String? queryReturnTo,
+    String? memoryRedirect,
+    required bool isWeb,
+  }) {
+    final fromCapture = captured?.trim();
+    if (fromCapture != null && fromCapture.isNotEmpty) return fromCapture;
+
+    final fromQuery = queryReturnTo?.trim();
+    if (fromQuery != null && fromQuery.isNotEmpty) return fromQuery;
+
+    final memory = memoryRedirect?.trim();
+    if (memory == null || memory.isEmpty) return null;
+
+    // App nativa: `/fleahub` (e perfis Hub) em memória sem returnTo na URL é
+    // stale — tipicamente visitou Hub in-app / cancelou Entrar / restauro.
+    // Web (canal Hub) pode honrar memória Hub.
+    if (!isWeb && isFleaHubReturnPath(memory)) {
+      return null;
+    }
+    return memory;
+  }
+
+  /// Login bare App (`/login` sem query): descarta memória Hub stale.
+  /// Não mexe em redirects App (requireAuth) nem Stripe.
+  static void discardStaleHubMemoryRedirect({
+    required bool hasExplicitReturnTo,
+  }) {
+    if (hasExplicitReturnTo || kIsWeb) return;
+    final appState = AppStateNotifier.instance;
+    if (!appState.hasRedirect()) return;
+    if (isFleaHubReturnPath(appState.getRedirectLocation())) {
+      appState.clearRedirectLocation();
+    }
+  }
+
   /// Destino pós-auth: query `returnTo`, memória, ou valor capturado antes do login.
   static String? resolveAuthDestination(
     BuildContext context, {
     String? captured,
   }) {
-    final fromCapture = captured?.trim();
-    if (fromCapture != null && fromCapture.isNotEmpty) return fromCapture;
     final fromQuery =
         GoRouterState.of(context).uri.queryParameters['returnTo']?.trim();
-    if (fromQuery != null && fromQuery.isNotEmpty) return fromQuery;
     final appState = AppStateNotifier.instance;
-    if (appState.hasRedirect()) return appState.getRedirectLocation();
-    return null;
+    return pickPostAuthDestination(
+      captured: captured,
+      queryReturnTo: fromQuery,
+      memoryRedirect:
+          appState.hasRedirect() ? appState.getRedirectLocation() : null,
+      isWeb: kIsWeb,
+    );
   }
 
   /// Destino pós-auth pertence ao FleaHub (landing, perfil, live, shop, reviews).

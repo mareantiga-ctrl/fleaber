@@ -144,7 +144,8 @@ Write-Host '=== scp + publish (Caddy UNTOUCHED) ==='
 scp -i $Key -o StrictHostKeyChecking=accept-new $Tar "${HostName}:/tmp/ovh_stage_313.tgz"
 scp -i $Key -o StrictHostKeyChecking=accept-new $PublishSh "${HostName}:/tmp/ovh_backup_and_publish_313.sh"
 
-$remote = @"
+# Literal bash (single-quoted here-string) so PowerShell does not parse || / $()
+$remote = @'
 set -euo pipefail
 sed -i 's/\r$//' /tmp/ovh_backup_and_publish_313.sh
 rm -rf /tmp/ovh_stage_313
@@ -152,9 +153,9 @@ mkdir -p /tmp/ovh_stage_313
 tar -xzf /tmp/ovh_stage_313.tgz -C /tmp/ovh_stage_313
 # Guard: stage must carry Stripe bridges before rsync --delete
 for d in stripe-success stripe-cancel fleahub/stripe-success fleahub/stripe-cancel; do
-  test -f /tmp/ovh_stage_313/\$d/index.html || { echo "FAIL missing stage bridge \$d"; exit 3; }
+  test -f /tmp/ovh_stage_313/$d/index.html || { echo "FAIL missing stage bridge $d"; exit 3; }
 done
-bash /tmp/ovh_backup_and_publish_313.sh $Stamp /tmp/ovh_stage_313 | tee /tmp/ovh_publish_313.log
+bash /tmp/ovh_backup_and_publish_313.sh __STAMP__ /tmp/ovh_stage_313 | tee /tmp/ovh_publish_313.log
 if [ -f /tmp/ovh_stage_313/index.html ]; then
   sudo cp /tmp/ovh_stage_313/index.html /var/www/fleaber-pt/current/index.html
   echo APEX_INDEX_COPIED
@@ -181,16 +182,17 @@ for u in \
   https://fleaber.pt/fleahub/stripe-success \
   https://fleaber.pt/fleahub/stripe-cancel
 do
-  code=\$(curl -sS -o /dev/null -w "%{http_code}" "\$u" || true)
-  echo "BRIDGE \$u -> \$code"
-  test "\$code" = "200" || { echo "STRIPE_BRIDGE_SMOKE_FAIL \$u"; exit 4; }
+  code=$(curl -sS -o /dev/null -w "%{http_code}" "$u" || true)
+  echo "BRIDGE $u -> $code"
+  test "$code" = "200" || { echo "STRIPE_BRIDGE_SMOKE_FAIL $u"; exit 4; }
 done
 echo STRIPE_BRIDGE_SMOKE_PASS
 # Prove live Caddy still has DE-312-13 handles
 sudo grep -q 'DE-312-13 fleahub stripe bridge' /etc/caddy/Caddyfile
 sudo grep -q 'DE-312-13 / C1-298: apex stripe bridges' /etc/caddy/Caddyfile
 echo CADDY_STRIPE_HANDLES_STILL_PRESENT
-"@
+'@
+$remote = $remote.Replace('__STAMP__', $Stamp)
 $remotePath = Join-Path $Report 'provas\remote_publish_313.sh'
 $remoteUnix = ($remote -replace "`r`n", "`n") -replace "`r", "`n"
 [System.IO.File]::WriteAllText($remotePath, $remoteUnix, [System.Text.UTF8Encoding]::new($false))

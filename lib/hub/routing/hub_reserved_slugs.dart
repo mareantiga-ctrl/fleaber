@@ -116,9 +116,22 @@ class HubReservedSlugs {
   static bool blocksHubHandle(String rawHandle) {
     final h = rawHandle.trim().toLowerCase();
     if (h.isEmpty) return true;
-    return appStaticFirstSegments.contains(h) ||
-        appStaticFirstSegments.contains(_toCamelCase(h)) ||
-        dbReservedHandles.contains(h);
+    if (dbReservedHandles.contains(h)) return true;
+    // App static routes are often camelCase (`homePage`, `listaConversas`).
+    // Membership must be case-insensitive — lowercasing alone missed them and
+    // isFleaHubReturnPath treated App requireAuth memory as Hub (314 bake block).
+    if (_appStaticContainsInsensitive(h)) return true;
+    final camel = _toCamelCase(h);
+    if (camel != h && _appStaticContainsInsensitive(camel)) return true;
+    return false;
+  }
+
+  static bool _appStaticContainsInsensitive(String candidate) {
+    final c = candidate.toLowerCase();
+    for (final s in appStaticFirstSegments) {
+      if (s.toLowerCase() == c) return true;
+    }
+    return false;
   }
 
   static String _toCamelCase(String slug) {

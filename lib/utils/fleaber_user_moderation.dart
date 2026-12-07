@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '/auth/supabase_auth/auth_util.dart';
 import '/backend/supabase/supabase.dart';
@@ -11,6 +12,13 @@ import '/widgets/fleaber_primary_button.dart';
 ///
 /// [initialAction] (`block` / `report` / `unblock`) salta o menu intermédio
 /// quando o caller já mostrou as opções (Hub web).
+///
+/// Mission 313 / Owner: bloquear usava `.upsert()` (PostgREST
+/// `resolution=merge-duplicates` → `INSERT … ON CONFLICT DO UPDATE`).
+/// `authenticated` só tem GRANT SELECT/INSERT/DELETE em `user_blocks` (sem
+/// UPDATE nem policy UPDATE) → Postgres `42501` em **todo** bloqueio
+/// (App + FleaHub partilham este helper). Correcção: upsert idempotente com
+/// `ignoreDuplicates` (`ON CONFLICT DO NOTHING`) — só exige INSERT.
 Future<void> showFleaberUserModerationMenu({
   required BuildContext context,
   required String targetUserId,
@@ -71,10 +79,16 @@ Future<void> _confirmBlock(BuildContext context, String targetId) async {
   );
   if (ok != true || !context.mounted) return;
   try {
-    await SupaFlow.client.from('user_blocks').upsert({
-      'blocker_id': currentUserUid,
-      'blocked_id': targetId,
-    });
+    // Prefer ignore-duplicates (INSERT ON CONFLICT DO NOTHING). merge-duplicates
+    // requires UPDATE privilege that authenticated deliberately does not have.
+    await SupaFlow.client.from('user_blocks').upsert(
+      {
+        'blocker_id': currentUserUid,
+        'blocked_id': targetId,
+      },
+      onConflict: 'blocker_id,blocked_id',
+      ignoreDuplicates: true,
+    );
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Utilizador bloqueado.')),
@@ -83,7 +97,7 @@ Future<void> _confirmBlock(BuildContext context, String targetId) async {
   } catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Não foi possível bloquear: $e')),
+        SnackBar(content: Text('Não foi possível bloquear: ${_friendlyPg(e)}')),
       );
     }
   }
@@ -104,7 +118,7 @@ Future<void> _unblock(BuildContext context, String targetId) async {
   } catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Não foi possível desbloquear: $e')),
+        SnackBar(content: Text('Não foi possível desbloquear: ${_friendlyPg(e)}')),
       );
     }
   }
@@ -167,8 +181,27 @@ Future<void> _confirmReport(BuildContext context, String targetId) async {
   } catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Não foi possível denunciar: $e')),
+        SnackBar(content: Text('Não foi possível denunciar: ${_friendlyPg(e)}')),
       );
     }
   }
+}
+
+String _friendlyPg(Object e) {
+  if (e is PostgrestException) {
+    final code = (e.code ?? '').trim();
+    if (code == '42501') {
+      return 'sem permissão na base de dados (contacta suporte).';
+    }
+    if (code == '23505') {
+      return 'já registado.';
+    }
+    if (code == '23514') {
+      return 'operação inválida.';
+    }
+    if (code.isNotEmpty) {
+      return code;
+    }
+  }
+  return e.toString();
 }

@@ -1,3 +1,8 @@
+﻿2026-12-07 19:23 Europe/Lisbon — 314-C1-E01.zip (local product+APK) SHA256 430589409E7A8AF18FB3A9954D0E610662ACF92DCD4D0D9E81FDA5E7152A573B — tip caa5723 APK/Hub 3140 · phones free · lives=0 · ≠ C3 PASS
+2026-12-07 19:23 Europe/Lisbon — 314-C1-E01-A3-BAKE-evidence.zip (git) SHA256 DDDEB85E73ECC48D5144BA2A63769BF168B893E69FDD670ED302F46D8F4D2068 — bake evidence without APK binary
+2026-12-07 19:21 Europe/Lisbon — 314-C1-E01.zip — A3 bake product tip caa5723 APK/Hub 3140 · Stripe 200 · phones free · lives=0 · ≠ C3 PASS
+2026-12-07 Europe/Lisbon — **314-C1-E01.zip HOLD** · SHA-256 `022D2AF34E0D218A27D6F452A0F3F1323432237BCCBA71C0EF26142C584B76B2` · tip 9e2c507 (#55) · wait #56 rematch bake · NO-GO · ≠ C3 PASS · bake ≠ DONE
+
 **Último 313 A3 bake:** `313-C1-E01-A3-BAKE.zip` · SHA-256 `1CD1E8EFDC4AB479DA58E1CC0B41AD4C24AD08BC05538A227074B83B72676663` · tip `fffc389` · merge `6a6c8f5` · APK/Hub 3130 · NO-GO · ≠ C3 PASS
 
 | `311-A2-TRUNCATE-REVOKE.zip` | **2026-12-06** Mission **311** · **A2** · REVOKE anon(+auth) TRUNCATE/TRIGGER/REFERENCES on `user_blocks`/`user_reports` PROD `bpmp…` · proof 42501 · fold into E01 · **NO-GO** · SHA256 `845735C0559FBC6646812D8FC5D120F0FEE8DC3662BEBA914672F8DBBDA9F954` |
@@ -787,6 +792,5 @@ Hist?rico Waves UC (permanente): `tool/reports/UC_WAVE_HISTORICO.md`.
 | `307-C1-CONTINUIDADE-CONCLUSAO-INTEGRAL-304.zip` | **2026-12-01** Missão 307 C1 continuidade + conclusão integral face a 304 · A1–A4 reports · reconciliações · AUDIT_HANDOFF C3 · **NO-GO** · SHA256 `3E5DF375ED70735800D2EC4BB73E43144499FE2C0673FABA07FBA25020085A44` |
 | `307.1-C1-FECHO-OPERACIONAL-INTEGRAL-307.zip` | **2026-12-01** Missão 307.1 fecho operacional integral · matriz 944 · omitted findings · A4 pack · **NO-GO** · SHA256 `D9948D1AD80A389FF83DC697FD44F5F3021811D91D6163CF719E4D3F826EA330` |
 - `307.1-work/A3_REPORT.md` — A3 Hub/APK/FB: restored wiped hunks; Hub 307.1 stage publish + apex 200; APK blocked on product-tree compile; Stripe return coordinated with A1.
-
 
 

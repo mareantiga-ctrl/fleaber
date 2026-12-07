@@ -82,7 +82,22 @@ void main() {
       );
     });
 
-    test('stripe paths are not Hub handle returns', () {
+    test('seller Hub handle is Hub', () {
+      expect(HubActions.isFleaHubReturnPath('/seller-handle'), isTrue);
+      expect(HubActions.isFleaHubReturnPath('/seller-handle/live'), isTrue);
+    });
+
+    test('App camelCase routes are not Hub handles', () {
+      expect(HubActions.isFleaHubReturnPath('/homePage'), isFalse);
+      expect(HubActions.isFleaHubReturnPath('/listaConversas'), isFalse);
+      expect(HubActions.isFleaHubReturnPath('/contaDefinicoes'), isFalse);
+      expect(HubActions.isFleaHubReturnPath('/fleaberLivePlayer'), isFalse);
+    });
+
+    test('App lowercase + Stripe routes are not Hub handles', () {
+      expect(HubActions.isFleaHubReturnPath('/perfil'), isFalse);
+      expect(HubActions.isFleaHubReturnPath('/perfil?secao=encomendas'), isFalse);
+      expect(HubActions.isFleaHubReturnPath('/login'), isFalse);
       expect(HubActions.isFleaHubReturnPath('/stripe-success'), isFalse);
       expect(HubActions.isFleaHubReturnPath('/stripe-cancel'), isFalse);
     });

@@ -122,7 +122,11 @@ if (-not (Test-Path $assetLinks)) {
 if (-not (Test-Path $assetLinks)) { throw "assetlinks.json missing ($wkSrc and 311 fallback)" }
 Copy-Item $assetLinks (Join-Path $wkDst 'assetlinks.json') -Force
 New-Item -ItemType Directory -Force -Path $wkSrc | Out-Null
-Copy-Item $assetLinks (Join-Path $wkSrc 'assetlinks.json') -Force
+$wkSrcAsset = Join-Path $wkSrc 'assetlinks.json'
+# Avoid Copy-Item source==dest when assetlinks already lives under deploy/.well-known.
+if ((Resolve-Path $assetLinks).Path -ne [System.IO.Path]::GetFullPath($wkSrcAsset)) {
+  Copy-Item $assetLinks $wkSrcAsset -Force
+}
 # Keep example in stage for audit only — DO NOT install over live Caddy.
 Copy-Item (Join-Path $MainRepo 'infra\ovh-fleaber-pt\Caddyfile.production.example') (Join-Path $Stage 'Caddyfile.production.example') -Force
 

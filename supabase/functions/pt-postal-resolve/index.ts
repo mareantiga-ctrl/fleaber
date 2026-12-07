@@ -2,6 +2,10 @@
  * Resolução CP/localidade PT via geoapi.pt (fonte postal pública).
  * Não substitui a morada do utilizador — só sugere / preenche.
  * Autenticado (anon JWT). Sem secrets DPD.
+ *
+ * Mission 313: geoapi devolve `Localidade` como string OU lista
+ * (ex. 2600-660 → ["Castanheira do Ribatejo","Quinta das Areias"]).
+ * Devolver a lista juntada por vírgulas = autofill incompleto.
  */
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -20,6 +24,53 @@ function normalizeCp(raw: string): string | null {
   const digits = raw.replace(/\D/g, "");
   if (digits.length !== 7) return null;
   return `${digits.slice(0, 4)}-${digits.slice(4)}`;
+}
+
+function titleCasePt(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+}
+
+/** Primeira localidade útil (string | lista | Designação Postal). */
+function pickLocality(data: Record<string, unknown>): string {
+  const pickFrom = (raw: unknown): string => {
+    if (raw == null) return "";
+    if (Array.isArray(raw)) {
+      for (const item of raw) {
+        const s = String(item ?? "").trim();
+        if (s) return s.split(",")[0]!.trim();
+      }
+      return "";
+    }
+    const s = String(raw).trim();
+    if (!s) return "";
+    // Resposta Edge/cliente antiga com join por vírgula.
+    if (s.includes(",")) return s.split(",")[0]!.trim();
+    return s;
+  };
+
+  const fromLoc = pickFrom(
+    data["Localidade"] ?? data["localidade"] ?? data["locality"],
+  );
+  if (fromLoc) return fromLoc;
+
+  const fromMun = pickFrom(
+    data["municipio"] ?? data["Concelho"] ?? data["municipality"],
+  );
+  if (fromMun) return fromMun;
+
+  const desig = pickFrom(
+    data["Designação Postal"] ??
+      data["Designacao Postal"] ??
+      data["designacao_postal"],
+  );
+  if (desig) return titleCasePt(desig);
+  return "";
 }
 
 Deno.serve(async (req) => {
@@ -107,9 +158,7 @@ Deno.serve(async (req) => {
       }, 502);
     }
     const data = await res.json() as Record<string, unknown>;
-    const locality = String(
-      data["Localidade"] ?? data["localidade"] ?? data["municipio"] ?? "",
-    ).trim();
+    const locality = pickLocality(data);
     const municipality = String(
       data["Concelho"] ?? data["municipio"] ?? "",
     ).trim() || null;

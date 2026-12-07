@@ -17,7 +17,7 @@
 | Campo | Valor |
 |---|---|
 | Branch | `cursor/a2-313-hub-settings-postal-dcdd` |
-| Commit efectivo | `6cd11e9` (`fix(313): Hub account settings load + PT postal autofill`) |
+| Commit efectivo | `7c0cd87` (`fix(313): Hub account settings load + PT postal autofill`) |
 | Confirma tip #51? | **sim** — branched from `origin/master` @ `39649a5` |
 | `git status` resumido | A2 Hub settings + postal structural fixes |
 | Untracked relevantes | nenhum material além de `test/pt_postal_test.dart` (adicionado) |

@@ -112,7 +112,8 @@ PtPostalLookupResult? _parsePtPostalLookup(String postal, dynamic data) {
   );
 }
 
-Future<T?> _withTimeout<T>(Future<T> future) {
+Future<T> _withTimeout<T>(Future<T> future) {
+  // Timeout throws; do not widen to T? (breaks release null-safety on .data/.body).
   return future.timeout(_kPtPostalLookupTimeout);
 }
 

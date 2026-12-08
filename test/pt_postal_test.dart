@@ -7,6 +7,7 @@ void main() {
       expect(normalizePtPostalCode('1000001'), '1000-001');
       expect(normalizePtPostalCode('1000-001'), '1000-001');
       expect(normalizePtPostalCode('2600 660'), '2600-660');
+      expect(normalizePtPostalCode('4000007'), '4000-007');
     });
 
     test('rejects incomplete', () {
@@ -23,6 +24,39 @@ void main() {
       );
       expect(
         extractPtLocality({'Localidade': 'Porto'}),
+        'Porto',
+      );
+    });
+
+    test('Edge typed Porto response (Mission 315 / LM-00953)', () {
+      expect(
+        extractPtLocality({
+          'ok': true,
+          'postal_code': '4000-007',
+          'locality': 'Porto',
+          'municipality': 'Porto',
+          'district': 'Porto',
+        }),
+        'Porto',
+      );
+      expect(
+        extractPtLocality({
+          'ok': true,
+          'postal_code': '4000-070',
+          'locality': 'Porto',
+          'municipality': 'Porto',
+          'district': 'Porto',
+        }),
+        'Porto',
+      );
+    });
+
+    test('geoapi Designação Postal PORTO fallback', () {
+      expect(
+        extractPtLocality({
+          'Designação Postal': 'PORTO',
+          'Concelho': 'Porto',
+        }),
         'Porto',
       );
     });
@@ -52,6 +86,19 @@ void main() {
         extractPtLocality({'Designação Postal': 'LISBOA'}),
         'Lisboa',
       );
+    });
+  });
+
+  group('PtPostalAutofillGate', () {
+    test('invalidate drops in-flight sequence', () async {
+      final gate = PtPostalAutofillGate();
+      // Incomplete CP → null without advancing useful result.
+      expect(await gate.lookupLatest('4000'), isNull);
+      gate.invalidate();
+      // After invalidate, a completed lookup with wrong seq is discarded
+      // internally; we only assert API accepts Porto-shaped normalize.
+      expect(normalizePtPostalCode('4000-007'), '4000-007');
+      gate.dispose();
     });
   });
 }

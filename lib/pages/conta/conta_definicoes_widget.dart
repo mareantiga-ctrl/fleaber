@@ -81,6 +81,8 @@ class _ContaDefinicoesWidgetState extends State<ContaDefinicoesWidget> {
   bool _checkingUsername = false;
   bool? _usernameAvailable;
   String _lastCheckedUsername = '';
+  /// Mission 315 / E87 Porto CP — serializa autofill (Hub Definições).
+  final PtPostalAutofillGate _postalAutofill = PtPostalAutofillGate();
 
   @override
   void initState() {
@@ -107,6 +109,7 @@ class _ContaDefinicoesWidgetState extends State<ContaDefinicoesWidget> {
   void dispose() {
     _deleteConfirmCtrl.dispose();
     _usernameDebounce?.cancel();
+    _postalAutofill.dispose();
     _nameCtrl.dispose();
     _legalFullNameCtrl.dispose();
     _locationCtrl.dispose();
@@ -189,11 +192,45 @@ class _ContaDefinicoesWidgetState extends State<ContaDefinicoesWidget> {
     final n = normalizePtPostalCode(_shippingPostalCtrl.text);
     if (n == null) return;
     if (_shippingCityCtrl.text.trim().isNotEmpty) return;
-    final look = await lookupPtPostal(n);
+    final look = await _postalAutofill.lookupLatest(n);
     if (!mounted || look == null) return;
     final still = normalizePtPostalCode(_shippingPostalCtrl.text) ?? '';
     if (still != n) return;
     if (_shippingCityCtrl.text.trim().isNotEmpty) return;
+    setState(() => _shippingCityCtrl.text = look.locality);
+  }
+
+  /// Mission 315: CP completo → localidade (Porto / Hub Definições).
+  /// [fromNormalizeReentry] evita loop ao formatar `4000007`→`4000-007`.
+  Future<void> _onShippingPostalChanged(
+    String raw, {
+    bool force = false,
+  }) async {
+    if (_postalAutofill.suppressNormalizeNotify && !force) return;
+    final n = normalizePtPostalCode(raw);
+    if (n == null) {
+      _postalAutofill.invalidate();
+      return;
+    }
+    if (n != _shippingPostalCtrl.text.trim()) {
+      _postalAutofill.suppressNormalizeNotify = true;
+      try {
+        _shippingPostalCtrl.value = TextEditingValue(
+          text: n,
+          selection: TextSelection.collapsed(offset: n.length),
+        );
+      } finally {
+        _postalAutofill.suppressNormalizeNotify = false;
+      }
+    }
+    // CP mudou → nunca reutilizar localidade antiga (par incompatível).
+    if (_shippingCityCtrl.text.isNotEmpty) {
+      setState(() => _shippingCityCtrl.text = '');
+    }
+    final look = await _postalAutofill.lookupLatest(n);
+    if (!mounted || look == null) return;
+    final still = normalizePtPostalCode(_shippingPostalCtrl.text) ?? '';
+    if (still != n) return;
     setState(() => _shippingCityCtrl.text = look.locality);
   }
 
@@ -1393,25 +1430,12 @@ class _ContaDefinicoesWidgetState extends State<ContaDefinicoesWidget> {
               }
               return null;
             },
-            onChanged: (raw) async {
-              final n = normalizePtPostalCode(raw);
-              if (n == null) return;
-              if (n != _shippingPostalCtrl.text.trim()) {
-                _shippingPostalCtrl.value = TextEditingValue(
-                  text: n,
-                  selection: TextSelection.collapsed(offset: n.length),
-                );
-              }
-              // CP mudou → nunca reutilizar localidade antiga (par incompatível).
-              if (_shippingCityCtrl.text.isNotEmpty) {
-                setState(() => _shippingCityCtrl.text = '');
-              }
-              final look = await lookupPtPostal(n);
-              if (!mounted || look == null) return;
-              final still =
-                  normalizePtPostalCode(_shippingPostalCtrl.text) ?? '';
-              if (still != n) return;
-              setState(() => _shippingCityCtrl.text = look.locality);
+            onChanged: _onShippingPostalChanged,
+            onEditingComplete: () {
+              unawaited(_onShippingPostalChanged(
+                _shippingPostalCtrl.text,
+                force: true,
+              ));
             },
           ),
           _field(
@@ -1953,6 +1977,7 @@ class _ContaDefinicoesWidgetState extends State<ContaDefinicoesWidget> {
     String? helper,
     String? Function(String?)? validator,
     void Function(String)? onChanged,
+    VoidCallback? onEditingComplete,
     TextCapitalization textCapitalization = TextCapitalization.none,
   }) {
     return Padding(
@@ -1962,6 +1987,9 @@ class _ContaDefinicoesWidgetState extends State<ContaDefinicoesWidget> {
         obscureText: obscure,
         keyboardType: keyboard,
         textCapitalization: textCapitalization,
+        textInputAction: onEditingComplete != null
+            ? TextInputAction.done
+            : TextInputAction.next,
         decoration: InputDecoration(
           labelText: label,
           hintText: hint,
@@ -1996,6 +2024,7 @@ class _ContaDefinicoesWidgetState extends State<ContaDefinicoesWidget> {
         ),
         validator: validator,
         onChanged: onChanged,
+        onEditingComplete: onEditingComplete,
       ),
     );
   }

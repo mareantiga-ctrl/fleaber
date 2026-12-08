@@ -117,6 +117,22 @@ Future<T> _withTimeout<T>(Future<T> future) {
   return future.timeout(_kPtPostalLookupTimeout);
 }
 
+/// Normaliza payloads Edge/HTTP (Map ou JSON string).
+dynamic _coerceLookupPayload(dynamic raw) {
+  if (raw == null) return null;
+  if (raw is Map) return raw;
+  if (raw is String) {
+    final s = raw.trim();
+    if (s.isEmpty) return null;
+    try {
+      return jsonDecode(s);
+    } catch (_) {
+      return null;
+    }
+  }
+  return raw;
+}
+
 /// Resolve localidade a partir do CP (Edge `pt-postal-resolve` → geoapi.pt).
 /// Não bloqueia moradas: se falhar, devolve null (utilizador pode escrever).
 ///
@@ -124,6 +140,9 @@ Future<T> _withTimeout<T>(Future<T> future) {
 /// 1) `functions.invoke`
 /// 2) HTTP Edge com JWT de sessão (ou anon)
 /// 3) geoapi.pt directo (CORS `*`) — cobre Hub quando Edge falha/atrasa
+///
+/// Mission 315 / E87 Porto CP: invoke por vezes devolve body já-string no Hub
+/// web; coerce antes de parse. Lookups concorrentes → [PtPostalAutofillGate].
 Future<PtPostalLookupResult?> lookupPtPostal(String postalRaw) async {
   final postal = normalizePtPostalCode(postalRaw);
   if (postal == null) return null;
@@ -135,7 +154,8 @@ Future<PtPostalLookupResult?> lookupPtPostal(String postalRaw) async {
         body: {'postal_code': postal},
       ),
     );
-    final parsed = _parsePtPostalLookup(postal, res.data);
+    final parsed =
+        _parsePtPostalLookup(postal, _coerceLookupPayload(res.data));
     if (parsed != null) return parsed;
   } catch (_) {}
 
@@ -179,6 +199,36 @@ Future<PtPostalLookupResult?> lookupPtPostal(String postalRaw) async {
     return _parsePtPostalLookup(postal, decoded);
   } catch (_) {
     return null;
+  }
+}
+
+/// Serializa autofill CP→localidade (Hub Definições / dados profissionais).
+///
+/// Mission 315 E87 «Porto CP não preenche localidade»:
+/// - Normalizar `4000007`→`4000-007` dentro de `onChanged` reentra o handler.
+/// - Lookups em voo sem token deixavam a localidade vazia ou stale.
+/// Usar um gate por ecrã; descartar respostas fora de sequência.
+class PtPostalAutofillGate {
+  int _seq = 0;
+
+  /// True enquanto o caller normaliza o CP no controller (ignorar reentrada).
+  bool suppressNormalizeNotify = false;
+
+  void dispose() {
+    _seq++;
+  }
+
+  /// Incrementa a geração (ex. ao limpar localidade por mudança de CP).
+  void invalidate() => _seq++;
+
+  /// Lookup mais recente para [postalRaw]; `null` se stale / inválido / falha.
+  Future<PtPostalLookupResult?> lookupLatest(String postalRaw) async {
+    final postal = normalizePtPostalCode(postalRaw);
+    if (postal == null) return null;
+    final seq = ++_seq;
+    final look = await lookupPtPostal(postal);
+    if (seq != _seq) return null;
+    return look;
   }
 }
 

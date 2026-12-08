@@ -44,6 +44,8 @@ class _DadosProfissionaisSectionState extends State<DadosProfissionaisSection> {
   final _email = TextEditingController();
   final _registry = TextEditingController();
   final _representative = TextEditingController();
+  /// Mission 315 / E87 Porto CP — mesmo gate que Definições.
+  final PtPostalAutofillGate _postalAutofill = PtPostalAutofillGate();
 
   @override
   void initState() {
@@ -53,6 +55,7 @@ class _DadosProfissionaisSectionState extends State<DadosProfissionaisSection> {
 
   @override
   void dispose() {
+    _postalAutofill.dispose();
     for (final c in [
       _tradeName,
       _legalName,
@@ -125,11 +128,42 @@ class _DadosProfissionaisSectionState extends State<DadosProfissionaisSection> {
     final n = normalizePtPostalCode(_postal.text);
     if (n == null) return;
     if (_city.text.trim().isNotEmpty) return;
-    final look = await lookupPtPostal(n);
+    final look = await _postalAutofill.lookupLatest(n);
     if (!mounted || look == null) return;
     final still = normalizePtPostalCode(_postal.text) ?? '';
     if (still != n) return;
     if (_city.text.trim().isNotEmpty) return;
+    setState(() => _city.text = look.locality);
+  }
+
+  Future<void> _onProfessionalPostalChanged(
+    String raw, {
+    bool force = false,
+  }) async {
+    if (_postalAutofill.suppressNormalizeNotify && !force) return;
+    final n = normalizePtPostalCode(raw);
+    if (n == null) {
+      _postalAutofill.invalidate();
+      return;
+    }
+    if (n != _postal.text.trim()) {
+      _postalAutofill.suppressNormalizeNotify = true;
+      try {
+        _postal.value = TextEditingValue(
+          text: n,
+          selection: TextSelection.collapsed(offset: n.length),
+        );
+      } finally {
+        _postalAutofill.suppressNormalizeNotify = false;
+      }
+    }
+    if (_city.text.isNotEmpty) {
+      setState(() => _city.text = '');
+    }
+    final look = await _postalAutofill.lookupLatest(n);
+    if (!mounted || look == null) return;
+    final still = normalizePtPostalCode(_postal.text) ?? '';
+    if (still != n) return;
     setState(() => _city.text = look.locality);
   }
 
@@ -600,21 +634,13 @@ class _DadosProfissionaisSectionState extends State<DadosProfissionaisSection> {
                 child: TextField(
                   controller: _postal,
                   decoration: _dec('Código postal'),
-                  onChanged: (raw) async {
-                    // C1-302 / F-A3-3011-CP-AUTOFILL: mesmo caminho que Definições.
-                    final n = normalizePtPostalCode(raw);
-                    if (n == null) return;
-                    if (n != _postal.text.trim()) {
-                      _postal.value = TextEditingValue(
-                        text: n,
-                        selection: TextSelection.collapsed(offset: n.length),
-                      );
-                    }
-                    final look = await lookupPtPostal(n);
-                    if (!mounted || look == null) return;
-                    final still = normalizePtPostalCode(_postal.text) ?? '';
-                    if (still != n) return;
-                    setState(() => _city.text = look.locality);
+                  textInputAction: TextInputAction.done,
+                  onChanged: _onProfessionalPostalChanged,
+                  onEditingComplete: () {
+                    unawaited(_onProfessionalPostalChanged(
+                      _postal.text,
+                      force: true,
+                    ));
                   },
                 ),
               ),

@@ -11,6 +11,7 @@ import '/fleaber_live_player/fleaber_live_player_widget.dart';
 import '/utils/fleaber_colors.dart';
 import '/utils/fleaber_elevation.dart';
 import '/utils/fleaber_radius.dart';
+import '/utils/live_embed_host.dart';
 import '/utils/live_reservation_queue_service.dart';
 import '/utils/seller_vacation_mode.dart';
 import '/widgets/fleaber_cookie_consent_banner.dart';
@@ -76,13 +77,19 @@ class _HubLiveFleaberLayoutState extends State<HubLiveFleaberLayout> {
   HubReservationSummary get _summary =>
       HubReservationSummary.fromRows(_reservations);
 
+  void _onPlayerBagChanged() {
+    unawaited(_reloadReservations(silent: true));
+  }
+
   @override
   void initState() {
     super.initState();
     _reloadReservations();
-    _reservationPoll = Timer.periodic(const Duration(seconds: 15), (_) {
+    // OWN-E86-LIVE-BAG-SUMMARY-STALE (Hub): faster poll + player notify.
+    _reservationPoll = Timer.periodic(const Duration(seconds: 8), (_) {
       unawaited(_reloadReservations(silent: true));
     });
+    LiveEmbedHost.addBagChangedListener(_onPlayerBagChanged);
     // F-309-002 Hub: detect live end while watching → leave (not auto GRAVADO).
     if (widget.bundle.live?.isLiveNow == true) {
       _liveStatusPoll = Timer.periodic(const Duration(seconds: 5), (_) {
@@ -95,6 +102,7 @@ class _HubLiveFleaberLayoutState extends State<HubLiveFleaberLayout> {
 
   @override
   void dispose() {
+    LiveEmbedHost.removeBagChangedListener(_onPlayerBagChanged);
     AppStateNotifier.instance.removeListener(_onAuthSessionChanged);
     _reservationPoll?.cancel();
     _liveStatusPoll?.cancel();

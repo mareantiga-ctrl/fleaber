@@ -242,7 +242,11 @@ class HubPublicRepository {
       final liveSellerIds = <String>{};
       for (final row in liveRaw) {
         final l = HubLive.fromMap(Map<String, dynamic>.from(row));
-        if (!hubLiveIsCredibleNow(l) || l.sellerHandle.trim().isEmpty) {
+        // F-A4-301-006 / LM-00934: credible + display status live (exclude
+        // GRAVADO / preparing that still have status=live in discovery view).
+        if (!hubLiveIsCredibleNow(l) ||
+            hubLiveDisplayStatus(l) != HubLiveDisplayStatus.live ||
+            l.sellerHandle.trim().isEmpty) {
           continue;
         }
         if (!liveSellerIds.add(l.sellerId)) continue;

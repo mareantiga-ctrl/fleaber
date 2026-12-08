@@ -10,6 +10,7 @@ import '/utils/fee_calculator.dart';
 import '/utils/fleaber_colors.dart';
 import '/utils/fleaber_radius.dart';
 import '/utils/live_cover_assign.dart';
+import '/utils/live_embed_host.dart';
 import '/utils/live_reservation_queue_service.dart';
 import '/utils/mux_urls.dart';
 import '/widgets/batata_cached_image.dart';
@@ -65,6 +66,7 @@ class _FleaHubLandingPageState extends State<FleaHubLandingPage> {
     _discoveryFuture = _repo.fetchDiscoveryFeed();
     _refreshBagBadge();
     AppStateNotifier.instance.addListener(_onAuth);
+    LiveEmbedHost.addBagChangedListener(_onBagChanged);
   }
 
   @override
@@ -75,6 +77,7 @@ class _FleaHubLandingPageState extends State<FleaHubLandingPage> {
 
   @override
   void dispose() {
+    LiveEmbedHost.removeBagChangedListener(_onBagChanged);
     AppStateNotifier.instance.removeListener(_onAuth);
     _searchDebounce?.cancel();
     _scrollCtrl.dispose();
@@ -85,6 +88,10 @@ class _FleaHubLandingPageState extends State<FleaHubLandingPage> {
   void _onAuth() {
     _refreshBagBadge();
     if (mounted) setState(() {});
+  }
+
+  void _onBagChanged() {
+    unawaited(_refreshBagBadge());
   }
 
   Future<void> _refreshBagBadge() async {
@@ -713,11 +720,21 @@ class _FleaHubLandingPageState extends State<FleaHubLandingPage> {
         if (lives.isEmpty && recs.isEmpty) {
           return _empty('Não há diretos ao vivo nem gravados neste momento.');
         }
+        // F-A4-301-006 / LM-00934: badge from hubLiveDisplayStatus — never force
+        // AO VIVO just because the row sat in liveNow (stale status=live).
         return _responsiveCardWrap([
           for (final live in lives)
-            _discoveryLiveCard(context, live: live, isLiveNow: true),
+            _discoveryLiveCard(
+              context,
+              live: live,
+              isLiveNow: hubLiveDisplayStatus(live) == HubLiveDisplayStatus.live,
+            ),
           for (final live in recs)
-            _discoveryLiveCard(context, live: live, isLiveNow: false),
+            _discoveryLiveCard(
+              context,
+              live: live,
+              isLiveNow: false,
+            ),
         ]);
 
       case _ExploreTab.marketplace:

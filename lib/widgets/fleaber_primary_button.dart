@@ -98,16 +98,30 @@ class FleaberPrimaryButton extends StatelessWidget {
                 children: [
                   icon!,
                   const SizedBox(width: 8),
-                  Text(label, style: labelStyle),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        style: labelStyle,
+                        maxLines: maxLines ?? 1,
+                        softWrap: false,
+                      ),
+                    ),
+                  ),
                 ],
               )
-            : Text(
-                label,
-                style: labelStyle,
-                textAlign: textAlign,
-                maxLines: maxLines,
-                overflow:
-                    maxLines != null ? TextOverflow.ellipsis : null,
+            // OBS-309-SEGUIR-WRAP / Hub: scale down «A seguir» instead of
+            // ellipsis truncation inside narrow Expanded CTAs.
+            : FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  style: labelStyle,
+                  textAlign: textAlign,
+                  maxLines: maxLines,
+                  softWrap: maxLines == null || maxLines! > 1,
+                ),
               ));
 
     final button = FilledButton(

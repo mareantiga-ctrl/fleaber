@@ -822,7 +822,9 @@ class _HubProfilePageState extends State<HubProfilePage> {
                 context,
                 profile: profile,
                 live: live,
-                isLiveNow: true,
+                // F-A4-301-006 / LM-00934: badge from display status.
+                isLiveNow:
+                    hubLiveDisplayStatus(live) == HubLiveDisplayStatus.live,
               ),
           ]),
           if (recordings.isNotEmpty) const SizedBox(height: 20),

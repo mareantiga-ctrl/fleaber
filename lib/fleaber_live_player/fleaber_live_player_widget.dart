@@ -1380,7 +1380,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
               HubPlayerDiag.logUi(
                 liveId: liveId,
                 state: 'vod_not_ready_mux_still_live',
-                reason: server.source,
+                reason: server.source ?? 'mux_still_live',
               );
             }
             final vodLocal = live.muxVodPlaybackId?.trim() ?? '';

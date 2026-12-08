@@ -19,6 +19,7 @@ import '/widgets/batata_cached_image.dart';
 
 import '/utils/fleaber_colors.dart';
 import '/utils/fleaber_snack.dart';
+import '/utils/seller_vacation_mode.dart';
 
 const _kTeal = Color(0xFF007782);
 
@@ -104,6 +105,15 @@ class _PrepararDirectoPageWidgetState extends State<PrepararDirectoPageWidget>
     });
 
     try {
+      if (await SellerVacationMode.isOnVacation(uid)) {
+        if (!mounted) return;
+        setState(() {
+          _loading = false;
+          _error = SellerVacationMode.sellerCannotGoLiveMessage;
+        });
+        return;
+      }
+
       final rows = await ProductsTable().queryRows(
         queryFn: (q) => q
             .eqOrNull('seller_id', uid)
@@ -456,6 +466,15 @@ class _PrepararDirectoPageWidgetState extends State<PrepararDirectoPageWidget>
         refDetails: details,
       );
       if (!resolved || !mounted) return;
+    }
+
+    if (await SellerVacationMode.isOnVacation(currentUserUid)) {
+      if (!mounted) return;
+      FleaberSnack.show(
+        context,
+        SellerVacationMode.sellerCannotGoLiveMessage,
+      );
+      return;
     }
 
     // Mission 312: UI toggles (available_for_live) must become draft + prefs

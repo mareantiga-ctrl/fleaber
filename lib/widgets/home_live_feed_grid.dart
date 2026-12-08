@@ -450,114 +450,36 @@ class HomeLiveFeedGridState extends State<HomeLiveFeedGrid> {
       );
     }
 
+    final liveItems = _items.where((e) => e.isLiveStream).toList();
+    final endedItems = _items.where((e) => !e.isLiveStream).toList();
+    final feedCoverIds = LiveCoverCatalog.decorrelateProvisional(
+      _items.map((e) => e.live.id ?? '').toList(),
+    );
+
     return NotificationListener<ScrollNotification>(
       onNotification: _onScrollNotification,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final cardWidth =
-                  (constraints.maxWidth - kFleaberTwoColumnGridGap) / 2;
-              return GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: _items.length,
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  crossAxisSpacing: kFleaberTwoColumnGridGap,
-                  mainAxisSpacing: kFleaberTwoColumnGridGap,
-                  childAspectRatio: 9 / 16,
-                ),
-                itemBuilder: (context, index) {
-                  final item = _items[index];
-                  final playbackId = _playbackIdForFeed(
-                        item.live,
-                        isLiveStream: item.isLiveStream,
-                      ) ??
-                      item.live.muxPlaybackId!;
-                  final profile = item.profile;
-                  final sellerId = profile.id ?? '';
-                  final landscapeThumb = MuxUrls.publishBackendUsesLandscapeThumb(
-                    item.live.publishBackend,
-                  );
-                  final preparing = HomeLiveFeedGridState.feedIsRecordingPreparing(
-                    item.live,
-                  );
-                  final liveId = item.live.id ?? '';
-                  final feedCoverIds = LiveCoverCatalog.decorrelateProvisional(
-                    _items.map((e) => e.live.id ?? '').toList(),
-                  );
-                  final dbCover = item.live.coverId?.trim();
-                  final coverId = (dbCover != null && dbCover.isNotEmpty)
-                      ? LiveCoverAssign.resolveCoverId(
-                          liveId: liveId,
-                          persistedCoverId: dbCover,
-                        )
-                      : (index < feedCoverIds.length
-                          ? feedCoverIds[index]
-                          : LiveCoverCatalog.provisionalCoverId(liveId));
-                  return HomeMuxLiveCard(
-                    key: ValueKey<String>(item.live.id ?? '$index'),
-                    width: cardWidth,
-                    sellerName:
-                        valueOrDefault<String>(profile.fullName, 'Vendedor'),
-                    liveTitle: item.live.title,
-                    coverId: coverId,
-                    thumbnailUrl: landscapeThumb
-                        ? MuxUrls.landscapeThumbnail(
-                            playbackId,
-                            width: 200,
-                            live: item.isLiveStream,
-                          )
-                        : MuxUrls.portraitThumbnail(
-                            playbackId,
-                            width: 200,
-                            live: item.isLiveStream,
-                          ),
-                    thumbnailQuarterTurns: 0,
-                    fallbackAvatarUrl: profile.photoUrl,
-                    ratingLabel: widget.ratingLabelForSeller(profile.id),
-                    isLive: item.isLiveStream,
-                    isRecordingPreparing: preparing,
-                    onOpenSellerProfile: sellerId.isEmpty
-                        ? null
-                        : () => _openSellerProfile(sellerId),
-                    onOpenSellerOpinions: sellerId.isEmpty
-                        ? null
-                        : () => _openSellerOpinions(sellerId),
-                    onOpenLive: () {
-                      final liveId = item.live.id;
-                      if (liveId == null || liveId.isEmpty) return;
-                      final openAsLive = feedIsLiveStream(item.live);
-                      context.pushNamed(
-                        FleaberLivePlayerWidget.routeName,
-                        queryParameters: {
-                          'liveId': serializeParam(
-                            liveId,
-                            ParamType.String,
-                          ),
-                          'playbackId': serializeParam(
-                            playbackId,
-                            ParamType.String,
-                          ),
-                          'isLive': serializeParam(
-                            openAsLive,
-                            ParamType.bool,
-                          ),
-                          if (sellerId.isNotEmpty)
-                            'sellerId': serializeParam(
-                              sellerId,
-                              ParamType.String,
-                            ),
-                        }.withoutNulls,
-                      );
-                    },
-                  );
-                },
-              );
-            },
-          ),
+          if (liveItems.isNotEmpty) ...[
+            _sectionHeader('A decorrer agora'),
+            const SizedBox(height: 10),
+            _buildCardsGrid(
+              items: liveItems,
+              feedCoverIds: feedCoverIds,
+              coverIndexOffset: 0,
+            ),
+          ],
+          if (endedItems.isNotEmpty) ...[
+            if (liveItems.isNotEmpty) const SizedBox(height: 18),
+            _sectionHeader('Gravados'),
+            const SizedBox(height: 10),
+            _buildCardsGrid(
+              items: endedItems,
+              feedCoverIds: feedCoverIds,
+              coverIndexOffset: liveItems.length,
+            ),
+          ],
           if (_loadingMore)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 16),
@@ -575,6 +497,126 @@ class HomeLiveFeedGridState extends State<HomeLiveFeedGrid> {
           const SizedBox(height: 100),
         ],
       ),
+    );
+  }
+
+  Widget _sectionHeader(String label) {
+    return Text(
+      label,
+      style: GoogleFonts.inter(
+        color: const Color(0xFF007782),
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0,
+      ),
+    );
+  }
+
+  Widget _buildCardsGrid({
+    required List<HomeLiveFeedItem> items,
+    required List<String> feedCoverIds,
+    required int coverIndexOffset,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cardWidth =
+            (constraints.maxWidth - kFleaberTwoColumnGridGap) / 2;
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: items.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            crossAxisSpacing: kFleaberTwoColumnGridGap,
+            mainAxisSpacing: kFleaberTwoColumnGridGap,
+            childAspectRatio: 9 / 16,
+          ),
+          itemBuilder: (context, index) {
+            final item = items[index];
+            final absoluteIndex = coverIndexOffset + index;
+            final playbackId = _playbackIdForFeed(
+                  item.live,
+                  isLiveStream: item.isLiveStream,
+                ) ??
+                item.live.muxPlaybackId!;
+            final profile = item.profile;
+            final sellerId = profile.id ?? '';
+            final landscapeThumb = MuxUrls.publishBackendUsesLandscapeThumb(
+              item.live.publishBackend,
+            );
+            final preparing = HomeLiveFeedGridState.feedIsRecordingPreparing(
+              item.live,
+            );
+            final liveId = item.live.id ?? '';
+            final dbCover = item.live.coverId?.trim();
+            final coverId = (dbCover != null && dbCover.isNotEmpty)
+                ? LiveCoverAssign.resolveCoverId(
+                    liveId: liveId,
+                    persistedCoverId: dbCover,
+                  )
+                : (absoluteIndex < feedCoverIds.length
+                    ? feedCoverIds[absoluteIndex]
+                    : LiveCoverCatalog.provisionalCoverId(liveId));
+            return HomeMuxLiveCard(
+              key: ValueKey<String>(item.live.id ?? '$absoluteIndex'),
+              width: cardWidth,
+              sellerName:
+                  valueOrDefault<String>(profile.fullName, 'Vendedor'),
+              liveTitle: item.live.title,
+              coverId: coverId,
+              thumbnailUrl: landscapeThumb
+                  ? MuxUrls.landscapeThumbnail(
+                      playbackId,
+                      width: 200,
+                      live: item.isLiveStream,
+                    )
+                  : MuxUrls.portraitThumbnail(
+                      playbackId,
+                      width: 200,
+                      live: item.isLiveStream,
+                    ),
+              thumbnailQuarterTurns: 0,
+              fallbackAvatarUrl: profile.photoUrl,
+              ratingLabel: widget.ratingLabelForSeller(profile.id),
+              isLive: item.isLiveStream,
+              isRecordingPreparing: preparing,
+              onOpenSellerProfile: sellerId.isEmpty
+                  ? null
+                  : () => _openSellerProfile(sellerId),
+              onOpenSellerOpinions: sellerId.isEmpty
+                  ? null
+                  : () => _openSellerOpinions(sellerId),
+              onOpenLive: () {
+                final openLiveId = item.live.id;
+                if (openLiveId == null || openLiveId.isEmpty) return;
+                final openAsLive = feedIsLiveStream(item.live);
+                context.pushNamed(
+                  FleaberLivePlayerWidget.routeName,
+                  queryParameters: {
+                    'liveId': serializeParam(
+                      openLiveId,
+                      ParamType.String,
+                    ),
+                    'playbackId': serializeParam(
+                      playbackId,
+                      ParamType.String,
+                    ),
+                    'isLive': serializeParam(
+                      openAsLive,
+                      ParamType.bool,
+                    ),
+                    if (sellerId.isNotEmpty)
+                      'sellerId': serializeParam(
+                        sellerId,
+                        ParamType.String,
+                      ),
+                  }.withoutNulls,
+                );
+              },
+            );
+          },
+        );
+      },
     );
   }
 }

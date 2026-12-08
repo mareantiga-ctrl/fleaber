@@ -530,6 +530,9 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       if (_liveRow != null) {
         if (_liveIsEnded(_liveRow!)) {
           _playbackIsLive = false;
+          // Already a recording — never treat first status apply as live→end.
+          _liveEndTransitionHandled = true;
+          _stopLiveStatusWatch();
         } else if (!_playbackIsLive) {
           // Row ainda live: nunca ficar preso em Gravado por flag antiga.
           _playbackIsLive = true;
@@ -1706,7 +1709,8 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
   }
 
   Future<void> _applyLiveRowStatusUpdate(LivesRow live) async {
-    final wasEnded = _liveRow != null && _liveIsEnded(_liveRow!);
+    final previous = _liveRow;
+    final wasWatchingLive = previous != null && !_liveIsEnded(previous);
     _liveRow = live;
     final nowEnded = _liveIsEnded(live);
     if (!nowEnded) {
@@ -1716,11 +1720,23 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       }
       return;
     }
-    if (wasEnded && _liveEndTransitionHandled) {
-      if (mounted) setState(() {});
+
+    // Ended in BD: always present as recording/VOD here.
+    // Auto-leave seller profile ONLY when a live the buyer was watching ends
+    // (F-309-002). Opening an already-ended GRAVADO must stay on recording UX
+    // (Mission 315 / E87 — was jumping to PerfilVendedor on first status poll).
+    _playbackIsLive = false;
+    if (wasWatchingLive && !_liveEndTransitionHandled) {
+      await _handleLiveEndedWhileWatching(live);
       return;
     }
-    await _handleLiveEndedWhileWatching(live);
+    _liveEndTransitionHandled = true;
+    _stopLiveStatusWatch();
+    _liveClockTimer?.cancel();
+    if (mounted) {
+      setState(() {});
+      _logHeaderBadgeOnce();
+    }
   }
 
   Future<void> _handleLiveEndedWhileWatching(LivesRow live) async {
@@ -2480,6 +2496,9 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
             ),
           ),
         );
+        // OWN-E86-LIVE-BAG-SUMMARY-STALE: refresh badge/resumo immediately —
+        // do not wait for realtime or Abrir saco.
+        await _loadLiveBagCount(liveId);
       } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -3593,7 +3612,12 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       });
       _subscribeCatalogRealtime(liveId);
       _subscribeLiveBagRealtime(liveId);
-      _subscribeLiveStatusWatch(liveId);
+      // OWN-E86 kick: só vigiar fim-de-live quando abrimos como AO VIVO.
+      // GRAVADO (isLive=false) não subscreve — evita 1.º poll a tratar ended
+      // como «live acabou» antes de _loadLiveContext.
+      if (hintLive) {
+        _subscribeLiveStatusWatch(liveId);
+      }
       _startCatalogActivePoll(liveId);
       if ((widget.sellerId?.trim().isNotEmpty ?? false)) {
         _subscribeBuyerCheckoutRealtime(liveId);
@@ -5553,20 +5577,25 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                                         horizontal: 12,
                                         vertical: 5,
                                       ),
-                                      // OBS-309-SEGUIR-WRAP: Expanded top bar can
-                                      // squeeze this chip → «A se»/«guir» without
-                                      // a single-line lock (E77 #154).
-                                      child: Text(
-                                        _isFollowingSeller == true
-                                            ? 'A seguir'
-                                            : 'Seguir',
-                                        maxLines: 1,
-                                        softWrap: false,
-                                        style: GoogleFonts.inter(
-                                          color: Colors.white,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          shadows: _kOverlayTextShadow,
+                                      // OBS-309-SEGUIR-WRAP / E87: keep «Seguir»
+                                      // / «A seguir» on one line even when the
+                                      // Expanded top bar is tight.
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          _isFollowingSeller == true
+                                              ? 'A seguir'
+                                              : 'Seguir',
+                                          maxLines: 1,
+                                          softWrap: false,
+                                          overflow: TextOverflow.visible,
+                                          style: GoogleFonts.inter(
+                                            color: Colors.white,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            shadows: _kOverlayTextShadow,
+                                          ),
                                         ),
                                       ),
                                     ),

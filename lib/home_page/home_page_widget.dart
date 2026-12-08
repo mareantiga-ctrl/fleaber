@@ -1105,39 +1105,11 @@ class _HomePageWidgetState extends State<HomePageWidget>
                                         16.0,
                                         0.0,
                                       ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'A decorrer agora',
-                                            style: FlutterFlowTheme.of(context)
-                                                .labelMedium
-                                                .override(
-                                                  font: GoogleFonts.inter(
-                                                    fontWeight: FontWeight.w600,
-                                                    fontStyle:
-                                                        FlutterFlowTheme.of(
-                                                                context)
-                                                            .labelMedium
-                                                            .fontStyle,
-                                                  ),
-                                                  color:
-                                                      const Color(0xFF007782),
-                                                  fontSize: 13.0,
-                                                  letterSpacing: 0.0,
-                                                  fontWeight: FontWeight.w600,
-                                                  fontStyle:
-                                                      FlutterFlowTheme.of(
-                                                              context)
-                                                          .labelMedium
-                                                          .fontStyle,
-                                                ),
-                                          ),
-                                          const SizedBox(height: 10),
-                                          _buildLiveFeedSection(context),
-                                        ],
-                                      ),
+                                      // LM-01579: section titles («A decorrer
+                                      // agora» / «Gravados») live inside
+                                      // HomeLiveFeedGrid so GRAVADO is not
+                                      // under the live-now header.
+                                      child: _buildLiveFeedSection(context),
                                     ),
                                   ),
                                 ),

@@ -18,6 +18,7 @@ import '/utils/live_publish_config.dart';
 import '/vendedor/live_publish_debug.dart';
 import '/utils/live_publish_cleanup.dart';
 import '/utils/live_start_open_reservations_service.dart';
+import '/utils/seller_vacation_mode.dart';
 import '/widgets/live_start_reservations_warning_sheet.dart';
 import '/widgets/live_vendor_ops_ui.dart';
 import '/widgets/live_vendor_studio_panel.dart';
@@ -1229,6 +1230,12 @@ class _CriarDirectoPageWidgetState extends State<CriarDirectoPageWidget>
       return;
     }
     if (_starting || _stopping || _initInProgress) return;
+
+    // E87 / Mission 315: fail-closed — não emitir com férias activas.
+    if (await SellerVacationMode.isOnVacation(currentUserUid)) {
+      _showSnack(SellerVacationMode.sellerCannotGoLiveMessage);
+      return;
+    }
 
     setState(() => _starting = true);
     _dbg.lastError = null;

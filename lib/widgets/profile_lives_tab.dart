@@ -12,6 +12,7 @@ import '/utils/fleaber_colors.dart';
 import '/utils/seller_staff_service.dart';
 import '/utils/seller_vacation_mode.dart';
 import '/utils/fleaber_grid_spacing.dart';
+import '/utils/live_row_playback_status.dart';
 import '/utils/mux_urls.dart';
 import '/widgets/batata_cached_image.dart';
 
@@ -71,10 +72,13 @@ class _ProfileLivesTabState extends State<ProfileLivesTab> {
       }
       _hiddenForVacation = false;
 
+      // Só «Em directo agora» com status live + is_active (alinhado Home/Hub).
+      // status=live is_active=false são gravações — não mostrar como AO VIVO.
       final liveNow = await LivesTable().queryRows(
         queryFn: (q) => q
             .eqOrNull('seller_id', sellerId)
             .eqOrNull('status', 'live')
+            .eqOrNull('is_active', true)
             .order('created_at', ascending: false)
             .limit(1),
       );
@@ -82,14 +86,24 @@ class _ProfileLivesTabState extends State<ProfileLivesTab> {
       final ended = await LivesTable().queryRows(
         queryFn: (q) => q
             .eqOrNull('seller_id', sellerId)
-            .eqOrNull('status', 'ended')
+            .or(
+              'status.eq.ended,status.eq.cancelled,and(status.eq.live,is_active.eq.false)',
+            )
             .order('created_at', ascending: false)
             .limit(24),
       );
 
       if (!mounted) return;
+      final active = liveNow.isEmpty
+          ? null
+          : (liveRowIsLiveNow(
+                  status: liveNow.first.status,
+                  isActive: liveNow.first.isActive,
+                )
+              ? liveNow.first
+              : null);
       setState(() {
-        _activeLive = liveNow.isEmpty ? null : liveNow.first;
+        _activeLive = active;
         _pastLives = ended;
       });
     } catch (e) {
@@ -101,7 +115,8 @@ class _ProfileLivesTabState extends State<ProfileLivesTab> {
   }
 
   void _openLive(LivesRow live) {
-    final isLiveNow = live.status == 'live' && live.isActive == true;
+    final isLiveNow =
+        liveRowIsLiveNow(status: live.status, isActive: live.isActive);
     final vodId = live.muxVodPlaybackId?.trim();
     final playbackId = isLiveNow
         ? live.muxPlaybackId?.trim()

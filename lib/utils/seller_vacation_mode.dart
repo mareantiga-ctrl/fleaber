@@ -10,6 +10,11 @@ class SellerVacationMode {
       'até voltar a estar disponível. As mensagens sobre os artigos mantêm-se; '
       'encomendas já em curso continuam normalmente.';
 
+  /// Seller a tentar criar/iniciar directo com modo de férias ligado (E87 / 315).
+  static const sellerCannotGoLiveMessage =
+      'Tens o modo de férias activo. Desliga-o em Definições para iniciar '
+      'um directo.';
+
   static Future<bool> isOnVacation(String? sellerId) async {
     final id = sellerId?.trim() ?? '';
     if (id.isEmpty) return false;

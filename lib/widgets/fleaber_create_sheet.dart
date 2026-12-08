@@ -3,10 +3,12 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import '/auth/supabase_auth/auth_util.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/index.dart';
 import '/utils/fleaber_colors.dart';
 import '/utils/fleaber_radius.dart';
+import '/utils/seller_vacation_mode.dart';
 
 enum _CreateAction { novoAnuncio, novoDirecto }
 
@@ -68,12 +70,24 @@ class FleaberCreateSheet extends StatelessWidget {
       );
     }
 
-    return future.then((action) {
+    return future.then((action) async {
       if (!context.mounted || action == null) return;
       switch (action) {
         case _CreateAction.novoAnuncio:
           context.pushNamed(SellerProductFormWidget.routeName);
         case _CreateAction.novoDirecto:
+          // E87 / Mission 315: bloquear novo directo com férias activas.
+          final onVacation =
+              await SellerVacationMode.isOnVacation(currentUserUid);
+          if (!context.mounted) return;
+          if (onVacation) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(SellerVacationMode.sellerCannotGoLiveMessage),
+              ),
+            );
+            return;
+          }
           context.pushNamed(PrepararDirectoPageWidget.routeName);
       }
     });

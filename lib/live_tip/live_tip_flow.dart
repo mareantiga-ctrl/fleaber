@@ -233,9 +233,14 @@ class _LiveTipSheetState extends State<_LiveTipSheet> {
     final fee = liveTipProcessingFeeEur(_selected.amountEur);
     final sellerGets = liveTipSellerReceivesEur(_selected.amountEur);
 
+    // OWN-E86-HUB-TIP-UI-VISUAL: Hub desktop bottom sheet is wide — without a
+    // max width, 3-col GridView makes huge empty cards with tiny emoji/€.
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 12, 20, bottom + 20),
-      child: Column(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -293,7 +298,7 @@ class _LiveTipSheetState extends State<_LiveTipSheet> {
             physics: const NeverScrollableScrollPhysics(),
             mainAxisSpacing: 10,
             crossAxisSpacing: 10,
-            childAspectRatio: 1.05,
+            childAspectRatio: 1.35,
             children: List.generate(kLiveTipPresets.length, (i) {
               final preset = kLiveTipPresets[i];
               final selected = i == _selectedIndex;
@@ -313,13 +318,13 @@ class _LiveTipSheetState extends State<_LiveTipSheet> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(preset.emoji, style: const TextStyle(fontSize: 26)),
-                      const SizedBox(height: 4),
+                      Text(preset.emoji, style: const TextStyle(fontSize: 32)),
+                      const SizedBox(height: 6),
                       Text(
                         '${preset.amountEur.toStringAsFixed(0)} €',
                         style: GoogleFonts.inter(
                           fontWeight: FontWeight.w800,
-                          fontSize: 15,
+                          fontSize: 17,
                         ),
                       ),
                     ],
@@ -405,6 +410,8 @@ class _LiveTipSheetState extends State<_LiveTipSheet> {
             ],
           ),
         ],
+          ),
+        ),
       ),
     );
   }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -7,6 +9,7 @@ import '/flutter_flow/nav/nav.dart';
 import '/utils/fleaber_colors.dart';
 import '/utils/fleaber_elevation.dart';
 import '/utils/fleaber_radius.dart';
+import '/utils/live_embed_host.dart';
 import '/utils/live_reservation_queue_service.dart';
 
 import '/perfil/perfil_desktop_nav.dart';
@@ -33,21 +36,36 @@ class FleaHubLandingBuyerRail extends StatefulWidget {
 
 class _FleaHubLandingBuyerRailState extends State<FleaHubLandingBuyerRail> {
   late Future<_BuyerRailData> _future;
+  Timer? _poll;
 
   @override
   void initState() {
     super.initState();
     _future = _load();
     AppStateNotifier.instance.addListener(_onAuth);
+    // OWN-E86-LIVE-BAG-SUMMARY-STALE (Hub rail): refresh on player bag notify
+    // + quiet poll while landing stays open.
+    LiveEmbedHost.addBagChangedListener(_onBagChanged);
+    _poll = Timer.periodic(const Duration(seconds: 12), (_) {
+      if (!mounted || currentUserUid.isEmpty) return;
+      setState(() => _future = _load());
+    });
   }
 
   @override
   void dispose() {
+    _poll?.cancel();
+    LiveEmbedHost.removeBagChangedListener(_onBagChanged);
     AppStateNotifier.instance.removeListener(_onAuth);
     super.dispose();
   }
 
   void _onAuth() {
+    setState(() => _future = _load());
+  }
+
+  void _onBagChanged() {
+    if (!mounted) return;
     setState(() => _future = _load());
   }
 

@@ -240,6 +240,8 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
   Timer? _priceDefinedNoticeTimer;
   Timer? _catalogActivePollTimer;
   Timer? _catalogStockPollTimer;
+  /// OWN-E86 bag summary: Hub/web realtime may miss — poll preview quietly.
+  Timer? _liveBagPollTimer;
   /// Coalesce realtime/poll stock refreshes (evita 80 RPCs × N eventos).
   Timer? _catalogStockRefreshDebounce;
   bool _catalogStockRefreshAllPending = false;
@@ -406,10 +408,11 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     }
 
     try {
+      // OWN-E86-HUB-LIVE-CATALOG-SPINNER: never hang forever on Hub/web.
       final results = await Future.wait([
         _fetchCatalogFromNetwork(liveId),
         _fetchCatalogShowEvents(liveId),
-      ]);
+      ]).timeout(const Duration(seconds: 18));
       final rows = results[0] as List<LiveItemsRow>;
       final events = results[1] as List<LiveItemShowEventsRow>;
       if (rows.isNotEmpty) {
@@ -488,12 +491,20 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     final liveId = widget.liveId?.trim() ?? '';
     if (liveId.isEmpty) return;
     try {
-      final lives = await LivesTable().queryRows(
-        queryFn: (q) => q.eqOrNull('id', liveId),
-        limit: 1,
-      );
-      if (lives.isEmpty || !mounted) return;
-      _liveRow = lives.first;
+      // Hub/anon: `lives` RLS may return empty — use viewer fallback so
+      // catalog/VOD still bootstrap (OWN-E86-HUB-LIVE-CATALOG-SPINNER).
+      final live = await _fetchLiveRowForViewer(liveId);
+      if (!mounted) return;
+      if (live == null) {
+        HubPlayerDiag.logUi(
+          liveId: liveId,
+          state: 'load_live_context_empty',
+          reason: 'lives_and_hub_public_empty',
+        );
+        unawaited(_initCatalog());
+        return;
+      }
+      _liveRow = live;
       unawaited(_initCatalog());
       final sellerId = _liveRow!.sellerId;
       if (sellerId != null && sellerId.isNotEmpty) {
@@ -1339,18 +1350,18 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                   ? const Duration(seconds: 12)
                   : const Duration(seconds: 28),
             );
-            if (server != null && server.ok) {
-              final playAsLive = forceVod ? false : server.isLive;
-              final thumbId = server.playbackId;
+            // OWN-E86 black GRAVADO: only play Mux on-demand when asset is
+            // actually VOD. Live stream id + stream_type=on-demand → black iframe.
+            if (server != null && server.ok && !server.isLive) {
               final playUrl =
-                  MuxUrls.playbackHls(server.playbackId, live: playAsLive);
+                  MuxUrls.playbackHls(server.playbackId, live: false);
               final source = _PlaybackSource(
                 url: playUrl,
-                isLive: playAsLive,
+                isLive: false,
                 thumbnailUrl: MuxUrls.portraitThumbnail(
-                  thumbId,
+                  server.playbackId,
                   width: 720,
-                  live: playAsLive,
+                  live: false,
                 ),
               );
               _logPlaybackSourceChosen(live, source, server.source);
@@ -1360,10 +1371,17 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                 isEnded: isEnded,
                 resolveSource: server.source,
                 url: playUrl,
-                playAsLive: playAsLive,
+                playAsLive: false,
                 retryResolve: retryResolve,
               );
               return source;
+            }
+            if (server != null && server.ok && server.isLive) {
+              HubPlayerDiag.logUi(
+                liveId: liveId,
+                state: 'vod_not_ready_mux_still_live',
+                reason: server.source,
+              );
             }
             final vodLocal = live.muxVodPlaybackId?.trim() ?? '';
             if (forceVod && vodLocal.isNotEmpty) {
@@ -1399,6 +1417,15 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
           );
           // Enquanto a row não está ended, UI + HLS = live (mesmo se resolve VOD).
           final playAsLive = !forceVod;
+          if (forceVod && (resolved.isLive || resolved.url.trim().isEmpty)) {
+            // No ready VOD asset yet — empty URL (preparing copy), not black iframe.
+            HubPlayerDiag.logUi(
+              liveId: liveId,
+              state: 'vod_resolve_not_ready',
+              reason: resolved.isLive ? 'resolved_still_live' : 'resolved_empty',
+            );
+            return const _PlaybackSource(url: '', isLive: false);
+          }
           final playUrl = playAsLive && !resolved.isLive && playbackId.isNotEmpty
               ? MuxUrls.playbackHls(playbackId, live: true)
               : resolved.url;
@@ -2497,8 +2524,9 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
           ),
         );
         // OWN-E86-LIVE-BAG-SUMMARY-STALE: refresh badge/resumo immediately —
-        // do not wait for realtime or Abrir saco.
-        await _loadLiveBagCount(liveId);
+        // do not wait for realtime or Abrir saco. claim:false avoids Hub PS
+        // rate-limit blocking the preview update.
+        await _loadLiveBagCount(liveId, claim: false);
       } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -3624,6 +3652,11 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
         _subscribeSellerCatalogStockRealtime();
       }
       unawaited(_loadLiveBagCount(liveId));
+      _liveBagPollTimer?.cancel();
+      _liveBagPollTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+        if (!mounted || currentUserUid.isEmpty) return;
+        unawaited(_loadLiveBagCount(liveId, claim: false));
+      });
       _initRaffle(liveId);
       unawaited(_maybeRegisterRaffleReferralVisit(liveId));
       unawaited(_refreshSellerVacationFlag());
@@ -4223,6 +4256,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     _priceDefinedNoticeTimer?.cancel();
     _catalogActivePollTimer?.cancel();
     _catalogStockPollTimer?.cancel();
+    _liveBagPollTimer?.cancel();
     _catalogStockRefreshDebounce?.cancel();
     _rafflePollTimer?.cancel();
     _raffleStreamSub?.cancel();
@@ -4364,7 +4398,10 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
         .subscribe();
   }
 
-  Future<void> _loadLiveBagCount(String liveId) async {
+  Future<void> _loadLiveBagCount(
+    String liveId, {
+    bool claim = true,
+  }) async {
     if (liveId.trim().isEmpty || currentUserUid.isEmpty) {
       if (mounted) {
         setState(() {
@@ -4377,9 +4414,10 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     }
     try {
       // Face/PS: liga órfãs fb: à conta antes de contar (senão badge/saco ficam a 0).
-      HubPsClaimResult? claim;
-      if (widget.embedInHub) {
-        claim = await HubPsClaim.claimForLiveDetailed(liveId);
+      // Silent/realtime refreshes skip claim (45s rate limit) so summary stays fresh.
+      HubPsClaimResult? claimResult;
+      if (claim && widget.embedInHub) {
+        claimResult = await HubPsClaim.claimForLiveDetailed(liveId);
       }
       final sellerId = _sellerId?.trim() ?? '';
       late final List<LiveReservationRequestsRow> rows;
@@ -4433,15 +4471,17 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       setState(() {
         _liveBagCount = count;
         _liveBagRows = rows;
-        if (claim != null) {
-          _needsFacebookLogin = claim.needsFacebookLogin;
+        if (claimResult != null) {
+          _needsFacebookLogin = claimResult.needsFacebookLogin;
         }
       });
-      if (claim != null && claim.claimed > 0 && mounted) {
+      // Notify Hub layout / landing rail (OWN-E86-LIVE-BAG-SUMMARY-STALE).
+      LiveEmbedHost.notifyBagChanged();
+      if (claimResult != null && claimResult.claimed > 0 && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              claim.claimed == 1
+              claimResult.claimed == 1
                   ? 'Reserva recuperada.'
                   : 'Reservas recuperadas.',
             ),
@@ -4742,12 +4782,16 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
             ),
             callback: (payload) {
               final record = payload.newRecord;
-              if (record['live_id']?.toString() != liveId) return;
-              if (record['status']?.toString() == 'accepted') {
+              // Seller-wide bag: refresh on any buyer reservation change.
+              // Accept notices still scoped to this live when live_id matches.
+              if (record['live_id']?.toString() == liveId &&
+                  record['status']?.toString() == 'accepted') {
                 unawaited(_promoteAcceptedNoticeFromRealtime(record));
               }
-              unawaited(_loadLiveBagCount(liveId));
-              unawaited(_announceRecentPurchases(liveId));
+              unawaited(_loadLiveBagCount(liveId, claim: false));
+              if (record['live_id']?.toString() == liveId) {
+                unawaited(_announceRecentPurchases(liveId));
+              }
             },
           )
           .subscribe();
@@ -4803,7 +4847,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
             if (newStatus == 'accepted') {
               unawaited(_promoteAcceptedNoticeFromRealtime(record));
             }
-            unawaited(_loadLiveBagCount(liveId));
+            unawaited(_loadLiveBagCount(liveId, claim: false));
           },
         )
         .subscribe((status, [error]) {
@@ -5578,8 +5622,8 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                                         vertical: 5,
                                       ),
                                       // OBS-309-SEGUIR-WRAP / E87: keep «Seguir»
-                                      // / «A seguir» on one line even when the
-                                      // Expanded top bar is tight.
+                                      // / «A seguir» on one line; scale down
+                                      // under squeeze (no «A se…» ellipsis).
                                       child: FittedBox(
                                         fit: BoxFit.scaleDown,
                                         alignment: Alignment.centerLeft,
@@ -6286,38 +6330,46 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                   final maxH = shellBox.maxHeight;
                   final maxShellW = shellBox.maxWidth;
                   final padX = 2.0;
-                  final fixedSides = actionsW +
+                  // H03 / AC-0044 (Hub3141 KEEP+FIX): portrait 9:16 fills stage
+                  // HEIGHT first. Do not apply videoCapFrac (0.26–0.34) — that
+                  // left a tiny letterboxed frame. Only shrink if sides would
+                  // fall below a usable floor (chat/products stay readable).
+                  // productsMin/chatMin/mpMin still constrain Expanded children.
+                  final sideFloor = (widget.hubExternalProducts ? 150.0 : 0.0) +
+                      (widget.hubExternalChat ? 200.0 : 0.0) +
+                      (hasTrailing ? 150.0 : 0.0);
+                  final chromeW = actionsW +
                       (widget.hubExternalProducts ? gap : 0) +
                       (widget.hubExternalChat ? gap : 0) +
                       (widget.hubHideOverlaySideActions ? gap : 0) +
                       (hasTrailing ? gap : 0) +
-                      padX * 2 +
-                      (widget.hubExternalProducts ? productsMin : 0) +
-                      (widget.hubExternalChat ? chatMin : 0) +
-                      (hasTrailing ? mpMin : 0);
+                      padX * 2;
                   var videoH = maxH - 6;
                   var videoW = videoH * 9 / 16;
-                  final availForVideo = maxShellW - fixedSides;
-                  if (videoW > availForVideo && availForVideo > 140) {
-                    videoW = availForVideo;
-                    videoH = videoW * 16 / 9;
-                  }
-                  // Formatos intermédios: cap no vídeo para o surplus ir a
-                  // produtos/chat (evita faixa vazia / MP a absorver tudo).
-                  final videoCapFrac = maxShellW < 1200
-                      ? 0.26
-                      : (maxShellW < 1500 ? 0.30 : 0.34);
-                  final videoCap = maxShellW * videoCapFrac;
-                  if (videoW > videoCap && videoCap > 160) {
-                    videoW = videoCap;
+                  final maxVideoW = maxShellW - chromeW - sideFloor;
+                  if (maxVideoW > 140 && videoW > maxVideoW) {
+                    videoW = maxVideoW;
                     videoH = videoW * 16 / 9;
                     if (videoH > maxH - 6) {
                       videoH = maxH - 6;
                       videoW = videoH * 9 / 16;
                     }
+                  } else if (videoW > maxShellW - chromeW - 120) {
+                    // Ultra-narrow: keep portrait, leave a thin chrome strip.
+                    final avail = maxShellW - chromeW - 120;
+                    if (avail > 140) {
+                      videoW = avail;
+                      videoH = videoW * 16 / 9;
+                      if (videoH > maxH - 6) {
+                        videoH = maxH - 6;
+                        videoW = videoH * 9 / 16;
+                      }
+                    }
                   }
                   final colH =
                       math.min(maxH - 4, math.max(videoH, 360)).toDouble();
+                  // Keep analyzer happy: mins still used by Expanded constraints.
+                  assert(productsMin > 0 && chatMin > 0 && mpMin > 0);
                   return Padding(
                     padding: EdgeInsets.fromLTRB(padX, 2, padX, 4),
                     child: Row(

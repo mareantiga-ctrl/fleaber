@@ -62,7 +62,11 @@ String _stripTechnicalNoise(String s) => s
     .replaceAll(RegExp(r'\(seed[^)]*\)', caseSensitive: false), '')
     .replaceAll(RegExp(r'\bseed\b', caseSensitive: false), '')
     .replaceAll(RegExp(r'\[\[fleaber_res:[^\]]*\]\]', caseSensitive: false), '')
-    .replaceAll(RegExp(r'Fleaber\s*[|·]\s*sistema\s*', caseSensitive: false), '')
+    .replaceAll(
+      RegExp(r'\[\[fleaber_order_cancel:[^\]]*\]\]', caseSensitive: false),
+      '',
+    )
+    .replaceAll(RegExp(r'Fleaber\s*[|·]\s*sistema\s*[—\-]?\s*', caseSensitive: false), '')
     .trim();
 
 /// `last_message` / preview de inbox relativo a conjunto (pedido, proposta, etc.).
@@ -120,6 +124,10 @@ String fleaberChatListPreview(String? raw) {
   }
   if (text.startsWith('http://') || text.startsWith('https://')) {
     return 'Imagem';
+  }
+  if (text.contains('[[fleaber_order_cancel:') ||
+      text.toLowerCase().contains('fleaber_order_cancel:')) {
+    return 'Pedido cancelado';
   }
   if (text.contains('[[fleaber_res:')) {
     return text

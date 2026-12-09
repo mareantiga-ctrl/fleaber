@@ -127,8 +127,12 @@ class _HubLiveBagSheetBodyState extends State<_HubLiveBagSheetBody> {
   Timer? _refreshTimer;
   Timer? _countdownTimer;
 
+  // Mission 316 / LM-01593: never freeze header on open-time widget.summary —
+  // once rows reload, headline/chips must track live bag state.
   HubReservationSummary get _summary =>
-      widget.summary ?? HubReservationSummary.fromRows(_rows);
+      _rows.isNotEmpty || !_loading
+          ? HubReservationSummary.fromRows(_rows)
+          : (widget.summary ?? HubReservationSummary.fromRows(_rows));
 
   @override
   void initState() {

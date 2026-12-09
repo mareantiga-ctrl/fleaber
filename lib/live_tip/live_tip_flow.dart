@@ -61,6 +61,25 @@ Future<LiveTipResult?> showLiveTipSheet(
   BuildContext context,
   LiveTipLaunchArgs args,
 ) {
+  // Mission 316 / LM-01594: Hub desktop bottom sheets span the viewport —
+  // even with maxWidth 420, tall Column leaves «Seguinte» off-screen.
+  // Wide: centered dialog. Narrow: scrollable bottom sheet.
+  final wide = MediaQuery.sizeOf(context).width >= 720;
+  if (wide) {
+    return showDialog<LiveTipResult>(
+      context: context,
+      barrierDismissible: true,
+      builder: (sheetContext) => Dialog(
+        backgroundColor: Colors.white,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420, maxHeight: 640),
+          child: _LiveTipSheet(args: args, asDialog: true),
+        ),
+      ),
+    );
+  }
   return showModalBottomSheet<LiveTipResult>(
     context: context,
     isScrollControlled: true,
@@ -88,9 +107,10 @@ class LiveTipResult {
 }
 
 class _LiveTipSheet extends StatefulWidget {
-  const _LiveTipSheet({required this.args});
+  const _LiveTipSheet({required this.args, this.asDialog = false});
 
   final LiveTipLaunchArgs args;
+  final bool asDialog;
 
   @override
   State<_LiveTipSheet> createState() => _LiveTipSheetState();
@@ -233,18 +253,11 @@ class _LiveTipSheetState extends State<_LiveTipSheet> {
     final fee = liveTipProcessingFeeEur(_selected.amountEur);
     final sellerGets = liveTipSellerReceivesEur(_selected.amountEur);
 
-    // OWN-E86-HUB-TIP-UI-VISUAL: Hub desktop bottom sheet is wide — without a
-    // max width, 3-col GridView makes huge empty cards with tiny emoji/€.
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 12, 20, bottom + 20),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(
+    // Mission 316 / LM-01594 / OWN-E86-HUB-TIP-UI-VISUAL:
+    // compact preset tiles (aspect ~2.1) + scroll body + pinned CTA.
+    final handle = widget.asDialog
+        ? const SizedBox.shrink()
+        : Center(
             child: Container(
               width: 42,
               height: 4,
@@ -253,166 +266,194 @@ class _LiveTipSheetState extends State<_LiveTipSheet> {
                 borderRadius: BorderRadius.circular(999),
               ),
             ),
+          );
+
+    final scrollBody = ListView(
+      shrinkWrap: true,
+      physics: const ClampingScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(20, widget.asDialog ? 20 : 12, 20, 12),
+      children: [
+        handle,
+        if (!widget.asDialog) const SizedBox(height: 14),
+        Text(
+          'Enviar gorjeta',
+          textAlign: TextAlign.center,
+          style: GoogleFonts.interTight(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
           ),
-          const SizedBox(height: 14),
-          Text(
-            'Enviar gorjeta',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.interTight(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-            ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          seller == null || seller.isEmpty
+              ? 'Agradece ao vendedor durante o direto. O valor entra na carteira dele (menos taxa de processamento).'
+              : 'Agradece a $seller durante o direto. O valor entra na carteira dele (menos taxa de processamento).',
+          textAlign: TextAlign.center,
+          style: GoogleFonts.inter(
+            fontSize: 13,
+            color: const Color(0xFF57636C),
+            height: 1.4,
           ),
-          const SizedBox(height: 8),
-          Text(
-            seller == null || seller.isEmpty
-                ? 'Agradece ao vendedor durante o direto. O valor entra na carteira dele (menos taxa de processamento).'
-                : 'Agradece a $seller durante o direto. O valor entra na carteira dele (menos taxa de processamento).',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.inter(
-              fontSize: 13,
-              color: const Color(0xFF57636C),
-              height: 1.4,
-            ),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'Escolhe o valor',
+          style: GoogleFonts.interTight(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
           ),
-          const SizedBox(height: 20),
-          Text(
-            'Escolhe o valor',
-            style: GoogleFonts.interTight(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-            ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'O vendedor recebe ${formatEuros(sellerGets)} (taxa ${formatEuros(fee)}).',
+          style: GoogleFonts.inter(
+            fontSize: 12,
+            color: const Color(0xFF57636C),
           ),
-          const SizedBox(height: 4),
-          Text(
-            'O vendedor recebe ${formatEuros(sellerGets)} (taxa ${formatEuros(fee)}).',
-            style: GoogleFonts.inter(
-              fontSize: 12,
-              color: const Color(0xFF57636C),
-            ),
-          ),
-          const SizedBox(height: 12),
-          GridView.count(
-            crossAxisCount: 3,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 1.35,
-            children: List.generate(kLiveTipPresets.length, (i) {
-              final preset = kLiveTipPresets[i];
-              final selected = i == _selectedIndex;
-              return InkWell(
-                onTap: _busy ? null : () => setState(() => _selectedIndex = i),
-                borderRadius: BorderRadius.circular(14),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF3F6F7),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: selected ? Colors.black : const Color(0xFFE0E8EB),
-                      width: selected ? 2 : 1,
-                    ),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(preset.emoji, style: const TextStyle(fontSize: 32)),
-                      const SizedBox(height: 6),
-                      Text(
-                        '${preset.amountEur.toStringAsFixed(0)} €',
-                        style: GoogleFonts.inter(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 17,
-                        ),
-                      ),
-                    ],
+        ),
+        const SizedBox(height: 12),
+        GridView.count(
+          crossAxisCount: 3,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          childAspectRatio: 2.1,
+          children: List.generate(kLiveTipPresets.length, (i) {
+            final preset = kLiveTipPresets[i];
+            final selected = i == _selectedIndex;
+            return InkWell(
+              onTap: _busy ? null : () => setState(() => _selectedIndex = i),
+              borderRadius: BorderRadius.circular(14),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF3F6F7),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: selected ? Colors.black : const Color(0xFFE0E8EB),
+                    width: selected ? 2 : 1,
                   ),
                 ),
-              );
-            }),
-          ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
+                    Text(preset.emoji, style: const TextStyle(fontSize: 22)),
+                    const SizedBox(width: 6),
                     Text(
-                      'Mensagem de agradecimento',
-                      style: GoogleFonts.interTight(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Aparece no chat do direto.',
+                      '${preset.amountEur.toStringAsFixed(0)} €',
                       style: GoogleFonts.inter(
-                        fontSize: 12,
-                        color: const Color(0xFF57636C),
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
                       ),
                     ),
                   ],
                 ),
               ),
-              Switch.adaptive(
-                value: _includeNote,
-                activeColor: _kTeal,
-                onChanged: _busy
-                    ? null
-                    : (v) => setState(() => _includeNote = v),
-              ),
-            ],
-          ),
-          if (_includeNote) ...[
-            const SizedBox(height: 8),
-            TextField(
-              controller: _noteController,
-              maxLength: 120,
-              decoration: InputDecoration(
-                hintText: 'Obrigado pelo direto!',
-                filled: true,
-                fillColor: const Color(0xFFF3F6F7),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _busy ? null : () => Navigator.pop(context),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(999),
+            );
+          }),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Mensagem de agradecimento',
+                    style: GoogleFonts.interTight(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
-                  child: const Text('Cancelar'),
-                ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Aparece no chat do direto.',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      color: const Color(0xFF57636C),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FleaberPrimaryButton(
-                  label: 'Seguinte',
-                  loading: _busy,
-                  backgroundColor: _kTeal,
-                  onPressed: _busy ? null : _onNext,
-                ),
+            ),
+            Switch.adaptive(
+              value: _includeNote,
+              activeColor: _kTeal,
+              onChanged: _busy
+                  ? null
+                  : (v) => setState(() => _includeNote = v),
+            ),
+          ],
+        ),
+        if (_includeNote) ...[
+          const SizedBox(height: 8),
+          TextField(
+            controller: _noteController,
+            maxLength: 120,
+            decoration: InputDecoration(
+              hintText: 'Obrigado pelo direto!',
+              filled: true,
+              fillColor: const Color(0xFFF3F6F7),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide.none,
               ),
-            ],
+            ),
           ),
         ],
-          ),
-        ),
+      ],
+    );
+
+    final cta = Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        8,
+        20,
+        bottom + (widget.asDialog ? 16 : 20),
       ),
+      child: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: _busy ? null : () => Navigator.pop(context),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              child: const Text('Cancelar'),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: FleaberPrimaryButton(
+              label: 'Seguinte',
+              loading: _busy,
+              backgroundColor: _kTeal,
+              onPressed: _busy ? null : _onNext,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final column = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: scrollBody),
+        cta,
+      ],
+    );
+
+    final maxH = MediaQuery.sizeOf(context).height *
+        (widget.asDialog ? 0.85 : 0.88);
+    return SizedBox(
+      width: widget.asDialog ? null : double.infinity,
+      height: maxH.clamp(360.0, 640.0),
+      child: column,
     );
   }
 }

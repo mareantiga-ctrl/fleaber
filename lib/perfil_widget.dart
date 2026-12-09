@@ -236,13 +236,12 @@ class _PerfilWidgetState extends State<PerfilWidget> {
               final hasSession =
                   SupaFlow.client.auth.currentSession != null ||
                       AppStateNotifier.instance.loggedIn;
+              // Mission 316 / LM-01597: session-sync spinner had no timeout —
+              // Hub ?secao=contaDefinicoes could spin forever when loggedIn
+              // flipped true before UID hydrated (or session restore hung).
               if (hasSession) {
-                // Sessão a sincronizar → spinner até UID estar disponível.
-                return const Scaffold(
-                  backgroundColor: FleaberColors.bgTint,
-                  body: Center(
-                    child: CircularProgressIndicator(color: FleaberColors.teal),
-                  ),
+                return _HubAccountSessionSyncGate(
+                  onReady: () => _buildPerfilScaffold(context),
                 );
               }
               // Emails E1–E3 / Conta: sem sessão → login e regresso ao destino.
@@ -265,7 +264,8 @@ class _PerfilWidgetState extends State<PerfilWidget> {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   if (!context.mounted) return;
                   if (AppStateNotifier.instance.loggedIn ||
-                      SupaFlow.client.auth.currentSession != null) {
+                      SupaFlow.client.auth.currentSession != null ||
+                      currentUserUid.isNotEmpty) {
                     return;
                   }
                   HubActions.openLoginForReturn(
@@ -336,7 +336,10 @@ class _PerfilWidgetState extends State<PerfilWidget> {
           child: FutureBuilder<List<ProfilesRow>>(
             future: _profileFuture,
             builder: (context, snapshot) {
-              if (!snapshot.hasData) {
+              // Mission 316 / LM-01597: wait only while actively loading —
+              // error/empty must not leave Definições on an infinite spinner.
+              if (snapshot.connectionState != ConnectionState.done &&
+                  !snapshot.hasData) {
                 return Center(
                   child: SizedBox(
                     width: 40.0,
@@ -350,8 +353,8 @@ class _PerfilWidgetState extends State<PerfilWidget> {
                 );
               }
 
-              final profile =
-                  snapshot.data!.isNotEmpty ? snapshot.data!.first : null;
+              final rows = snapshot.data ?? const <ProfilesRow>[];
+              final profile = rows.isNotEmpty ? rows.first : null;
               final fullName = _resolveDisplayName(profile);
               final photoUrl = profile?.photoUrl;
               final hasManualProfilePhoto =
@@ -1687,6 +1690,105 @@ class _PerfilWidgetState extends State<PerfilWidget> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Mission 316 / LM-01597 — Hub Conta: bound the «session sync» spinner.
+class _HubAccountSessionSyncGate extends StatefulWidget {
+  const _HubAccountSessionSyncGate({required this.onReady});
+
+  final WidgetBuilder onReady;
+
+  @override
+  State<_HubAccountSessionSyncGate> createState() =>
+      _HubAccountSessionSyncGateState();
+}
+
+class _HubAccountSessionSyncGateState extends State<_HubAccountSessionSyncGate> {
+  static const _timeout = Duration(seconds: 8);
+  bool _timedOut = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(_timeout, () {
+      if (!mounted) return;
+      setState(() => _timedOut = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (currentUserUid.isNotEmpty) {
+      return widget.onReady(context);
+    }
+    if (!_timedOut) {
+      return const Scaffold(
+        backgroundColor: FleaberColors.bgTint,
+        body: Center(
+          child: CircularProgressIndicator(color: FleaberColors.teal),
+        ),
+      );
+    }
+    final returnTo =
+        HubActions.normalizeReturnTo(GoRouterState.of(context).uri);
+    return Scaffold(
+      backgroundColor: FleaberColors.bgTint,
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Não foi possível sincronizar a sessão a tempo.',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.inter(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: FleaberColors.text,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Volta a iniciar sessão para abrir as Definições de conta.',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.inter(
+                    fontSize: 13,
+                    color: FleaberColors.muted,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                FilledButton(
+                  onPressed: () => HubActions.openLoginForReturn(
+                    context,
+                    returnTo: returnTo,
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: FleaberColors.teal,
+                    minimumSize: const Size.fromHeight(48),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  child: const Text('Iniciar sessão'),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

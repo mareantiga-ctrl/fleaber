@@ -294,6 +294,9 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
   /// Preço de proposta aceite (checkout / banner).
   double? _agreedOfferPriceEur;
 
+  /// ID da proposta aceite (money-seal / begin convert).
+  String? _acceptedOfferId;
+
   LiveCatalogStockSnapshot? _liveStockSnapshot;
 
   static const Color _kTeal = Color(0xFF007782);
@@ -1711,6 +1714,7 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
             productId: productId,
             liveItemId: widget.originLiveItemId,
             reservationRequestId: _originReservationRequestId,
+            productOfferId: _acceptedOfferId,
             quantity: qty,
           ),
         ],
@@ -1906,9 +1910,12 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
     if (s.contains('vacation') || s.contains('férias') || s.contains('ferias')) {
       return 'Este vendedor está de férias. Tenta mais tarde.';
     }
-    if (s.contains('weight_required') || s.contains('peso')) {
-      return 'Este anúncio ainda não tem peso de envio. '
-          'Contacta o vendedor ou escolhe entrega em mão.';
+    if (s.contains('weight_required') ||
+        s.contains('peso') ||
+        s.contains('sem peso') ||
+        s.contains('escalão') ||
+        s.contains('escalao')) {
+      return kFleaberBuyerWeightMissingMessage;
     }
     if (s.contains('invalid_line1') ||
         s.contains('invalid_city') ||
@@ -2352,6 +2359,8 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
       var listingReserved = false;
       var listingPaid = false;
       var buyerPending = false;
+      double? agreedFromHold;
+      String? offerIdFromHold;
       if (rows.isNotEmpty && !rows.first.isSold) {
         final orows = await OrdersTable().queryRows(
           queryFn: (q) => q.eqOrNull('product_id', productId),
@@ -2372,7 +2381,43 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
           if (s == 'reserva_pendente' && o.buyerId == currentUserUid) {
             buyerPending = true;
           }
+          // Mission 316 G7/G8: resolve accepted-offer hold for this buyer.
+          if (o.buyerId == currentUserUid &&
+              (s == 'reservado' || s == 'reserva_pendente') &&
+              (o.productOfferId ?? '').trim().isNotEmpty) {
+            final oid = o.productOfferId!.trim();
+            final sealed = o.priceTotal;
+            if (sealed != null && sealed > 0) {
+              agreedFromHold = sealed;
+              offerIdFromHold = oid;
+            }
+          }
         }
+      }
+      // Fallback: accepted product_offers row (chat may open PDP without route extra).
+      if ((agreedFromHold == null || agreedFromHold <= 0) &&
+          currentUserUid.isNotEmpty) {
+        try {
+          final offers = await SupaFlow.client
+              .from('product_offers')
+              .select('id, amount, status, expires_at')
+              .eq('product_id', productId)
+              .eq('buyer_id', currentUserUid)
+              .eq('status', 'accepted')
+              .order('responded_at', ascending: false)
+              .limit(1);
+          if (offers is List && offers.isNotEmpty) {
+            final m = Map<String, dynamic>.from(offers.first as Map);
+            final amt = m['amount'];
+            final parsed = amt is num
+                ? amt.toDouble()
+                : double.tryParse('$amt');
+            if (parsed != null && parsed > 0) {
+              agreedFromHold = parsed;
+              offerIdFromHold = m['id']?.toString();
+            }
+          }
+        } catch (_) {}
       }
 
       var sellerVacation = false;
@@ -2393,6 +2438,14 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
         _listingReservedForUi = listingReserved;
         _listingPaidForUi = listingPaid;
         _buyerHasPendingReserveForThisProduct = buyerPending;
+        if (agreedFromHold != null &&
+            agreedFromHold > 0 &&
+            (_agreedOfferPriceEur == null || _agreedOfferPriceEur! <= 0)) {
+          _agreedOfferPriceEur = agreedFromHold;
+        }
+        if ((offerIdFromHold ?? '').isNotEmpty) {
+          _acceptedOfferId = offerIdFromHold;
+        }
         _productSyncFailed = false;
       });
       // Esperar stock live/rifa antes de pintar quantidade — evita flash «2» ? Vendido.

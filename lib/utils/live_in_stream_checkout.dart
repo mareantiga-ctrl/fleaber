@@ -26,6 +26,7 @@ import '/utils/live_item_price_gate.dart';
 import '/utils/live_reservation_queue_service.dart';
 import '/utils/live_system_chat_humanizer.dart';
 import '/utils/profile_shipping_requirements.dart';
+import '/widgets/dpd_pickup_picker_sheet.dart';
 import '/widgets/fleaber_bag_changed_dialog.dart';
 import '/widgets/fleaber_primary_button.dart';
 import '/widgets/live_vendor_ops_ui.dart';
@@ -1219,11 +1220,43 @@ abstract final class LiveInStreamCheckout {
       );
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro: $e')),
+          SnackBar(content: Text(_humanizeCheckoutError(e))),
         );
       }
       return false;
     }
+  }
+
+  /// Mission 316 G6: never dump raw PostgresException in live checkout UI.
+  static String _humanizeCheckoutError(Object e) {
+    final raw = e.toString();
+    final s = raw.toLowerCase();
+    if (s.contains('pickup_point') ||
+        s.contains('pudo') ||
+        s.contains('invalid_pickup') ||
+        s.contains('shipping_quote_failed')) {
+      return 'Escolhe uma loja Pickup (ou casa) válida antes de continuar.';
+    }
+    if (s.contains('weight_required') ||
+        s.contains('peso') ||
+        s.contains('sem peso') ||
+        s.contains('escalão') ||
+        s.contains('escalao')) {
+      return kFleaberBuyerWeightMissingMessage;
+    }
+    if (s.contains('unavailable') ||
+        s.contains('stock') ||
+        s.contains('stock_race') ||
+        s.contains('quantidade pedida')) {
+      return 'Este artigo já não está disponível na quantidade pedida.';
+    }
+    final cleaned = raw.replaceFirst(RegExp(r'^Exception:\s*'), '').trim();
+    if (cleaned.isEmpty) {
+      return 'Não foi possível concluir a compra. Tenta de novo.';
+    }
+    return cleaned.length > 160
+        ? 'Não foi possível concluir a compra. Tenta de novo.'
+        : cleaned;
   }
 
   static Future<void> _applyBagDeliveryPoints({
@@ -1514,6 +1547,17 @@ abstract final class LiveInStreamCheckout {
                 ? 'shop_to_shop'
                 : 'shop_to_home',
             'shipping_cents_hint': (shipPreview * 100).round(),
+            // Mission 316 G6: PUDO ref must reach begin→quote (not only post-begin attach).
+            if (pickupPoint != null &&
+                pickupPoint.pudoId.trim().isNotEmpty) ...{
+              'delivery_point_ref': pickupPoint.pudoId.trim(),
+              'point_ref': pickupPoint.pudoId.trim(),
+              'delivery_point_provider': 'dpd_pickup',
+              'point_provider': 'dpd_pickup',
+              'delivery_point_label': pickupPoint.name,
+            },
+            if (pickupPoint == null && deliveryHome)
+              'delivery_point_provider': 'home',
           },
         );
       }
@@ -1814,20 +1858,56 @@ abstract final class LiveInStreamCheckout {
         ),
       );
       if (context.mounted) {
-        final msg = e.toString().replaceFirst('Exception: ', '');
-        await showDialog<void>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Pagamento não avançou'),
-            content: SingleChildScrollView(child: Text(msg)),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('OK'),
-              ),
-            ],
-          ),
-        );
+        final msg = _humanizeCheckoutError(e);
+        final needsPickup = e.toString().toLowerCase().contains('pickup_point') ||
+            e.toString().toLowerCase().contains('invalid_pickup');
+        if (needsPickup) {
+          try {
+            String zip = '';
+            String city = '';
+            if (currentUserUid.isNotEmpty) {
+              final rows = await ProfilesTable().queryRows(
+                queryFn: (q) => q.eq('id', currentUserUid),
+                limit: 1,
+              );
+              if (rows.isNotEmpty) {
+                zip = (rows.first.shippingPostalCode ?? '').trim();
+                city = (rows.first.shippingCity ?? '').trim();
+              }
+            }
+            if (context.mounted && (zip.isNotEmpty || city.isNotEmpty)) {
+              final picked = await showDpdPickupPickerSheet(
+                context,
+                initialZip: zip,
+                initialCity: city,
+              );
+              if (picked != null && context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Loja Pickup actualizada. Volta a tocar em Pagar.',
+                    ),
+                  ),
+                );
+              }
+            }
+          } catch (_) {}
+        }
+        if (context.mounted) {
+          await showDialog<void>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Pagamento não avançou'),
+              content: SingleChildScrollView(child: Text(msg)),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('OK'),
+                ),
+              ],
+            ),
+          );
+        }
       }
       return false;
     }

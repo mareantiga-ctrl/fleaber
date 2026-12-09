@@ -1,33 +1,32 @@
 # INTEGRITY_MANIFEST — Missão 316
 
 **Momento:** pré-publicação (code PR; no bake)  
-**Data (UTC):** 2026-12-09  
-**Autor:** C1 cloud worker (Stripe/chat/DPD slice FSA-101)
+**Data (Europe/Lisbon):** 2026-12-09  
+**Autor:** C1 cloud — commerce slice rebased onto #64 tip
 
 ## Baseline
 
 | Campo | Valor |
 |---|---|
-| Missão anterior | 315 |
-| Baseline commit | `70cec4f` |
-| Baseline APK / Hub | APK3150 / Hub 315-C1-E01 |
+| Missão anterior | 315-C1-E01 |
+| Baseline commit | `d625687` (master: #63+#64 merged) / prior product tip `54c5a34` |
+| Baseline APK / Hub | 3150 / 315-C1-E01 |
 
 ## Git
 
 | Campo | Valor |
 |---|---|
-| Branch | `cursor/mission-316-stripe-chat-dpd-2533` |
-| Commit efectivo | (see tip after push) |
-| Confirma tip 315? | sim — branched from `70cec4f` |
-| `git status` resumido | focused G9/G10/G11/G13/G14 |
-| Untracked relevantes | n/a after commit |
-| Ignored com risco | n/a |
+| Branch | `cursor/mission-316-commerce-offers-87c8` |
+| Commit efectivo | (tip after rebase onto `d625687`) |
+| Confirma tip #63+#64? | sim — rebase onto `origin/master` @ `d625687` |
+| `git status` resumido | G5/G6/G7/G8/G15 commerce + mig + CPI |
+| Untracked relevantes | none after commit |
 
 ## Builds
 
 | Artefacto | Versão / stamp | SHA256 | Notas |
 |---|---|---|---|
-| Código fonte (paths chave) | branch tip | | CPI Edge; chat; prize copy; seller form; mig cancel bump |
+| Código fonte | branch tip | | commerce offers + prior #63/#64 |
 | APK | — | — | **No bake** |
 | Hub | — | — | **No bake** |
 
@@ -35,22 +34,22 @@
 
 | Item | Valor |
 |---|---|
-| Migrações aplicadas nesta missão | `20261209090000_c1_316_cancel_chat_bump_allowlist_batata.sql` **in repo; PROD apply pending** (MCP sem `bpmpkzwnrbmuqnhgdscf`) |
-| Edge publicadas | `create-payment-intent` **not deployed this slice** — code in PR |
-| Drift guard | N/A until Edge publish |
+| Migrações nesta fatia | `20261209090000_c1_316_cancel_chat_bump_allowlist_batata.sql` (#63) + `20261209120000_a2_316_commerce_offer_g5_g8_g15_batata.sql` (this PR) — **PROD apply pending** (Windows after merge) |
+| Edge | `create-payment-intent` tree changes — **PROD deploy pending** (Windows after merge) |
+| Drift guard | do not publish stubs |
 
 ## Flags
 
-Stripe TEST · DPD comercial OFF · ship_by OFF · NO-GO
+Stripe TEST · DPD comercial OFF · ship_by OFF · **NO-GO** · FIXED ≠ C3 PASS
 
 ## Matriz
 
-G9/G10/G11/G13/G14 → FIXED_CODE (see ID_MAP_STRIPE_CHAT_DPD.csv). ≠ C3 PASS.
+G5/G6/G7/G8/G15 FIXED_CODE in this PR · G9/G10/G11/G13/G14 via #63 · G1–G4/G12 via #64 · ≠ C3 PASS
 
 ## Findings abertos
 
-G1–G8, G12, G15 sibling. Edge + mig PROD apply. Device retest after bake.
+PROD migration + Edge deploy on Windows; bake APK3160 / Hub 316-C1-E01 later; C3 retest
 
 ## Backups recuperáveis
 
-Git branch + `tool/reports/mission-316/`.
+Git branches + `tool/reports/mission-316/`

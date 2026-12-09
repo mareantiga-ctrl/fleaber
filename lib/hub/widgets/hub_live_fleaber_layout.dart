@@ -85,8 +85,9 @@ class _HubLiveFleaberLayoutState extends State<HubLiveFleaberLayout> {
   void initState() {
     super.initState();
     _reloadReservations();
-    // OWN-E86-LIVE-BAG-SUMMARY-STALE (Hub): faster poll + player notify.
-    _reservationPoll = Timer.periodic(const Duration(seconds: 8), (_) {
+    // OWN-E86-LIVE-BAG-SUMMARY-STALE / LM-01593: poll + player notify.
+    // 315 used 8s — still stale on Hub accept; tighten to 4s.
+    _reservationPoll = Timer.periodic(const Duration(seconds: 4), (_) {
       unawaited(_reloadReservations(silent: true));
     });
     LiveEmbedHost.addBagChangedListener(_onPlayerBagChanged);
@@ -207,13 +208,25 @@ class _HubLiveFleaberLayoutState extends State<HubLiveFleaberLayout> {
           force: true,
         );
       }
-      final rows = await LiveReservationRequestsTable().queryRows(
-        queryFn: (q) => q
-            .eqOrNull('live_id', liveId)
-            .eqOrNull('buyer_id', currentUserUid)
-            .order('created_at', ascending: false),
-        limit: 30,
-      );
+      // Mission 316 / LM-01593: same seller-bag reader as the player preview
+      // (live_id-only query missed omnichannel / lagged vs Abrir saco).
+      final sellerId = widget.bundle.profile.id.trim();
+      final List<LiveReservationRequestsRow> rows;
+      if (sellerId.isNotEmpty) {
+        rows = await LiveReservationQueueService().sellerBagDisplayRequests(
+          sellerId: sellerId,
+          buyerId: currentUserUid,
+          limit: 30,
+        );
+      } else {
+        rows = await LiveReservationRequestsTable().queryRows(
+          queryFn: (q) => q
+              .eqOrNull('live_id', liveId)
+              .eqOrNull('buyer_id', currentUserUid)
+              .order('created_at', ascending: false),
+          limit: 30,
+        );
+      }
       if (!mounted) return;
       final needsFb = claimResult?.needsFacebookLogin == true;
       setState(() {
@@ -312,7 +325,8 @@ class _HubLiveFleaberLayoutState extends State<HubLiveFleaberLayout> {
       liveId: liveId,
       sellerId: widget.bundle.profile.id,
       itemsById: itemsById,
-      summary: _summary,
+      // Mission 316 / LM-01593: do not pass frozen open-time summary.
+      summary: null,
       psDemo: widget.psDemo,
       needsFacebookLogin: _needsFacebookLogin,
       onContinueWithFacebook: () =>
@@ -939,6 +953,9 @@ class _HubLiveFleaberLayoutState extends State<HubLiveFleaberLayout> {
           pageW * 0.98,
         );
         final twoColMp = pageW >= 1280;
+        // Mission 316 / LM-01592: give the player stage more width — seller
+        // chrome soft-min 168 (was 210) so height-first 9:16 can grow.
+        final sellerMin = pageW < 1400 ? 168.0 : HubTheme.liveDesktopSellerMinWidth;
         final player = _buildPlayer(
           live: live,
           isLive: isLive,
@@ -953,9 +970,7 @@ class _HubLiveFleaberLayoutState extends State<HubLiveFleaberLayout> {
             Expanded(
               flex: (HubTheme.liveDesktopSellerFlex * 100).round(),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minWidth: HubTheme.liveDesktopSellerMinWidth,
-                ),
+                constraints: BoxConstraints(minWidth: sellerMin),
                 child: _desktopSellerColumn(live: live),
               ),
             ),
@@ -966,7 +981,7 @@ class _HubLiveFleaberLayoutState extends State<HubLiveFleaberLayout> {
                           HubTheme.liveDesktopMarketplaceFlex) *
                       100)
                   .round() +
-                  220,
+                  280,
               child: player,
             ),
           ],

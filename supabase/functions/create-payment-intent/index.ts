@@ -641,6 +641,8 @@ type OrderCheckoutRow = {
   contract_qty?: number | null;
   bundle_id?: string | null;
   product_offer_id?: string | null;
+  /** Mission 316 G7: offer hold total used when contract_unit_cents unset. */
+  price_total?: number | null;
   delivery_point_ref?: string | null;
   dpd_service?: string | null;
   shipping_weight_kg?: number | null;
@@ -920,7 +922,7 @@ async function loadOrderForCheckout(
   const { data, error } = await admin
     .from("orders")
     .select(
-      "id, buyer_id, guest_session_id, seller_id, product_id, live_item_id, live_id, live_raffle_id, quantity, status, payment_method, shipping_method, stripe_payment_intent_id, stripe_checkout_session_id, stripe_refund_id, amount_paid_cents, contract_unit_cents, contract_qty, bundle_id, product_offer_id, delivery_point_ref, dpd_service, shipping_weight_kg, shipping_weight_band, shipping_weight_charged_kg, shipping_weight_charged_band, shipping_modality, shipping_cents_charged, shipping_free_by_seller, checkout_attempt_id, created_at",
+      "id, buyer_id, guest_session_id, seller_id, product_id, live_item_id, live_id, live_raffle_id, quantity, status, payment_method, shipping_method, stripe_payment_intent_id, stripe_checkout_session_id, stripe_refund_id, amount_paid_cents, contract_unit_cents, contract_qty, price_total, bundle_id, product_offer_id, delivery_point_ref, dpd_service, shipping_weight_kg, shipping_weight_band, shipping_weight_charged_kg, shipping_weight_charged_band, shipping_modality, shipping_cents_charged, shipping_free_by_seller, checkout_attempt_id, created_at",
     )
     .eq("id", oid)
     .maybeSingle();
@@ -1009,6 +1011,43 @@ async function unitPriceEurForOrder(
   const sealed = Number(order.contract_unit_cents ?? 0);
   if (Number.isFinite(sealed) && sealed > 0) {
     return sealed / 100;
+  }
+  // Mission 316 G7: accepted offer / sealed price_total beats list price.
+  const offerId = String(order.product_offer_id ?? "").trim();
+  if (offerId.length > 0) {
+    const { data: offerRow } = await admin
+      .from("product_offers")
+      .select("amount, status")
+      .eq("id", offerId)
+      .maybeSingle();
+    const offerAmt = Number(offerRow?.amount ?? 0);
+    if (
+      Number.isFinite(offerAmt) &&
+      offerAmt > 0 &&
+      String(offerRow?.status ?? "").toLowerCase() === "accepted"
+    ) {
+      const cents = Math.max(1, Math.round(offerAmt * 100));
+      const qty = clampQty(order.contract_qty ?? order.quantity);
+      await admin
+        .from("orders")
+        .update({ contract_unit_cents: cents, contract_qty: qty })
+        .eq("id", order.id);
+      order.contract_unit_cents = cents;
+      order.contract_qty = qty;
+      return cents / 100;
+    }
+    const holdTotal = Number(order.price_total ?? 0);
+    if (Number.isFinite(holdTotal) && holdTotal > 0) {
+      const cents = Math.max(1, Math.round(holdTotal * 100));
+      const qty = clampQty(order.contract_qty ?? order.quantity);
+      await admin
+        .from("orders")
+        .update({ contract_unit_cents: cents, contract_qty: qty })
+        .eq("id", order.id);
+      order.contract_unit_cents = cents;
+      order.contract_qty = qty;
+      return cents / 100;
+    }
   }
   // Legado sem contrato: ler catálogo UMA vez e persistir (service_role).
   const productId = (order.product_id ?? "").trim();
@@ -1209,7 +1248,7 @@ async function quoteFromCheckoutAttempt(
   let boundQuery = admin
     .from("orders")
     .select(
-      "id, buyer_id, guest_session_id, seller_id, product_id, live_item_id, live_id, live_raffle_id, quantity, status, payment_method, shipping_method, stripe_payment_intent_id, stripe_checkout_session_id, stripe_refund_id, amount_paid_cents, contract_unit_cents, contract_qty, bundle_id, product_offer_id, delivery_point_ref, dpd_service, shipping_weight_kg, shipping_weight_band, shipping_weight_charged_kg, shipping_weight_charged_band, shipping_modality, shipping_cents_charged, shipping_free_by_seller, checkout_attempt_id",
+      "id, buyer_id, guest_session_id, seller_id, product_id, live_item_id, live_id, live_raffle_id, quantity, status, payment_method, shipping_method, stripe_payment_intent_id, stripe_checkout_session_id, stripe_refund_id, amount_paid_cents, contract_unit_cents, contract_qty, price_total, bundle_id, product_offer_id, delivery_point_ref, dpd_service, shipping_weight_kg, shipping_weight_band, shipping_weight_charged_kg, shipping_weight_charged_band, shipping_modality, shipping_cents_charged, shipping_free_by_seller, checkout_attempt_id",
     )
     .eq("checkout_attempt_id", attemptId)
     .limit(40);

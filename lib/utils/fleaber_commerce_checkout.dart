@@ -166,6 +166,7 @@ class FleaberCommerceCheckout {
     required String productId,
     String? liveItemId,
     String? reservationRequestId,
+    String? productOfferId,
     required int quantity,
   }) {
     final q = requirePositiveQuantity(quantity);
@@ -174,6 +175,8 @@ class FleaberCommerceCheckout {
       if (liveItemId != null && liveItemId.isNotEmpty) 'live_item_id': liveItemId,
       if (reservationRequestId != null && reservationRequestId.isNotEmpty)
         'reservation_request_id': reservationRequestId,
+      if (productOfferId != null && productOfferId.trim().isNotEmpty)
+        'product_offer_id': productOfferId.trim(),
       'quantity': q,
     };
   }

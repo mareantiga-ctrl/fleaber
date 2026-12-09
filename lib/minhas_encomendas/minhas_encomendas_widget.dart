@@ -28,6 +28,7 @@ import '/widgets/bundle_thumb_stack.dart';
 import '/widgets/bundle_direct_payment_sheet.dart';
 import '/utils/order_delivery_display.dart';
 import '/widgets/dpd_tracking_sheet.dart';
+import '/product_details/product_details_page_widget.dart';
 import '/widgets/fleaber_primary_button.dart';
 import '/widgets/order_post_purchase_panel.dart';
 
@@ -1970,6 +1971,11 @@ class _OrderRowTileState extends State<_OrderRowTile> {
     final rowStatus = orderStatusRawFromData(widget.order.data);
     final rowStatusKey = normalizeOrderStatusKey(rowStatus);
     final isReservaPendente = rowStatusKey == 'reserva_pendente';
+    final isOfferHoldPay = !widget.isVendasTab &&
+        widget.order.buyerId == currentUserUid &&
+        (rowStatusKey == 'reservado' || rowStatusKey == 'reserva_pendente') &&
+        (widget.order.productOfferId ?? '').trim().isNotEmpty &&
+        (widget.order.priceTotal ?? 0) > 0;
     final showCancelOnRow = !orderIsCancelled(rowStatus) &&
         orderAllowsBuyerCancelStatus(rowStatus) &&
         (widget.isVendasTab
@@ -2216,6 +2222,13 @@ class _OrderRowTileState extends State<_OrderRowTile> {
                 ),
               ],
             ),
+            if (isOfferHoldPay) ...[
+              const SizedBox(height: 10),
+              FleaberPrimaryButton(
+                label: 'Pagar',
+                onPressed: () => _openOfferCheckout(context),
+              ),
+            ],
             OrderPostPurchasePanel(
               order: widget.order,
               isSellerView: widget.isVendasTab,
@@ -2225,5 +2238,42 @@ class _OrderRowTileState extends State<_OrderRowTile> {
         ),
       ),
     );
+  }
+
+  /// Mission 316 G8: Encomendas «Pagar» for accepted-offer holds (reservado).
+  Future<void> _openOfferCheckout(BuildContext context) async {
+    final pid = (widget.order.productId ?? '').trim();
+    if (pid.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Encomenda sem artigo associado.')),
+      );
+      return;
+    }
+    final agreed = widget.order.priceTotal;
+    try {
+      final rows = await ProductsTable().querySingleRow(
+        queryFn: (q) => q.eqOrNull('id', pid),
+      );
+      if (!context.mounted) return;
+      if (rows.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Artigo já não está disponível.')),
+        );
+        return;
+      }
+      await context.push(
+        ProductDetailsPageWidget.routePath,
+        extra: ProductDetailsPageWidget.routeExtraForProduct(
+          rows.first,
+          openCheckoutSheet: true,
+          agreedOfferPriceEur: (agreed != null && agreed > 0) ? agreed : null,
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Não foi possível abrir o pagamento: $e')),
+      );
+    }
   }
 }

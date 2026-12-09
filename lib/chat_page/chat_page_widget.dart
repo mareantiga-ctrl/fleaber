@@ -9552,8 +9552,18 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
     } catch (e) {
       print('BATATA_FEEDBACK ERRO: $e');
       if (!mounted) return;
+      final raw = e.toString().toLowerCase();
+      final human = raw.contains('review_order_not_yours')
+          ? 'Não podes avaliar esta encomenda (não és parte dela).'
+          : raw.contains('review_duplicate')
+              ? 'Já deixaste avaliação nesta venda.'
+              : raw.contains('review_order_invalid_status')
+                  ? 'Só podes avaliar depois da encomenda estar concluída.'
+                  : raw.contains('review_order_unpaid')
+                      ? 'Só podes avaliar encomendas com pagamento confirmado.'
+                      : 'Não foi possível enviar a avaliação. Tenta de novo.';
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erro ao enviar avaliação: $e')),
+        SnackBar(content: Text(human)),
       );
     } finally {
       if (mounted) setState(() => _feedbackBusy = false);

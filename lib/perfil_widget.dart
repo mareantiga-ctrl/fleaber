@@ -241,7 +241,7 @@ class _PerfilWidgetState extends State<PerfilWidget> {
               // flipped true before UID hydrated (or session restore hung).
               if (hasSession) {
                 return _HubAccountSessionSyncGate(
-                  onReady: () => _buildPerfilScaffold(context),
+                  onReady: (ctx) => _buildPerfilScaffold(ctx),
                 );
               }
               // Emails E1–E3 / Conta: sem sessão → login e regresso ao destino.

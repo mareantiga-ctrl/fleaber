@@ -688,7 +688,7 @@ String bundleSellerShipButtonLabel(List<OrdersRow> orders) {
   final hand = orders.any(
     (o) => LiveRafflePrizeCopy.isHandShippingMethod(o.shippingMethod),
   );
-  return hand ? 'Confirmei entrega em mão' : 'Confirmar envio';
+  return hand ? 'Marcar entrega em mão' : 'Confirmar envio';
 }
 
 /// Vendedor confirma MB WAY/transferência de conjunto aceite → todas as linhas `pago`.

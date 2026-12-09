@@ -3431,22 +3431,7 @@ function textResponse(message: string, status = 200) {
   });
 }
 
-function isMobileUserAgent(ua: string): boolean {
-  return /Android|iPhone|iPad|iPod/i.test(ua);
-}
-
-function intentRedirectResponse(appUrl: string) {
-  return new Response(null, {
-    status: 303,
-    headers: {
-      ...corsHeaders,
-      "Location": appUrl,
-      "Cache-Control": "no-store",
-    },
-  });
-}
-
-/** Após Stripe: telemóvel → Intent; Chrome desktop → HTML com deep link (Intent sozinho não abre). */
+/** Após Stripe: Hub (web_return_origin) → Hub; App → deep link (nunca Hub). */
 function stripePaidReturnResponse(
   req: Request,
   sessionId: string,
@@ -3463,6 +3448,7 @@ function stripePaidReturnResponse(
   const webReturnOrigin = normalizeWebStripeSuccessBase(
     sanitizeWebReturnOrigin(sessionMetadata?.web_return_origin ?? "") ?? "",
   );
+  // Hub / web checkout: only when the client explicitly set web_return_origin.
   if (webReturnOrigin) {
     const base = webReturnOrigin.replace(/\/$/, "");
     const webReturn = base.includes("#")
@@ -3478,12 +3464,11 @@ function stripePaidReturnResponse(
     });
   }
 
+  // App-initiated (OWN-E86-STRIPE-RETURN-HUB / LM-00734…): never fall back to
+  // https://fleaber.pt/fleahub/. Intent+Hub fallback opened Hub Chrome after
+  // Stripe TEST success. Prefer HTML deep-link so Custom Tabs reopen the app
+  // (resume path also reconciles via FleaberStripeCheckoutContext).
   const deep = fleaberDeepLinkUrl(sessionId, returnOptions);
-  const ua = req.headers.get("user-agent") ?? "";
-  if (isMobileUserAgent(ua)) {
-    return intentRedirectResponse(androidIntentUrl(sessionId, returnOptions));
-  }
-
   return htmlResponse(
     "Pagamento recebido",
     "O pagamento foi confirmado. Se a app não abrir sozinha, toca no botão abaixo.",
@@ -3559,22 +3544,6 @@ function fleaberDeepLinkUrl(
   const q = stripeReturnQuery(sessionId, options).toString();
   // C1-298 / F-A4-2971-001: domínio oficial fleaber.pt (não .com adiado).
   return `fleaber://fleaber.pt/stripe-success?${q}`;
-}
-
-function androidIntentUrl(
-  sessionId: string,
-  options?: {
-    productId?: string;
-    orderId?: string;
-    liveId?: string;
-    playbackId?: string;
-    isLive?: string;
-    sellerId?: string;
-  },
-) {
-  const deepLinkPath = `fleaber.pt/stripe-success?${stripeReturnQuery(sessionId, options).toString()}`;
-  const fallback = encodeURIComponent("https://fleaber.pt/fleahub/");
-  return `intent://${deepLinkPath}#Intent;scheme=fleaber;package=pt.fleaber.app;S.browser_fallback_url=${fallback};end`;
 }
 
 /** Apex https://fleaber.pt → Hub SPA path (F-A2-297-002). */
@@ -3866,11 +3835,6 @@ Deno.serve(async (req) => {
     if (req.method === "GET") {
       const url = new URL(req.url);
       const sessionId = url.searchParams.get("session_id");
-      const deepLinkUrl =
-        sessionId != null
-          ? `fleaber://fleaber.pt/stripe-success?session_id=${encodeURIComponent(sessionId)}`
-          : "fleaber://fleaber.pt/";
-      const appUrl = sessionId != null ? androidIntentUrl(sessionId) : deepLinkUrl;
       if (!sessionId) {
         return textResponse("Sessão Stripe em falta.", 400);
       }

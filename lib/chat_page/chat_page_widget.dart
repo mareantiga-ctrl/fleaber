@@ -381,6 +381,12 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
     caseSensitive: false,
   );
 
+  /// Unpaid cancel system DM: `[[fleaber_order_cancel:<uuid>]]` (G10 / LM-01599).
+  static final RegExp _fleaberOrderCancelMarkerRe = RegExp(
+    r'\[\[fleaber_order_cancel:([0-9a-fA-F\-]+)\]\]',
+    caseSensitive: false,
+  );
+
   static bool _lrrStatusIsTerminal(String? status) {
     final st = (status ?? '').trim().toLowerCase();
     return st == 'rejected' ||
@@ -1692,7 +1698,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
         // Optimistic: F-309-005 seeds already have tracking/label.
         return 'Marcar como enviado';
       }
-      if (_isHandDeliveryOrder(cardOrder)) return 'Confirmei entrega em mão';
+      if (_isHandDeliveryOrder(cardOrder)) return 'Marcar entrega em mão';
       final hasLabel = (cardOrder.dpdLabelUrl ?? '').trim().isNotEmpty ||
           (cardOrder.dpdTrackingCode ?? '').trim().isNotEmpty;
       return hasLabel ? 'Marcar como enviado' : 'Obter etiqueta de envio';
@@ -3512,6 +3518,91 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
     );
   }
 
+  /// G10 — `[[fleaber_order_cancel:uuid]]` → card «Pedido cancelado», never raw token.
+  Widget? _tryBuildOrderCancelSystemCard(
+    String raw, {
+    required DateTime date,
+    required bool showSeparator,
+  }) {
+    final m = _fleaberOrderCancelMarkerRe.firstMatch(raw);
+    final hasToken = m != null ||
+        raw.toLowerCase().contains('fleaber_order_cancel:');
+    if (!hasToken) return null;
+    final orderId = (m?.group(1) ?? '').trim();
+    if (orderId.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_ensureOrderInChatCache(orderId));
+      });
+    }
+    final forBuyer = () {
+      if (orderId.isNotEmpty) {
+        final cached = _ordersByIdForChat[orderId];
+        if (cached?.buyerId == currentUserUid) return true;
+        if (cached?.sellerId == currentUserUid) return false;
+      }
+      return _orderForChat?.buyerId == currentUserUid;
+    }();
+    return Column(
+      children: [
+        if (showSeparator)
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              vertical: kChatSystemSectionSpacing,
+            ),
+            child: Center(
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF2F4F7),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  getDisplayDate(date),
+                  style: GoogleFonts.inter(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: const Color(0xFF4F5B67),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 8,
+            vertical: kChatSystemSectionSpacingHalf,
+          ),
+          child: BundleChatPurchaseCard(
+            key: ValueKey('order_cancel_sys_${orderId.isEmpty ? 'x' : orderId}'),
+            forBuyer: forBuyer,
+            primaryLine: 'Pedido cancelado',
+            secondaryLine: forBuyer
+                ? 'Esta compra foi cancelada.'
+                : 'Esta compra foi cancelada.',
+            backgroundColor: const Color(0xFFFDECEC),
+            borderColor: const Color(0xFFF1B0B0),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(
+            bottom: kChatSystemSectionSpacingHalf,
+          ),
+          child: Center(
+            child: Text(
+              DateFormat('HH:mm').format(date),
+              style: GoogleFonts.inter(
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                color: HubMessagesTheme.textMuted,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   /// Phase 7 — plain-text system DMs from `batata_commerce_post_reservation_dm`.
   ///
   /// Marcador: `[[fleaber_res:<kind>:<ref>]]` — o `<ref>` pode ser UUID **ou**
@@ -3523,6 +3614,8 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
     required DateTime date,
     required bool showSeparator,
   }) {
+    // Cancel token is not a reservation DM (G10) — handled separately.
+    if (raw.contains('fleaber_order_cancel:')) return null;
     final marker = _fleaberResMarkerRe;
     final m = marker.firstMatch(raw);
     if (m == null) {
@@ -9981,7 +10074,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
                       width: double.infinity,
                       label: () {
                         if (_isHandDeliveryOrder(order)) {
-                          return 'Confirmei entrega em mão';
+                          return 'Marcar entrega em mão';
                         }
                         final hasLabel =
                             (order.dpdLabelUrl ?? '').trim().isNotEmpty ||
@@ -11067,6 +11160,16 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
                               ),
                             ],
                           );
+                        }
+
+                        // G10 — unpaid cancel system marker → card (never raw token)
+                        final orderCancelDm = _tryBuildOrderCancelSystemCard(
+                          msg.text,
+                          date: date,
+                          showSeparator: showSeparator,
+                        );
+                        if (orderCancelDm != null) {
+                          return orderCancelDm;
                         }
 
                         // Phase 7 — system DM from commerce reservation lifecycle

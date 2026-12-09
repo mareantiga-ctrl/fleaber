@@ -78,6 +78,14 @@ abstract final class LiveRafflePrizeCopy {
   static bool isHandShippingMethod(String? method) {
     final raw = (method ?? '').trim().toLowerCase();
     if (raw.isEmpty) return false;
+    // Canonical checkout/BD value (kFleaberShippingHandMethod) — G13 / LM-00730.
+    if (raw == 'hand' ||
+        raw == 'mao' ||
+        raw == 'mão' ||
+        raw == 'entrega_mao' ||
+        raw == 'entrega_mão') {
+      return true;
+    }
     // Normalizar acentos (mão/mao) — evita falhar copy «Artigo enviado» na mão.
     final m = raw
         .replaceAll('á', 'a')
@@ -92,10 +100,12 @@ abstract final class LiveRafflePrizeCopy {
         .replaceAll('õ', 'o')
         .replaceAll('ú', 'u')
         .replaceAll('ç', 'c');
+    if (m == 'hand') return true;
     if (m.contains('entrega em mao')) return true;
     if (m.contains('mao') && m.contains('entrega')) return true;
     // Label canónico do sheet: «Entrega em Mão (€0.00)»
     if (m.contains('0.00') && m.contains('entrega')) return true;
+    if (m.contains('0,00') && m.contains('entrega')) return true;
     return false;
   }
 

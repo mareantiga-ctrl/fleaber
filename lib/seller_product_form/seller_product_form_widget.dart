@@ -13,6 +13,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '/product_details/product_details_page_widget.dart';
+import '/utils/dpd_shipping_rates.dart';
 import '/utils/fleaber_gallery_picker.dart';
 import '/widgets/fleaber_primary_button.dart';
 
@@ -105,6 +106,8 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
   int _quantity = 1;
   List<String> _existingImageUrls = const [];
   String? _editingProductId;
+  /// G14 / LM-00033 — escalão DPD obrigatório no marketplace (não activa DPD comercial).
+  FleaberDpdWeightBand? _shippingWeightBand;
 
   bool get _isRoupaCategory => _category == _kRoupaCategory;
 
@@ -147,8 +150,26 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
     if (_listOnMarketplace) {
       final description = _model.descriptionTextController?.text.trim() ?? '';
       if (description.isEmpty) missing.add('Descrição');
+      if (_shippingWeightBand == null) {
+        missing.add('Escalão de peso (envio DPD)');
+      }
     }
     return missing;
+  }
+
+  Map<String, dynamic> _shippingWeightFields() {
+    final band = _shippingWeightBand;
+    if (band == null) {
+      return const <String, dynamic>{
+        'shipping_weight_band': null,
+        'shipping_weight_kg': null,
+      };
+    }
+    return <String, dynamic>{
+      'shipping_weight_band': band.code,
+      // Conservador: teto do escalão (checkout agrega por band/kg).
+      'shipping_weight_kg': band.maxKg,
+    };
   }
 
   void _showMissingFieldsSnack(List<String> missing) {
@@ -481,6 +502,7 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
             'list_on_marketplace': _listOnMarketplace,
             'available_for_live': _availableForLive,
             'quantity': _quantity < 1 ? 1 : _quantity,
+            ..._shippingWeightFields(),
           },
           matchingRows: (q) => q.eqOrNull('id', editId),
         );
@@ -512,6 +534,7 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
         'list_on_marketplace': _listOnMarketplace,
         'available_for_live': _availableForLive,
         'quantity': _quantity < 1 ? 1 : _quantity,
+        ..._shippingWeightFields(),
       });
 
       if (!mounted) return;
@@ -593,6 +616,11 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
       _gender = p.gender;
       _listOnMarketplace = p.listOnMarketplace ?? true;
       _availableForLive = p.availableForLive ?? false;
+      _shippingWeightBand =
+          FleaberDpdWeightBand.fromCode(p.shippingWeightBand) ??
+              (p.shippingWeightKg != null && p.shippingWeightKg! > 0
+                  ? FleaberDpdWeightBand.fromKg(p.shippingWeightKg!)
+                  : null);
       _existingImageUrls = List<String>.from(p.imageUrls);
       if (mounted) setState(() {});
     } catch (_) {
@@ -986,6 +1014,32 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
                     hint: 'Medidas, defeitos, história do artigo…',
                     helperText: 'Ajuda o comprador a decidir com confiança',
                   ),
+                ),
+                const SizedBox(height: 14),
+                DropdownButtonFormField<FleaberDpdWeightBand?>(
+                  value: _shippingWeightBand,
+                  style: GoogleFonts.inter(color: _kBatataText),
+                  dropdownColor: Colors.white,
+                  decoration: _fieldDecoration(
+                    'Escalão de peso (envio)',
+                    helperText:
+                        'Obrigatório no Marketplace para calcular portes DPD. '
+                        'Não activa a criação comercial de etiquetas.',
+                  ),
+                  items: [
+                    const DropdownMenuItem<FleaberDpdWeightBand?>(
+                      value: null,
+                      child: Text('Seleccionar…'),
+                    ),
+                    ...FleaberDpdWeightBand.values.map(
+                      (b) => DropdownMenuItem<FleaberDpdWeightBand?>(
+                        value: b,
+                        child: Text(b.labelPt),
+                      ),
+                    ),
+                  ],
+                  onChanged: (v) =>
+                      safeSetState(() => _shippingWeightBand = v),
                 ),
                 const SizedBox(height: 18),
               ],

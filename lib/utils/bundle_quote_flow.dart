@@ -40,7 +40,8 @@ String? formatBundleDeadlinePt(dynamic raw) {
 String bundleBuyerStatusHeadline(Map<String, dynamic> bundle) {
   switch ((bundle['status']?.toString() ?? '').trim()) {
     case 'pending':
-      return 'Pedido enviado à vendedora';
+      // Owner Mission 317 — exact product copy for portes wait state.
+      return 'A aguardar confirmação dos portes';
     case 'awaiting_payment':
       return 'Portes confirmados — já podes pagar';
     case 'expired':
@@ -62,7 +63,8 @@ String bundleBuyerStatusBody(Map<String, dynamic> bundle) {
       final prazo = until == null
           ? 'A vendedora tem 48 horas para confirmar os portes.'
           : 'A vendedora tem de confirmar os portes até $until.';
-      return '$prazo Os artigos não ficam reservados — continuam à venda.';
+      return '$prazo Os artigos não ficam reservados — continuam à venda. '
+          'Só podes pagar depois da confirmação.';
     case 'awaiting_payment':
       final until = formatBundleDeadlinePt(bundle['pay_expires_at']);
       final prazo = until == null
@@ -74,6 +76,19 @@ String bundleBuyerStatusBody(Map<String, dynamic> bundle) {
     default:
       return '';
   }
+}
+
+/// True only when seller sealed portes (`quoted_at`) and status is payable.
+bool bundleHasSealedQuoteReadyToPay(Map<String, dynamic>? bundle) {
+  if (bundle == null) return false;
+  if ((bundle['status']?.toString() ?? '').trim() != 'awaiting_payment') {
+    return false;
+  }
+  final quoted = (bundle['quoted_at']?.toString() ?? '').trim();
+  if (quoted.isEmpty) return false;
+  final total = bundle['grand_total_cents'];
+  final cents = total is num ? total.toInt() : int.tryParse('$total') ?? 0;
+  return cents >= 50;
 }
 
 String bundleSellerStatusHeadline(Map<String, dynamic> bundle) {
@@ -233,7 +248,7 @@ Future<void> payQuotedBundleCheckout({
       .maybeSingle();
   if (bundle == null) throw Exception('Conjunto não encontrado.');
   final map = Map<String, dynamic>.from(bundle as Map);
-  if (map['status']?.toString() != 'awaiting_payment') {
+  if (!bundleHasSealedQuoteReadyToPay(map)) {
     throw Exception(humanizeBundleQuoteError({'error': 'not_awaiting_payment'}));
   }
   if (map['buyer_id']?.toString() != currentUserUid) {

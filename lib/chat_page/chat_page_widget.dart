@@ -1539,10 +1539,20 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
       _focusedBundleStatus == 'accepted' &&
       _bundleHeaderOrders.length >= 2;
 
-  bool get _hasQuotedAwaitingPaymentBundle =>
-      _focusedBundleId != null &&
-      _focusedBundleStatus == 'awaiting_payment' &&
-      _bundleHeaderOrders.length >= 2;
+  bool get _hasQuotedAwaitingPaymentBundle {
+    if (_focusedBundleId == null ||
+        _focusedBundleStatus != 'awaiting_payment' ||
+        _bundleHeaderOrders.length < 2) {
+      return false;
+    }
+    // Mission 317 LM-01607: status alone is not enough — require sealed quote.
+    final quoted =
+        (_focusedBundleMeta?['quoted_at']?.toString() ?? '').trim();
+    if (quoted.isEmpty) return false;
+    final raw = _focusedBundleMeta?['grand_total_cents'];
+    final cents = raw is num ? raw.toInt() : int.tryParse('$raw') ?? 0;
+    return cents >= 50;
+  }
 
   OrdersRow? get _bundlePrimaryReservationOrder {
     if (_bundleHeaderOrders.isEmpty) return null;
@@ -8154,9 +8164,11 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
     // Cancelado/expirado quote-before-pay: não cair em «Pedido de Reserva»
     // (ordens sintéticas do meta não são reservas reais).
     final statusPhrase = _focusedBundleStatus == 'pending'
-        ? 'Pedido enviado — sem reserva de artigos'
+        ? 'A aguardar confirmação dos portes'
         : _focusedBundleStatus == 'awaiting_payment'
-            ? 'Portes confirmados — pronto a pagar'
+            ? (_hasQuotedAwaitingPaymentBundle
+                ? 'Portes confirmados — pronto a pagar'
+                : 'A aguardar confirmação dos portes')
             : _focusedBundleStatus == 'expired'
                 ? 'Pedido de conjunto expirado'
                 : _focusedBundleStatus == 'cancelled'
@@ -8167,9 +8179,11 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
     final subtitle = _bundleChatFullySold()
         ? 'Este conjunto já não está disponível nas condições anteriores.'
         : (_focusedBundleStatus == 'pending'
-            ? 'Os artigos não ficam reservados — continuam à venda.'
+            ? 'Os artigos não ficam reservados — continuam à venda. Pagamento só após portes.'
             : _focusedBundleStatus == 'awaiting_payment'
-                ? 'Pagamento único (artigos + portes + Proteção Fleaber).'
+                ? (_hasQuotedAwaitingPaymentBundle
+                    ? 'Pagamento único (artigos + portes + Proteção Fleaber).'
+                    : 'Aguarda a confirmação dos portes antes de pagar.')
                 : totalSubtitle);
 
     return Padding(

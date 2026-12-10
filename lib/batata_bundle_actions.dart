@@ -1346,6 +1346,15 @@ Future<String> payBundleNow({
   if (sellerId == currentUserUid) {
     throw Exception('Não podes comprar o teu próprio conjunto.');
   }
+  // Mission 317 LM-01598/01607: marketplace conjuntos use Pedir conjunto →
+  // seller portes → payQuotedBundleCheckout. payBundleNow only for prize-addon.
+  final prizeOidGate = prizeOrderId?.trim() ?? '';
+  if (prizeOidGate.isEmpty) {
+    throw Exception(
+      'Ainda não podes pagar — usa «Pedir conjunto» e aguarda a '
+      'confirmação dos portes.',
+    );
+  }
   final productIds = products
       .map((p) => p.id)
       .whereType<String>()

@@ -1,8 +1,8 @@
-# INTEGRITY_MANIFEST — Missão 317
+# INTEGRITY_MANIFEST — Missão 317 (merge + PROD + bake)
 
-**Momento:** início (Stripe G9 slice — code PR; no bake)  
+**Momento:** merge PRs #68–#71 → PROD ops → bake APK3170 / Hub 317-C1-E01  
 **Data (Europe/Lisbon):** 2026-12-10  
-**Autor:** C1 cloud — Stripe return structural repair
+**Autor:** C1 Windows merge/validate worker
 
 ## Baseline
 
@@ -10,49 +10,45 @@
 |---|---|
 | Missão anterior | 316-C1-E02 tip / E94 pack |
 | Baseline commit | `7f9d43a` (`origin/master`) |
-| Baseline APK / Hub | 3160 / 316-C1-E01 (no reinstall this slice) |
+| Baseline APK / Hub | APK **3160** · Hub **316-C1-E01** (E94 gate) |
 
 ## Git
 
 | Campo | Valor |
 |---|---|
-| Branch | `cursor/mission-317-stripe-return-2e95` |
-| Commit efectivo | `f98b017` |
-| Confirma tip `7f9d43a`? | sim — branched from latest `origin/master` |
-| `git status` resumido | G9 Stripe return structural (App deep-link allowlist, tip≡CPI, apex no Hub soft-fallback, settle-before-UI) |
-| Untracked relevantes | none intended |
+| Branch | `cursor/mission-317-merge-validate-33ac` |
+| PRs merged | #68 Stripe G9 · #71 Stock/conjunto · #69 Reviews/cancel/chat · #70 Hub+UI |
+| Confirma tip `7f9d43a`? | sim — merge base |
+| Untracked relevantes | bake/evidence under `tool/reports/mission-317/` + ZIP |
 
 ## Builds
 
-| Artefacto | Versão / stamp | SHA256 | Notas |
-|---|---|---|---|
-| `create-payment-intent/index.ts` (pre-commit tree) | | `2c1c2e86d4d73f0bb23b91a35939d7d8360f737ff3fc666157b6c2e2993c19f8` | Content-Type HTML harden |
-| `create-live-tip-checkout/index.ts` | | `39987abd943a6c50c7a2bde3bbfac48fec819300f1838871374cac6030fa2245` | Align CPI return |
-| `fleaber_deep_link_service.dart` | | `f81501712b74e6fcbecd2cef9f86b9420ab5be5842c5948efc71f03dc138fc3c` | `.pt+.com+.app` |
-| `deploy/fleaber_pt/stripe-success/index.html` | | `66f8164e896d74649b184fa852e811b6f603c0f86000811825bcda2dd6a0c2f0` | no 800ms Hub fallback |
-| APK | — | — | **No bake** |
-| Hub | — | — | **No bake** |
+| Artefacto | Versão / stamp | Notas |
+|---|---|---|
+| APK | **3170** | PROD-only dart-defines · install `a698f0de` |
+| Hub | **317-C1-E01** | OVH publish · preserve Caddy/Stripe bridges |
+| Edge | `create-payment-intent` + `create-live-tip-checkout` | PROD deploy after merge |
+| Apex | `deploy/fleaber_pt/stripe-{success,cancel}/` | no Hub soft-fallback |
 
 ## Backend
 
 | Item | Valor |
 |---|---|
-| Migrações aplicadas nesta fatia | nenhuma |
-| Edge publicadas | `create-payment-intent` + `create-live-tip-checkout` — **PROD deploy pending** (Windows after merge) |
+| Migrações | `20261210120000_c1_317_ghost_stock_bundle_quote_gate_batata.sql` · `20261210130000_c1_317_seller_review_rls_cancel_bump_batata.sql` (PROD CredMan) |
 | Drift guard | do not publish stubs; no stripe-webhook/refund/connect changes |
 
 ## Flags
 
-Stripe TEST · DPD comercial OFF · ship_by OFF · **NO-GO** · FIXED ≠ C3 PASS · never Supabase TEST
+Stripe TEST · DPD comercial OFF · ship_by OFF · **NO-GO** · **FIXED ≠ C3 PASS** · never Supabase TEST · ONE phone `a698f0de`
 
 ## Matriz
 
-G9 FIXED_CODE this PR · other E94 RED (stock/conjunto/reviews/Hub…) out of this slice
+13 Owner defects / 18 RED — per-defect BD / RT / UX on product (see `mission-317-validation-matrix.md` in store). Do **not** reopen G10 LM-01599 (PASS FIRME E94). G12 KEEP_AUTH_WALL.
 
 ## Findings abertos
 
-Edge deploy + apex publish on Windows; device matrix App vs Hub; C3 retest — FIXED ≠ C3 PASS
+Product validation + C3 retest required — FIXED_CODE alone is not PASS.
 
 ## Backups recuperáveis
 
-Git branch + store `internal/mission-317-stripe-slice.md` + `tool/reports/mission-317/`
+Git branch + PR merges · CredMan PROD · store `internal/mission-317-*` · ZIP `00-fleahub-zips/317-C1-E01.zip`

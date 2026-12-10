@@ -49,6 +49,19 @@ Stripe TEST · DPD comercial OFF · ship_by OFF · **NO-GO** · **FIXED ≠ C3 P
 
 Product validation + C3 retest required — FIXED_CODE alone is not PASS.
 
+## Hotfix — Hub GRAVADO black+spinner after #72 (2026-12-10 Europe/Lisbon)
+
+| Campo | Valor |
+|---|---|
+| Momento | **Início hotfix** (playback restore) |
+| Baseline tip | `c50d3bf` (merge #72 mux-player cover) |
+| Regression | Owner GRAVADO Hub: black stage + teal spinner · no image/sound · shot `owner-hub-player-black-spinner-20261210.png` |
+| Branch | `cursor/mission-317-hub-player-playback-481c` |
+| Fix | Restore pre-#72 `player.mux.com` iframe; remove `@mux/mux-player` CDN; keep exact 9:16 stage + light Scaffold |
+| Cover | Deferred — iframe cannot safely object-fit cover; FIXED_CODE playback ≠ content≈stage |
+| Hub republish | **Windows after merge** (not done in this cloud turn) |
+| Flags | NO-GO · FIXED ≠ C3 PASS · Stripe TEST · DPD OFF |
+
 ## Backups recuperáveis
 
 Git branch + PR merges · CredMan PROD · store `internal/mission-317-*` · ZIP `00-fleahub-zips/317-C1-E01.zip`

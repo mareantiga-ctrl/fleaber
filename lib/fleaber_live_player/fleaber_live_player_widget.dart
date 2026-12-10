@@ -6470,18 +6470,14 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                           ),
                           const SizedBox(width: gap),
                         ],
+                        // Exact 9:16 stage — video layer must *cover* this box
+                        // (web: mux-player --media-object-fit; not Mux iframe).
                         SizedBox(
                           width: videoW,
-                          child: Align(
-                            alignment: Alignment.center,
-                            child: SizedBox(
-                              width: videoW,
-                              height: videoH,
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(14),
-                                child: stack,
-                              ),
-                            ),
+                          height: videoH,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: stack,
                           ),
                         ),
                         if (widget.hubHideOverlaySideActions) ...[

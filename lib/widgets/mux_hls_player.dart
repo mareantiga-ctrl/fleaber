@@ -669,6 +669,7 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer>
             url: playUrl,
             isRecording: _activeIsRecording,
             fit: widget.fit,
+            muxLandscapePlayback: widget.muxLandscapePlayback,
             onRetry: _retry,
           ),
         ],

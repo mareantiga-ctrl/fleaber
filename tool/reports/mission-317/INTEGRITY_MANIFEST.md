@@ -17,7 +17,7 @@
 | Campo | Valor |
 |---|---|
 | Branch | `cursor/mission-317-chat-review-rls-80eb` |
-| Commit efectivo | `e5f1466` |
+| Commit efectivo | `bcf0856` (includes e5f1466 fix) |
 | Confirma tip master? | sim — branched from `7f9d43a` |
 | `git status` resumido | P1 slice files only |
 | Untracked relevantes | report + mig + App edits |

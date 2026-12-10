@@ -6,8 +6,15 @@ import 'package:web/web.dart' as web;
 import '/utils/mux_urls.dart';
 
 final Set<String> _registeredMuxWebViews = <String>{};
+bool _muxPlayerScriptRequested = false;
 
-/// Chrome/Edge no desktop não tocam HLS nativo — usa o player Mux (iframe).
+/// Chrome/Edge no desktop não tocam HLS nativo — Mux Player no DOM do Hub.
+///
+/// Mission 317 / LM-01592 reopen: `player.mux.com` iframe letterboxes the asset
+/// inside an already-correct 9:16 Flutter stage (Owner tiny centered inset ~
+/// 10–15% of the black column). Native uses [FittedBox]+[BoxFit.cover]; web
+/// must mirror that via `--media-object-fit` on `<mux-player>` — the cross-
+/// origin iframe cannot take that CSS.
 ///
 /// Gravado (`isRecording`): controlos Mux + pointer-events activos — o browser
 /// bloqueia autoplay com som (`muted=false`), e com `pointer-events: none` o
@@ -19,6 +26,7 @@ Widget buildMuxWebHlsPlayer({
   required String url,
   required bool isRecording,
   required BoxFit fit,
+  bool muxLandscapePlayback = false,
   VoidCallback? onRetry,
 }) {
   final playbackId = MuxUrls.playbackIdFromStreamUrl(url)?.trim() ?? '';
@@ -34,29 +42,67 @@ Widget buildMuxWebHlsPlayer({
     );
   }
 
+  _ensureMuxPlayerScript();
+
   final streamType = isRecording ? 'on-demand' : 'live';
   // Gravado: UI Mux + cliques. Live: overlay Flutter por cima.
   final interactive = isRecording;
-  final muted = true; // autoplay policy — unmute via controlos Mux no gravado
-  final controls = interactive;
-  final pointerEvents = interactive ? 'auto' : 'none';
+  final objectFit = switch (fit) {
+    BoxFit.contain || BoxFit.scaleDown || BoxFit.fitWidth => 'contain',
+    BoxFit.fill => 'fill',
+    _ => 'cover',
+  };
+  // Include fit in viewType so factory CSS matches the call site.
+  // muxLandscapePlayback reserved for viewType stability / future rotate.
   final viewType =
-      'fleaber-mux-$playbackId-$streamType-i${interactive ? 1 : 0}-m1-c${controls ? 1 : 0}';
+      'fleaber-muxplayer-$playbackId-$streamType-i${interactive ? 1 : 0}'
+      '-f$objectFit-l${muxLandscapePlayback ? 1 : 0}';
 
   if (!_registeredMuxWebViews.contains(viewType)) {
     _registeredMuxWebViews.add(viewType);
     // ignore: undefined_prefixed_name
     ui_web.platformViewRegistry.registerViewFactory(viewType, (int viewId) {
-      final iframe = web.HTMLIFrameElement()
-        ..src =
-            'https://player.mux.com/$playbackId?stream_type=$streamType&autoplay=true&muted=$muted&playsinline=true&controls=$controls'
+      // Root must declare width/height — Flutter web no longer sizes platform
+      // view contents for us (html-slots migration).
+      final root = web.HTMLDivElement()
         ..style.border = 'none'
         ..style.width = '100%'
         ..style.height = '100%'
-        ..style.pointerEvents = pointerEvents
-        ..allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture'
-        ..setAttribute('allowfullscreen', 'true');
-      return iframe;
+        ..style.position = 'relative'
+        ..style.overflow = 'hidden'
+        ..style.backgroundColor = '#000000'
+        ..style.margin = '0'
+        ..style.padding = '0';
+
+      final player = web.document.createElement('mux-player') as web.HTMLElement
+        ..setAttribute('playback-id', playbackId)
+        ..setAttribute('stream-type', streamType)
+        ..setAttribute('autoplay', '')
+        ..setAttribute('muted', '')
+        ..setAttribute('playsinline', '')
+        ..setAttribute('prefer-playback', 'mse');
+
+      if (!interactive) {
+        // Live: Flutter chrome owns gestures; hide Mux skin.
+        player.setAttribute('nohotkeys', '');
+        player.style.setProperty('--controls', 'none');
+        player.style.pointerEvents = 'none';
+      }
+
+      player.style
+        ..setProperty('width', '100%')
+        ..setProperty('height', '100%')
+        ..setProperty('max-width', '100%')
+        ..setProperty('max-height', '100%')
+        ..setProperty('display', 'block')
+        ..setProperty('position', 'absolute')
+        ..setProperty('inset', '0')
+        ..setProperty('background', '#000')
+        ..setProperty('--media-object-fit', objectFit)
+        ..setProperty('--media-object-position', 'center');
+
+      root.append(player);
+      return root;
     });
   }
 
@@ -66,4 +112,22 @@ Widget buildMuxWebHlsPlayer({
       child: HtmlElementView(viewType: viewType),
     ),
   );
+}
+
+void _ensureMuxPlayerScript() {
+  if (_muxPlayerScriptRequested) return;
+  _muxPlayerScriptRequested = true;
+  final existing = web.document.querySelector('script[data-fleaber-mux-player]');
+  if (existing != null) return;
+  try {
+    if (web.window.customElements.get('mux-player') != null) return;
+  } catch (_) {
+    // customElements may be unavailable in some embeds — still inject script.
+  }
+
+  final script = web.HTMLScriptElement()
+    ..src = 'https://cdn.jsdelivr.net/npm/@mux/mux-player@3'
+    ..setAttribute('defer', '')
+    ..setAttribute('data-fleaber-mux-player', '1');
+  web.document.head?.append(script);
 }

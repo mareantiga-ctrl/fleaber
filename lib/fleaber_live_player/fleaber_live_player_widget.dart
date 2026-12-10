@@ -5402,8 +5402,13 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       behavior: HitTestBehavior.deferToChild,
       child: Scaffold(
         key: scaffoldKey,
-        backgroundColor:
-            widget.hubExternalChat ? const Color(0xFF101518) : Colors.black,
+        // H03 / LM-01592: Hub desktop light shell must not bleed dark chrome
+        // around the 9:16 stage (Amplifies “tiny in black” after cover-fill).
+        backgroundColor: widget.hubLightShell
+            ? const Color(0xFFF0F4F6)
+            : (widget.hubExternalChat
+                ? const Color(0xFF101518)
+                : Colors.black),
         body: LayoutBuilder(
           builder: (context, constraints) {
             final maxW = constraints.maxWidth;
@@ -6470,18 +6475,14 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                           ),
                           const SizedBox(width: gap),
                         ],
+                        // Exact 9:16 stage — video layer must *cover* this box
+                        // (web: mux-player --media-object-fit; not Mux iframe).
                         SizedBox(
                           width: videoW,
-                          child: Align(
-                            alignment: Alignment.center,
-                            child: SizedBox(
-                              width: videoW,
-                              height: videoH,
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(14),
-                                child: stack,
-                              ),
-                            ),
+                          height: videoH,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: stack,
                           ),
                         ),
                         if (widget.hubHideOverlaySideActions) ...[

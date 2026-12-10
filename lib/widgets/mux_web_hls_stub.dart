@@ -5,6 +5,7 @@ Widget buildMuxWebHlsPlayer({
   required String url,
   required bool isRecording,
   required BoxFit fit,
+  bool muxLandscapePlayback = false,
   VoidCallback? onRetry,
 }) {
   return const SizedBox.expand();

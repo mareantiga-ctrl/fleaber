@@ -25,6 +25,9 @@ Future<OrderCancelApplyResult> applyOrderCancelAndRelist({
     throw Exception('Sem permissão.');
   }
 
+  // LM-01605: first click often races — BD already cancelled while UI still
+  // shows active. Treat already-cancelled as idempotent success (unless a
+  // Seguro refund is still required).
   if (orderIsCancelled(order.status)) {
     if (orderNeedsSeguroFleaberStripeRefund(
       status: order.status,
@@ -32,7 +35,8 @@ Future<OrderCancelApplyResult> applyOrderCancelAndRelist({
     )) {
       return requestSeguroFleaberStripeRefund(orderId: orderId);
     }
-    throw Exception('Esta encomenda já está cancelada.');
+    print('BATATA_CANCEL_RELIST already_cancelled idempotent order=$orderId');
+    return const OrderCancelApplyResult();
   }
 
   final needsStripeRefund = orderNeedsSeguroFleaberStripeRefund(

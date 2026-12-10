@@ -891,17 +891,29 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
   }
 
   /// Prioridade ao abrir chat do mesmo artigo com várias encomendas (CHAT-MULTI).
+  ///
+  /// LM-01604: paid/progressed siblings win over unpaid holds so seller chat
+  /// does not stay on «Aguarda pagamento» after a `pago` order exists.
   OrdersRow? _pickPreferredOrderForChat(Iterable<OrdersRow> rows) {
-    const priority = <String>[
-      'reserva_pendente',
-      'reservado',
-      'aguarda_confirmacao',
-      'pago',
+    const paidProgress = <String>[
       'enviado',
       'concluido',
+      'premio_rifa',
+      'pago',
+    ];
+    const unpaidHold = <String>[
+      'aguarda_confirmacao',
+      'reservado',
+      'reserva_pendente',
+      'pendente',
     ];
     final list = rows.toList();
-    for (final key in priority) {
+    for (final key in paidProgress) {
+      for (final o in list) {
+        if (normalizeOrderStatusKey(o.status) == key) return o;
+      }
+    }
+    for (final key in unpaidHold) {
       for (final o in list) {
         if (normalizeOrderStatusKey(o.status) == key) return o;
       }
@@ -1903,13 +1915,19 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
   Future<void> _touchChatLastMessage(String preview) async {
     final chatId = widget.chatId;
     if (chatId == null || chatId.isEmpty) return;
-    await ChatsTable().update(
-      data: {
-        'last_message': preview,
-        'last_message_time': DateTime.now().toUtc().toIso8601String(),
-      },
-      matchingRows: (rows) => rows.eqOrNull('id', chatId),
-    );
+    try {
+      await ChatsTable().update(
+        data: {
+          'last_message': preview,
+          'last_message_time': DateTime.now().toUtc().toIso8601String(),
+        },
+        matchingRows: (rows) => rows.eqOrNull('id', chatId),
+      );
+    } catch (e) {
+      // Allowlist / RLS residual must not fail the primary chat action
+      // (LM-01600 / LM-01605). DB cancel trigger also bumps inbox.
+      print('BATATA_CHAT_PREVIEW skip: $e');
+    }
   }
 
   void _scrollMessagesToBottom({bool animate = false}) {
@@ -2905,10 +2923,22 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
     setState(() => _cancelChatBusy = true);
     try {
       if (accept) {
-        final refundResult = await applyOrderCancelAndRelist(
-          orderId: orderId,
-          sellerUserId: currentUserUid,
+        // Re-read before mutate — LM-01605 race: BD may already be cancelado.
+        final freshRows = await OrdersTable().querySingleRow(
+          queryFn: (q) => q.eqOrNull('id', orderId),
         );
+        final fresh = freshRows.isNotEmpty ? freshRows.first : order;
+        OrderCancelApplyResult refundResult = const OrderCancelApplyResult();
+        if (!orderIsCancelled(fresh.status)) {
+          refundResult = await applyOrderCancelAndRelist(
+            orderId: orderId,
+            sellerUserId: currentUserUid,
+          );
+        } else {
+          print(
+            'BATATA_CANCEL_NEGOCIADO already_cancelled idempotent order=$orderId',
+          );
+        }
         print(
           'BATATA_CANCEL_NEGOCIADO aceite order=$orderId novo listing criado '
           'stripe_refund_ok=${refundResult.stripeRefundOk} '
@@ -3000,23 +3030,51 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
         );
       }
 
-      await ChatsTable().update(
-        data: {
-          'last_message': accept ? 'Compra cancelada' : 'Cancelamento recusado',
-          'last_message_time': DateTime.now().toUtc().toIso8601String(),
-        },
-        matchingRows: (rows) => rows.eqOrNull('id', chatId),
-      );
+      try {
+        await ChatsTable().update(
+          data: {
+            'last_message':
+                accept ? 'Compra cancelada' : 'Cancelamento recusado',
+            'last_message_time': DateTime.now().toUtc().toIso8601String(),
+          },
+          matchingRows: (rows) => rows.eqOrNull('id', chatId),
+        );
+      } catch (previewErr) {
+        // Preview guard residual: outcome message already written; DB trigger
+        // also bumps last_message_time on status→cancelado.
+        print('BATATA_CANCEL_NEGOCIADO preview skip: $previewErr');
+      }
 
       final pid = order.productId ?? '';
       await _loadOrderForChat(pid);
       if (!mounted) return;
       setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            accept
+                ? 'Compra cancelada.'
+                : 'Pedido de cancelamento recusado.',
+          ),
+        ),
+      );
     } catch (e) {
       print('BATATA_CANCEL_NEGOCIADO ERRO decisão: $e');
       if (!mounted) return;
+      final lower = e.toString().toLowerCase();
+      // Idempotent UX: BD already cancelled / duplicate outcome → soft OK.
+      if (lower.contains('já está cancelad') ||
+          lower.contains('ja esta cancelad') ||
+          lower.contains('already_cancelled') ||
+          lower.contains('já foi cancelad') ||
+          lower.contains('ja foi cancelad')) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Esta encomenda já foi cancelada.')),
+        );
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erro: $e')),
+        SnackBar(content: Text(_humanizeChatActionError(e))),
       );
     } finally {
       if (mounted) setState(() => _cancelChatBusy = false);
@@ -9561,7 +9619,12 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
                   ? 'Só podes avaliar depois da encomenda estar concluída.'
                   : raw.contains('review_order_unpaid')
                       ? 'Só podes avaliar encomendas com pagamento confirmado.'
-                      : 'Não foi possível enviar a avaliação. Tenta de novo.';
+                      : (raw.contains('42501') ||
+                              raw.contains('row-level security') ||
+                              raw.contains('violates row-level security'))
+                          ? 'Não foi possível enviar a avaliação (permissão). '
+                              'Se fores o vendedor, actualiza a app e tenta de novo.'
+                          : 'Não foi possível enviar a avaliação. Tenta de novo.';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(human)),
       );

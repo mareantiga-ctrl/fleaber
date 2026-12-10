@@ -203,13 +203,18 @@ Future<void> touchChatLastMessage({
   required String chatId,
   required String preview,
 }) async {
-  await ChatsTable().update(
-    data: {
-      'last_message': preview,
-      'last_message_time': DateTime.now().toUtc().toIso8601String(),
-    },
-    matchingRows: (rows) => rows.eqOrNull('id', chatId),
-  );
+  try {
+    await ChatsTable().update(
+      data: {
+        'last_message': preview,
+        'last_message_time': DateTime.now().toUtc().toIso8601String(),
+      },
+      matchingRows: (rows) => rows.eqOrNull('id', chatId),
+    );
+  } catch (e) {
+    // LM-01600/01605: preview allowlist miss must not fail cancel/accept.
+    print('BATATA_CHAT_PREVIEW skip chat=$chatId err=$e');
+  }
 }
 
 /// Vendedor recusa pedido de reserva pendente.
@@ -326,10 +331,15 @@ Future<void> batataBuyerCancelReservaPendente({
   final priorCsHint = prior.isEmpty
       ? ''
       : (prior.first.stripeCheckoutSessionId?.trim() ?? '');
-  final priorCs = await _cancelUnpaidClearCs(
-    orderId: orderId,
-    priorCsHint: priorCsHint,
-  );
+  // LM-01605: if BD already cancelled (double-tap / race), skip mutate.
+  final alreadyCancelled =
+      prior.isNotEmpty && orderIsCancelled(prior.first.status);
+  final priorCs = alreadyCancelled
+      ? priorCsHint
+      : await _cancelUnpaidClearCs(
+          orderId: orderId,
+          priorCsHint: priorCsHint,
+        );
   await assertOrderCancelled(orderId);
   if (priorCs.startsWith('cs_')) {
     // ignore: unawaited_futures
@@ -353,14 +363,17 @@ Future<void> batataBuyerCancelReservaPendente({
 
   // DE-312-21 / RT-A2-295-003: message + preview on the order's chat;
   // preview token must be allowlisted ('reserva cancelada').
-  await ChatMessagesTable().insert({
-    'sender_id': currentUserUid,
-    'receiver_id': sellerId,
-    'is_read': false,
-    'text': 'O comprador cancelou o pedido de reserva desta encomenda.',
-    'chat_id': cid,
-    'is_reservation': true,
-  });
+  // Idempotent: skip duplicate cancel notice when re-entering after race.
+  if (!alreadyCancelled) {
+    await ChatMessagesTable().insert({
+      'sender_id': currentUserUid,
+      'receiver_id': sellerId,
+      'is_read': false,
+      'text': 'O comprador cancelou o pedido de reserva desta encomenda.',
+      'chat_id': cid,
+      'is_reservation': true,
+    });
+  }
   await touchChatLastMessage(
     chatId: cid,
     preview: 'Reserva cancelada',

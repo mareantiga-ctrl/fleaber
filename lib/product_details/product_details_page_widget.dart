@@ -543,7 +543,7 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
     if (_blockingProductSync || product.isSold) return;
     if (_isOwnListing(product)) return;
     if (_sellerOnVacation) return;
-    // D17-F001: checkout exige autenticação — sem sheet de pagamento para guest.
+    // D17-F001 / G12 KEEP_AUTH_WALL — sem checkout para guest.
     if (currentUserUid.isEmpty) {
       if (!mounted) return;
       final returnTo = GoRouterState.of(context).uri.toString();
@@ -553,6 +553,28 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
     _showCheckoutSheet(
       product,
       overrideItemPriceEur: _agreedOfferPriceEur,
+    );
+  }
+
+  /// Owner Mission 317 — «Pedir conjunto» from PDP (App + Hub share this page).
+  void _onPedirConjunto(ProductsRow product) {
+    if (_blockingProductSync || product.isSold) return;
+    if (_isOwnListing(product) || _sellerOnVacation) return;
+    if (currentUserUid.isEmpty) {
+      if (!mounted) return;
+      final returnTo = GoRouterState.of(context).uri.toString();
+      HubActions.openLoginForReturn(context, returnTo: returnTo);
+      return;
+    }
+    final sellerId = (product.sellerId ?? '').trim();
+    final productId = (product.id ?? '').trim();
+    if (sellerId.isEmpty || productId.isEmpty) return;
+    context.pushNamed(
+      'CriarConjunto',
+      queryParameters: {
+        'sellerId': serializeParam(sellerId, ParamType.String),
+        'initialProductId': serializeParam(productId, ParamType.String),
+      }.withoutNulls,
     );
   }
 
@@ -2117,68 +2139,137 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
                           ),
                         ),
                       )
-                    : Row(
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Expanded(
-                            flex: 2,
-                            child: SizedBox(
-                              height: 48,
-                              child: OutlinedButton(
-                                onPressed: () => _onFazerProposta(p),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: _kTeal,
-                                  side: const BorderSide(
-                                      color: _kTeal, width: 1.5),
-                                  padding:
-                                      const EdgeInsets.symmetric(horizontal: 8),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: FleaberRadius.circularMd,
-                                  ),
-                                ),
-                                child: Text(
-                                  'Fazer proposta',
-                                  textAlign: TextAlign.center,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: GoogleFonts.inter(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
-                                    color: _kTeal,
+                          Row(
+                            children: [
+                              Expanded(
+                                flex: 2,
+                                child: SizedBox(
+                                  height: 48,
+                                  child: OutlinedButton(
+                                    onPressed: () => _onFazerProposta(p),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: _kTeal,
+                                      side: const BorderSide(
+                                          color: _kTeal, width: 1.5),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: FleaberRadius.circularMd,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Fazer proposta',
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.inter(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
+                                        color: _kTeal,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                flex: 3,
+                                child: SizedBox(
+                                  height: 48,
+                                  child: ElevatedButton(
+                                    onPressed: () => _onComprarAgora(p),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: _kTeal,
+                                      foregroundColor: Colors.white,
+                                      elevation: 0,
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: FleaberRadius.circularMd,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Comprar',
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.inter(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 14,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            flex: 3,
-                            child: SizedBox(
-                              height: 48,
-                              child: ElevatedButton(
-                                onPressed: () => _onComprarAgora(p),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: _kTeal,
-                                  foregroundColor: Colors.white,
-                                  elevation: 0,
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 8),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: FleaberRadius.circularMd,
-                                  ),
-                                ),
-                                child: Text(
-                                  'Comprar agora',
-                                  textAlign: TextAlign.center,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: GoogleFonts.inter(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 14,
-                                    color: Colors.white,
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: SizedBox(
+                                  height: 44,
+                                  child: OutlinedButton(
+                                    onPressed: () => _onPedirConjunto(p),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: _kTeal,
+                                      side: const BorderSide(
+                                          color: _kTeal, width: 1.5),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: FleaberRadius.circularMd,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Pedir conjunto',
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.inter(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
+                                        color: _kTeal,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: SizedBox(
+                                  height: 44,
+                                  child: OutlinedButton(
+                                    onPressed: () => _onContactar(p),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: _kTeal,
+                                      side: const BorderSide(
+                                          color: _kTeal, width: 1.5),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: FleaberRadius.circularMd,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Enviar mensagem',
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.inter(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
+                                        color: _kTeal,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       );
@@ -3929,8 +4020,9 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
                         ),
                       ),
                     ),
-                    // Espaço para «Contactar» subir acima da barra Comprar/Proposta.
-                    const SizedBox(height: 88),
+                    // Espaço para «Contactar» subir acima da barra
+                    // Comprar / Pedir conjunto / Proposta / Mensagem (2 filas).
+                    const SizedBox(height: 140),
                   ],
                 ],
               );

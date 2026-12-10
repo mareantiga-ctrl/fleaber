@@ -96,6 +96,9 @@ class _BundleProposalChatCardState extends State<BundleProposalChatCard> {
 
   bool get _quoteFlow => isQuoteBeforePayBundle(_bundle);
 
+  /// Mission 317: pay CTA only after seller sealed `quoted_at`.
+  bool get _readyToPay => bundleHasSealedQuoteReadyToPay(_bundle);
+
   bool get _isHistorical {
     if (_cancelled || _expired || _status == 'purchased') return true;
     if (_quoteFlow) return !(_pending || _awaitingPayment);
@@ -471,7 +474,17 @@ class _BundleProposalChatCardState extends State<BundleProposalChatCard> {
                     (_pending || _awaitingPayment) &&
                     imBuyer) ...[
                   const SizedBox(height: 12),
-                  if (_awaitingPayment)
+                  if (_pending)
+                    Text(
+                      'A aguardar confirmação dos portes',
+                      style: GoogleFonts.inter(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: const Color(0xFF57636C),
+                      ),
+                    ),
+                  if (_pending) const SizedBox(height: 8),
+                  if (_readyToPay)
                     FleaberPrimaryButton(
                       width: double.infinity,
                       label: 'Pagar',
@@ -507,7 +520,7 @@ class _BundleProposalChatCardState extends State<BundleProposalChatCard> {
                                 }
                               }),
                     ),
-                  if (_awaitingPayment) const SizedBox(height: 8),
+                  if (_readyToPay) const SizedBox(height: 8),
                   OutlinedButton(
                     onPressed: _busy
                         ? null

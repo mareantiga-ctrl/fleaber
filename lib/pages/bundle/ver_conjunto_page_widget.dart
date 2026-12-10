@@ -7,12 +7,12 @@ import '/backend/supabase/supabase.dart';
 import '/batata_bundle_actions.dart';
 import '/batata_bundle_discounts.dart';
 import '/flutter_flow/flutter_flow_util.dart';
+import '/hub/hub_actions.dart';
 import '/hub/widgets/fleahub_site_chrome.dart';
 import '/utils/fee_calculator.dart';
 import '/utils/fleaber_colors.dart';
 import '/utils/fleaber_h10_navigation.dart';
 import '/utils/fleaber_radius.dart';
-import '/utils/profile_shipping_requirements.dart';
 import '/widgets/batata_cached_image.dart';
 import '/widgets/bundle_product_qty_stepper.dart';
 import '/widgets/fleaber_primary_button.dart';
@@ -38,12 +38,20 @@ class VerConjuntoPageWidget extends StatefulWidget {
 
 class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
   bool _loading = true;
-  bool _buying = false;
+  bool _requestingBundle = false;
   bool _proposing = false;
   bool _sendingMessage = false;
   List<ProductsRow> _products = [];
   BundleDiscountTiers _tiers = const BundleDiscountTiers();
   BundleProductQuantities _quantities = {};
+
+  bool _ensureAuthForBundleAction() {
+    if (currentUserUid.isNotEmpty) return true;
+    // G12 KEEP_AUTH_WALL — registration required; guest buy deferred.
+    final returnTo = GoRouterState.of(context).uri.toString();
+    HubActions.openLoginForReturn(context, returnTo: returnTo);
+    return false;
+  }
 
   @override
   void initState() {
@@ -156,12 +164,7 @@ class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
       );
       return;
     }
-    if (currentUserUid.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Inicia sessão para enviar mensagem.')),
-      );
-      return;
-    }
+    if (!_ensureAuthForBundleAction()) return;
     setState(() => _sendingMessage = true);
     try {
       // Pedido novo → chat novo (forceNew em _persistBundleProposal).
@@ -194,65 +197,49 @@ class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
     }
   }
 
-  Future<void> _buyBundle() async {
-    if (!_canProceedBundle || _buying) return;
-    // C1-304: modal perfil/telemóvel antes do Stripe (não toast invalid_phone).
-    final ready = await ProfileShippingRequirements.ensureCheckoutReady(context);
-    if (!ready || !mounted) return;
-    setState(() => _buying = true);
+  /// Owner Mission 317 — «Pedir conjunto»: request without payment → portes wait.
+  Future<void> _pedirConjunto() async {
+    if (!_canProceedBundle || _requestingBundle) return;
+    if (!_ensureAuthForBundleAction()) return;
+    setState(() => _requestingBundle = true);
     try {
-      await payBundleNow(
+      final result = await createBundlePurchaseRequest(
         sellerId: widget.sellerId,
         products: _activeProducts,
-        tiers: _tiers,
         productQuantities: _activeQuantities,
       );
       if (!mounted) return;
+      final chatId = result['chat_id']?.toString();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Checkout aberto. Os artigos ficam vendidos após o pagamento.',
-          ),
+          content: Text('A aguardar confirmação dos portes'),
         ),
+      );
+      await openH10Conversation(
+        context,
+        otherUserId: widget.sellerId,
+        chatId: chatId,
+        productId: _activeProducts.first.id,
       );
     } catch (e) {
       if (!mounted) return;
-      final raw = e.toString().replaceFirst('Exception: ', '');
-      final lower = raw.toLowerCase();
-      if (lower.contains('invalid_phone') ||
-          lower.contains('invalid_line1') ||
-          lower.contains('invalid_city') ||
-          lower.contains('invalid_postal')) {
-        await ProfileShippingRequirements.ensureCheckoutReady(context);
-        return;
-      }
-      final human = lower.contains('missing checkout claim')
-          ? 'Não foi possível iniciar o pagamento do conjunto. '
-              'Toca «Comprar agora» outra vez. '
-              'Se continuar, cancela reservas pendentes em Encomendas.'
-          : (raw.length > 160
-              ? 'Não foi possível concluir a compra. Tenta de novo.'
-              : raw);
-      await showDialog<void>(
-        context: context,
-        builder: (dCtx) => AlertDialog(
-          title: const Text('Pagamento'),
-          content: Text(human),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.pop(dCtx),
-              child: const Text('OK'),
-            ),
-          ],
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            e.toString().replaceFirst('Exception: ', '').trim().isEmpty
+                ? 'Não foi possível pedir o conjunto.'
+                : e.toString().replaceFirst('Exception: ', ''),
+          ),
         ),
       );
     } finally {
-      if (mounted) setState(() => _buying = false);
+      if (mounted) setState(() => _requestingBundle = false);
     }
   }
 
   Future<void> _makeOffer() async {
     if (!_canProceedBundle || _proposing) return;
+    if (!_ensureAuthForBundleAction()) return;
     final totals = calculateBundleTotals(
       products: _activeProducts,
       tiers: _tiers,
@@ -277,7 +264,7 @@ class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
         'chat_id=${result['chat_id']}',
       );
       if (!mounted) return;
-      // Manter _proposing até sair do ecrã — evita «Comprar agora» em paralelo
+      // Manter _proposing até sair do ecrã — evita pedido paralelo
       // com a navegação H10 (corrida E85.4).
       try {
         await openH10Conversation(
@@ -647,8 +634,8 @@ class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
     required double grandTotal,
   }) {
     // Ordem alinhada ao Android: artigos → desconto (compra) → protecção → portes.
-    // «Enviar mensagem» = purchase_request ao preço de catálogo (desconto 0 no BD);
-    // o desconto do vendedor aplica-se em «Comprar agora» / proposta aceite.
+    // «Pedir conjunto» / «Enviar mensagem» = purchase_request (sem pagamento).
+    // Portes e total final só após confirmação do vendedor.
     return [
       _priceLine('Preço', formatEuros(totals.subtotal)),
       if (totals.discountEur > 0)
@@ -663,31 +650,36 @@ class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
       ),
       _priceLine('Custos de envio', formatEuros(shipping)),
       const Divider(height: 28),
-      _priceLine('Total', formatEuros(grandTotal), bold: true),
-      if (totals.discountEur > 0) ...[
-        const SizedBox(height: 8),
-        Text(
-          'O desconto aplica-se em «Comprar agora». '
-          '«Enviar mensagem» pede os artigos ao preço de catálogo '
-          '(${formatEuros(totals.subtotal)}), como na app.',
-          style: GoogleFonts.inter(
-            fontSize: 12,
-            height: 1.35,
-            color: const Color(0xFF57636C),
-          ),
+      _priceLine('Total estimado', formatEuros(grandTotal), bold: true),
+      const SizedBox(height: 8),
+      Text(
+        '«Pedir conjunto» envia o pedido sem pagar. '
+        'Ficas «A aguardar confirmação dos portes»; '
+        'só depois podes pagar. '
+        '${totals.discountEur > 0 ? 'Desconto de conjunto aplica-se na cotação. ' : ''}'
+        '«Enviar mensagem» também pede ao preço de catálogo '
+        '(${formatEuros(totals.subtotal)}).',
+        style: GoogleFonts.inter(
+          fontSize: 12,
+          height: 1.35,
+          color: const Color(0xFF57636C),
         ),
-      ],
+      ),
     ];
   }
 
   Widget _actionButtons() {
+    // Owner 317: Comprar (PDP single) | Pedir conjunto | Fazer proposta | Enviar mensagem.
+    // Ver conjunto: primary Pedir conjunto (no Stripe); secondary proposta + mensagem.
     return Column(
       children: [
         FleaberPrimaryButton(
           width: double.infinity,
-          label: 'Comprar agora',
-          loading: _buying,
-          onPressed: !_canProceedBundle || _buying ? null : _buyBundle,
+          label: 'Pedir conjunto',
+          loading: _requestingBundle,
+          onPressed: !_canProceedBundle || _requestingBundle
+              ? null
+              : _pedirConjunto,
         ),
         const SizedBox(height: 10),
         Row(
@@ -696,7 +688,9 @@ class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
               child: _secondaryButton(
                 label: 'Enviar mensagem',
                 semanticsLabel: 'Enviar mensagem ao vendedor',
-                onPressed: (!_canProceedBundle || _sendingMessage)
+                onPressed: (!_canProceedBundle ||
+                        _sendingMessage ||
+                        _requestingBundle)
                     ? null
                     : _openChat,
               ),
@@ -705,8 +699,11 @@ class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
             Expanded(
               child: _secondaryButton(
                 label: 'Fazer proposta',
-                onPressed:
-                    (!_canProceedBundle || _proposing) ? null : _makeOffer,
+                onPressed: (!_canProceedBundle ||
+                        _proposing ||
+                        _requestingBundle)
+                    ? null
+                    : _makeOffer,
               ),
             ),
           ],

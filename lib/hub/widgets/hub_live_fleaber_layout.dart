@@ -248,9 +248,10 @@ class _HubLiveFleaberLayoutState extends State<HubLiveFleaberLayout> {
       if (!mounted) return;
       // Silent empty must not clobber optimistic / prior non-empty preview.
       if (silent && rows.isEmpty && _reservations.isNotEmpty) {
+        final silentNeedsFb = claimResult?.needsFacebookLogin == true;
         if (claimResult != null) {
           setState(() {
-            _needsFacebookLogin = claimResult.needsFacebookLogin;
+            _needsFacebookLogin = silentNeedsFb;
           });
         }
         return;

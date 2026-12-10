@@ -17,7 +17,7 @@
 | Campo | Valor |
 |---|---|
 | Branch | `cursor/mission-317-stripe-return-2e95` |
-| Commit efectivo | (tip after this commit) |
+| Commit efectivo | `f98b017` |
 | Confirma tip `7f9d43a`? | sim — branched from latest `origin/master` |
 | `git status` resumido | G9 Stripe return structural (App deep-link allowlist, tip≡CPI, apex no Hub soft-fallback, settle-before-UI) |
 | Untracked relevantes | none intended |

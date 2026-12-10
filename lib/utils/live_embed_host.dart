@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '/backend/supabase/supabase.dart';
+
 /// Host neutro — liga camada embed (ex. FleaHub) ao saco real do live player.
 abstract final class LiveEmbedHost {
   static Future<void> Function()? _openBag;
   static String? _focusReservationRequestId;
   static final List<VoidCallback> _bagListeners = <VoidCallback>[];
+  /// Mission 317 / LM-01593 — optimistic preview rows for Hub layout/rail
+  /// (poll-only + notify-without-payload still showed «Ainda sem artigos…»).
+  static List<LiveReservationRequestsRow>? _optimisticBagRows;
 
   static void registerOpenBag(Future<void> Function() openBag) {
     _openBag = openBag;
@@ -30,7 +35,15 @@ abstract final class LiveEmbedHost {
     _bagListeners.remove(listener);
   }
 
-  static void notifyBagChanged() {
+  static List<LiveReservationRequestsRow>? peekOptimisticBagRows() =>
+      _optimisticBagRows;
+
+  static void notifyBagChanged({
+    List<LiveReservationRequestsRow>? rows,
+  }) {
+    if (rows != null) {
+      _optimisticBagRows = List<LiveReservationRequestsRow>.of(rows);
+    }
     for (final cb in List<VoidCallback>.of(_bagListeners)) {
       cb();
     }

@@ -1696,7 +1696,10 @@ class _PerfilWidgetState extends State<PerfilWidget> {
   }
 }
 
-/// Mission 316 / LM-01597 — Hub Conta: bound the «session sync» spinner.
+/// Mission 317 / LM-01597 — outer Hub gate for loggedIn ∧ uid-empty.
+/// Inner ContaDefinicoes timeouts alone still left this spinner forever when
+/// parent ListenableBuilder did not rebuild on uid hydrate (#52/#64 bounce).
+/// Keep [onReady] as [WidgetBuilder] (bake signature — Mission 316 #66).
 class _HubAccountSessionSyncGate extends StatefulWidget {
   const _HubAccountSessionSyncGate({required this.onReady});
 
@@ -1711,19 +1714,44 @@ class _HubAccountSessionSyncGateState extends State<_HubAccountSessionSyncGate> 
   static const _timeout = Duration(seconds: 8);
   bool _timedOut = false;
   Timer? _timer;
+  Timer? _uidPoll;
+  StreamSubscription<dynamic>? _authSub;
 
   @override
   void initState() {
     super.initState();
+    AppStateNotifier.instance.addListener(_onSessionTick);
+    _authSub = SupaFlow.client.auth.onAuthStateChange.listen((_) {
+      _onSessionTick();
+    });
+    // Poll: uid can hydrate without an AppStateNotifier notify.
+    _uidPoll = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      _onSessionTick();
+    });
     _timer = Timer(_timeout, () {
       if (!mounted) return;
+      _uidPoll?.cancel();
       setState(() => _timedOut = true);
     });
   }
 
+  void _onSessionTick() {
+    if (!mounted) return;
+    if (currentUserUid.isNotEmpty) {
+      _uidPoll?.cancel();
+      _timer?.cancel();
+      setState(() {});
+    } else if (_timedOut) {
+      setState(() {});
+    }
+  }
+
   @override
   void dispose() {
+    AppStateNotifier.instance.removeListener(_onSessionTick);
+    _authSub?.cancel();
     _timer?.cancel();
+    _uidPoll?.cancel();
     super.dispose();
   }
 

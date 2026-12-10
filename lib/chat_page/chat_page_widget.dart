@@ -2420,6 +2420,19 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
     if (st != 'aguarda_confirmacao' && st != 'reservado') {
       return;
     }
+    // LM-01603 defense: never flip Seguro / in-app to pago via this CTA.
+    if (!_sellerCanConfirmDirectMoneyReceived(order)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Confirmação de dinheiro só para pagamentos diretos '
+            '(MB WAY/transferência).',
+          ),
+        ),
+      );
+      return;
+    }
 
     setState(() => _reservationChatBusy = true);
     try {
@@ -3851,10 +3864,9 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
         oid != null && o?.id != null && oid == o!.id;
     final imBuyer = o?.buyerId == currentUserUid;
     final imSeller = matchesOrder && o!.sellerId == currentUserUid;
-    final sellerSt = normalizeOrderStatusKey(o?.status);
-    // Vendedor pode confirmar dinheiro sem prova prévia do comprador.
-    final sellerCanConfirm = imSeller &&
-        (sellerSt == 'aguarda_confirmacao' || sellerSt == 'reservado');
+    // LM-01603: only direct/out-of-app pay — never Seguro pago / in-app.
+    final sellerCanConfirm =
+        imSeller && o != null && _sellerCanConfirmDirectMoneyReceived(o);
 
     return Padding(
       padding: const EdgeInsets.symmetric(
@@ -5266,6 +5278,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
                         ),
                       ),
                     ),
+                    if (_sellerCanConfirmDirectMoneyReceived(o)) ...[
                     const SizedBox(width: 6),
                     Expanded(
                       child: FleaberPrimaryButton(
@@ -5283,16 +5296,15 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
                         onPressed: _reservationChatBusy
                             ? null
                             : () {
-                                if (st == 'aguarda_confirmacao' ||
-                                    st == 'reservado') {
+                                if (_sellerCanConfirmDirectMoneyReceived(o)) {
                                   _confirmSellerMoneyReceivedWithDialog();
                                 } else {
                                   if (!mounted) return;
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     const SnackBar(
                                       content: Text(
-                                        'Só podes confirmar quando o pedido '
-                                        'estiver a aguardar pagamento.',
+                                        'Só podes confirmar receção em '
+                                        'pagamentos diretos (MB WAY/transferência).',
                                       ),
                                     ),
                                   );
@@ -5300,6 +5312,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
                               },
                       ),
                     ),
+                    ],
                   ],
                 ),
               ],
@@ -5746,6 +5759,9 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
     final awaitingConfirm = bundleOrdersAwaitingSellerPaymentConfirm(orders);
     final primary = _bundlePrimaryReservationOrder ?? orders.first;
     final st = normalizeOrderStatusKey(primary.status);
+    final canConfirmMoney = awaitingConfirm ||
+        _sellerCanConfirmDirectMoneyReceived(primary) ||
+        bundleOrdersDirectPaymentPending(orders);
     if (!awaitingConfirm &&
         st != 'reservado' &&
         st != 'aguarda_confirmacao') {
@@ -5814,7 +5830,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
                   ),
                 ),
               ],
-              if (showPaymentCountdown || awaitingConfirm)
+              if (showPaymentCountdown || canConfirmMoney)
                 const SizedBox(height: 8),
               Row(
                 children: [
@@ -5847,29 +5863,27 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
                       ),
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: FleaberPrimaryButton(
-                      width: double.infinity,
-                      label: 'Confirmar Receção de Dinheiro',
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 8,
+                  if (canConfirmMoney) ...[
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: FleaberPrimaryButton(
+                        width: double.infinity,
+                        label: 'Confirmar Receção de Dinheiro',
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 8,
+                        ),
+                        height: null,
+                        onPressed: _reservationChatBusy
+                            ? null
+                            : _confirmSellerMoneyReceivedWithDialog,
                       ),
-                      height: null,
-                      onPressed: _reservationChatBusy
-                          ? null
-                          : () {
-                              // Vendedor confirma que recebeu o dinheiro — não
-                              // exige prova prévia do comprador.
-                              _confirmSellerMoneyReceivedWithDialog();
-                            },
                     ),
-                  ),
+                  ],
                 ],
               ),
             ],
@@ -8351,8 +8365,19 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
   }
 
   bool _isDirectReservationOrder(OrdersRow order) =>
-      order.isReservation == true &&
-      (order.paymentMethod ?? '').toLowerCase().contains('direto');
+      orderIsDirectOutOfAppPayment(order.paymentMethod) ||
+      (order.isReservation == true &&
+          (order.paymentMethod ?? '').toLowerCase().contains('direto'));
+
+  /// LM-01603 — «Confirmar Receção de Dinheiro» only for direct/out-of-app pay
+  /// awaiting seller confirm. Never on Seguro Fleaber / in-app / empty method.
+  bool _sellerCanConfirmDirectMoneyReceived(OrdersRow? order) {
+    if (order == null || order.sellerId != currentUserUid) return false;
+    final st = normalizeOrderStatusKey(order.status);
+    if (st != 'reservado' && st != 'aguarda_confirmacao') return false;
+    if (orderIsSeguroFleaberPayment(order.paymentMethod)) return false;
+    return orderIsDirectOutOfAppPayment(order.paymentMethod);
+  }
 
   DateTime? _bundlePurchaseAnchorTime() {
     final messages = _lastChatMessagesForMerge;
@@ -9868,42 +9893,28 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: FleaberPrimaryButton(
-                            width: double.infinity,
-                            label: 'Confirmar Receção de Dinheiro',
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            borderRadius: 10,
-                            height: null,
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 12,
-                              horizontal: 8,
+                        if (_sellerCanConfirmDirectMoneyReceived(order)) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: FleaberPrimaryButton(
+                              width: double.infinity,
+                              label: 'Confirmar Receção de Dinheiro',
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              borderRadius: 10,
+                              height: null,
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 12,
+                                horizontal: 8,
+                              ),
+                              onPressed: _reservationChatBusy
+                                  ? null
+                                  : _confirmSellerMoneyReceivedWithDialog,
                             ),
-                            onPressed: _reservationChatBusy
-                                ? null
-                                : () {
-                                    if (status == 'aguarda_confirmacao' ||
-                                        status == 'reservado') {
-                                      _confirmSellerMoneyReceivedWithDialog();
-                                    } else {
-                                      if (!mounted) return;
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                            'Só podes confirmar quando o pedido '
-                                            'estiver a aguardar pagamento.',
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                  },
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ],

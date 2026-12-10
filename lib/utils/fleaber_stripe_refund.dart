@@ -33,15 +33,21 @@ class OrderCancelApplyResult {
 bool orderIsSeguroFleaberPayment(String? paymentMethod) {
   final pm = (paymentMethod ?? '').trim().toLowerCase();
   if (pm.isEmpty) return false;
-  if (pm.contains('direto') ||
-      pm.contains('mb way') ||
-      pm.contains('mbway') ||
-      pm.contains('transfer')) {
-    return false;
-  }
+  if (orderIsDirectOutOfAppPayment(paymentMethod)) return false;
   return pm.contains('pagamento na app') ||
       pm.contains('seguro fleaber') ||
       pm.contains('stripe');
+}
+
+/// LM-01603 — MB WAY / transferência / «pagamento direto» fora da app.
+/// Empty / Seguro / in-app → false (no «Confirmar Receção de Dinheiro»).
+bool orderIsDirectOutOfAppPayment(String? paymentMethod) {
+  final pm = (paymentMethod ?? '').trim().toLowerCase();
+  if (pm.isEmpty) return false;
+  return pm.contains('direto') ||
+      pm.contains('mb way') ||
+      pm.contains('mbway') ||
+      pm.contains('transfer');
 }
 
 Map<String, dynamic>? _asStringKeyMap(Object? data) {

@@ -6475,8 +6475,9 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                           ),
                           const SizedBox(width: gap),
                         ],
-                        // Exact 9:16 stage — video layer must *cover* this box
-                        // (web: mux-player --media-object-fit; not Mux iframe).
+                        // Exact 9:16 stage (H03). Web playback restored to
+                        // player.mux.com iframe after #72 mux-player blackout;
+                        // cover-fill deferred until a controllable path plays.
                         SizedBox(
                           width: videoW,
                           height: videoH,

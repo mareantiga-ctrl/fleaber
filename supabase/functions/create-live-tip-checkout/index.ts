@@ -1,5 +1,6 @@
 import { buildCorsHeaders } from "../_shared/cors.ts";
 import { checkAnonRate } from "../_shared/anon_rate.ts";
+import { sanitizeWebReturnOrigin } from "../_shared/web_return.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import Stripe from "https://esm.sh/stripe@16.12.0?target=deno";
 
@@ -45,44 +46,108 @@ function fleaberDeepLinkUrl(
     sellerId?: string;
   },
 ) {
-  return `fleaber://fleaber.com/stripe-success?${stripeReturnQuery(sessionId, options).toString()}`;
+  // Align with create-payment-intent: emit fleaber.pt (App allowlist accepts .pt+.com+.app).
+  return `fleaber://fleaber.pt/stripe-success?${stripeReturnQuery(sessionId, options).toString()}`;
 }
 
+/** Apex https://fleaber.pt → Hub SPA path (same contract as CPI). */
+function normalizeWebStripeSuccessBase(origin: string): string {
+  const raw = origin.trim().replace(/\/$/, "");
+  if (!raw) return raw;
+  try {
+    const u = new URL(raw.includes("://") ? raw.split("#")[0]! : `https://${raw}`);
+    const host = u.hostname.toLowerCase();
+    if (
+      (host === "fleaber.pt" || host === "www.fleaber.pt") &&
+      !u.pathname.includes("/fleahub")
+    ) {
+      return `${u.origin}/fleahub/#`;
+    }
+  } catch {
+    /* keep */
+  }
+  return raw;
+}
+
+function htmlResponse(
+  title: string,
+  message: string,
+  options?: { appUrl?: string; status?: number; autoOpenApp?: boolean },
+) {
+  const appUrl = options?.appUrl ?? "fleaber://fleaber.pt/";
+  const esc = (s: string) =>
+    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  const safeTitle = esc(title);
+  const safeMessage = esc(message);
+  const safeAppUrl = appUrl.replace(/"/g, "%22");
+  const autoOpenScript = options?.autoOpenApp === true
+    ? `<script>window.setTimeout(function(){ window.location.href = "${safeAppUrl}"; }, 250);</script>`
+    : "";
+  const html =
+    `<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fleaber</title>${autoOpenScript}</head>` +
+    `<body style="margin:0;background:#F1F4F8;font-family:Arial,sans-serif;color:#101518;">` +
+    `<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;">` +
+    `<div style="width:100%;max-width:420px;background:#fff;border-radius:18px;padding:24px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.08);">` +
+    `<h1 style="margin:0 0 10px;color:#007782;font-size:28px;">${safeTitle}</h1>` +
+    `<p style="margin:0 0 18px;line-height:1.45;color:#57636C;">${safeMessage}</p>` +
+    `<a href="${safeAppUrl}" style="display:block;background:#007782;color:white;text-decoration:none;padding:14px 16px;border-radius:12px;font-weight:700;">Voltar &agrave; app Fleaber</a>` +
+    `<p style="margin:14px 0 0;color:#7A858C;font-size:12px;">Se a app n&atilde;o abrir, volta manualmente &agrave; Fleaber.</p>` +
+    `</div></div></body></html>`;
+  const headers = new Headers(corsHeaders);
+  headers.delete("Content-Type");
+  headers.delete("content-type");
+  headers.set("Content-Type", "text/html; charset=utf-8");
+  headers.set("Cache-Control", "no-store");
+  headers.delete("X-Content-Type-Options");
+  return new Response(html, {
+    status: options?.status ?? 200,
+    headers,
+  });
+}
+
+/** Browser-facing settle messages: HTML, never bare text/plain. */
 function textResponse(message: string, status = 200) {
-  return new Response(message, {
+  return htmlResponse("Fleaber", message, {
     status,
-    headers: {
-      ...corsHeaders,
-      "Content-Type": "text/plain; charset=utf-8",
-      "Cache-Control": "no-store",
-    },
+    appUrl: "fleaber://fleaber.pt/",
+    autoOpenApp: false,
   });
 }
 
-function intentRedirectResponse(appUrl: string) {
-  return new Response(null, {
-    status: 303,
-    headers: {
-      ...corsHeaders,
-      "Location": appUrl,
-      "Cache-Control": "no-store",
-    },
-  });
-}
-
-function androidIntentUrl(
+/** Mission 317 G9: Hub only when session set web_return_origin; else App deep-link. */
+function tipPaidReturnResponse(
   sessionId: string,
-  options: {
+  returnOptions: {
     liveId?: string;
     playbackId?: string;
     isLive?: string;
     sellerId?: string;
   },
+  sessionMetadata?: Record<string, string> | null,
 ) {
-  const deepLinkPath =
-    `fleaber.com/stripe-success?${stripeReturnQuery(sessionId, options).toString()}`;
-  const fallback = encodeURIComponent("https://fleaber.app");
-  return `intent://${deepLinkPath}#Intent;scheme=fleaber;package=pt.fleaber.app;S.browser_fallback_url=${fallback};end`;
+  const webReturnOrigin = normalizeWebStripeSuccessBase(
+    sanitizeWebReturnOrigin(sessionMetadata?.web_return_origin ?? "") ?? "",
+  );
+  if (webReturnOrigin) {
+    const base = webReturnOrigin.replace(/\/$/, "");
+    const webReturn =
+      `${base}/stripe-success?${stripeReturnQuery(sessionId, returnOptions).toString()}`;
+    return new Response(null, {
+      status: 303,
+      headers: {
+        ...corsHeaders,
+        Location: webReturn,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+  const deep = fleaberDeepLinkUrl(sessionId, returnOptions);
+  return htmlResponse(
+    "Pagamento recebido",
+    "A gorjeta foi confirmada. Se a app não abrir sozinha, toca no botão abaixo.",
+    { appUrl: deep, autoOpenApp: true },
+  );
 }
 
 /** Human-readable error (never "[object Object]"). */
@@ -233,27 +298,26 @@ Deno.serve(async (req) => {
 
       const paid = session.payment_status === "paid";
       if (paid && settleError.length === 0) {
-        const webAppUrl = (
-          Deno.env.get("FLEABER_WEB_APP_URL") ??
-          session.metadata?.web_return_origin ??
-          ""
-        ).trim();
-        if (webAppUrl.length > 0) {
-          const webReturn =
-            `${webAppUrl.replace(/\/$/, "")}/stripe-success?${stripeReturnQuery(sessionId, returnOptions).toString()}`;
-          return intentRedirectResponse(webReturn);
-        }
-        return intentRedirectResponse(
-          androidIntentUrl(sessionId, returnOptions),
+        return tipPaidReturnResponse(
+          sessionId,
+          returnOptions,
+          session.metadata as Record<string, string> | null,
         );
       }
       if (paid && settleError.length > 0) {
-        return textResponse(
-          `PAGAMENTO RECEBIDO\n\nErro ao registar gorjeta:\n${settleError}\n\nVolta à app Fleaber.`,
+        return htmlResponse(
+          "Pagamento recebido",
+          `Erro ao registar gorjeta: ${settleError}. Volta à app Fleaber.`,
+          {
+            status: 500,
+            appUrl: fleaberDeepLinkUrl(sessionId, returnOptions),
+            autoOpenApp: true,
+          },
         );
       }
       return textResponse(
         "Pagamento ainda não confirmado. Se já pagaste, aguarda alguns segundos e volta à app Fleaber.",
+        402,
       );
     }
 
@@ -304,7 +368,9 @@ Deno.serve(async (req) => {
     const message = body.message?.trim() || null;
     const playbackId = body.playback_id?.trim() || "";
     const isLive = body.is_live === false ? "false" : "true";
-    const webReturnOrigin = body.web_return_origin?.trim() || "";
+    // Only persist allowlisted Hub origin — never invent Hub from env for App tips.
+    const webReturnOrigin =
+      sanitizeWebReturnOrigin(body.web_return_origin) ?? "";
 
     let tipId = body.tip_id?.trim();
     if (!tipId) {

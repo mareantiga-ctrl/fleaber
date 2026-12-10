@@ -62,6 +62,18 @@ Product validation + C3 retest required — FIXED_CODE alone is not PASS.
 | Hub republish | **Windows after merge** (not done in this cloud turn) |
 | Flags | NO-GO · FIXED ≠ C3 PASS · Stripe TEST · DPD OFF |
 
+## Cover-fill — first-party `<video>` after Owner tiny correction (2026-12-10 Europe/Lisbon)
+
+| Campo | Valor |
+|---|---|
+| Momento | **Antes da publicação E06** (código PR) |
+| Baseline tip | `ed4b8de` (merge #73 iframe restore / Hub 317-C1-E05) |
+| Owner correction | GRAVADO **plays** (image+sound) but **tiny letterbox** — LM-01592 class, not blackout-primary |
+| Branch | `cursor/mission-317-hub-cover-hls-32c2` |
+| Fix | First-party `<video>` + `object-fit: cover` (MP4 gravado → hls.js → iframe fallback); **no** `@mux/mux-player` |
+| Hub republish | **Windows after merge** → stamp `317-C1-E06` |
+| Flags | NO-GO · FIXED ≠ C3 PASS · Stripe TEST · DPD OFF |
+
 ## Backups recuperáveis
 
-Git branch + PR merges · CredMan PROD · store `internal/mission-317-*` · ZIP `00-fleahub-zips/317-C1-E01.zip`
+Git branch + PR merges · CredMan PROD · store `internal/mission-317-*` · ZIP `00-fleahub-zips/317-C1-E05.zip` (archive on E06)

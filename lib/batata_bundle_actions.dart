@@ -422,7 +422,13 @@ double bundleCheckoutGrandTotalEur(
 }
 
 bool bundlePaymentMethodIsDirect(String? paymentMethod) {
-  return (paymentMethod ?? '').toLowerCase().contains('direto');
+  // Align with orderIsDirectOutOfAppPayment (LM-01603) — not «direto» alone.
+  final pm = (paymentMethod ?? '').toLowerCase();
+  if (pm.isEmpty) return false;
+  return pm.contains('direto') ||
+      pm.contains('mb way') ||
+      pm.contains('mbway') ||
+      pm.contains('transfer');
 }
 
 bool bundleOrdersAwaitingCheckoutChoice(List<OrdersRow> orders) {
@@ -645,9 +651,12 @@ bool bundleAllOrdersPaidOrBeyond(List<OrdersRow> orders) {
 
 bool bundleOrdersAwaitingSellerPaymentConfirm(List<OrdersRow> orders) {
   if (orders.length < 2) return false;
-  return orders.any(
-    (o) => normalizeOrderStatusKey(o.status) == 'aguarda_confirmacao',
-  );
+  return orders.any((o) {
+    final st = normalizeOrderStatusKey(o.status);
+    if (st != 'aguarda_confirmacao') return false;
+    // LM-01603: never treat Seguro / in-app as seller money-confirm.
+    return bundlePaymentMethodIsDirect(o.paymentMethod);
+  });
 }
 
 bool bundleUsesCarrierShipping(List<OrdersRow> orders) {
@@ -717,7 +726,9 @@ Future<void> confirmSellerBundleDirectPayment({
 
   final awaiting = orders.where((o) {
     final s = normalizeOrderStatusKey(o.status);
-    return s == 'aguarda_confirmacao' || s == 'reservado';
+    if (s != 'aguarda_confirmacao' && s != 'reservado') return false;
+    // LM-01603: skip Seguro / in-app lines.
+    return bundlePaymentMethodIsDirect(o.paymentMethod);
   }).toList();
   if (awaiting.isEmpty) {
     throw Exception('Não há pagamentos deste conjunto a confirmar.');

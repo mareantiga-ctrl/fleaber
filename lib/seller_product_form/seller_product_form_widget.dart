@@ -103,6 +103,7 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
   bool _loadingExisting = false;
   int _formStep = 0;
   late final TextEditingController _quantityController;
+  late final TextEditingController _shippingWeightKgController;
   int _quantity = 1;
   List<String> _existingImageUrls = const [];
   String? _editingProductId;
@@ -153,8 +154,22 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
       if (_shippingWeightBand == null) {
         missing.add('Escalão de peso (envio DPD)');
       }
+      // LM-01606 — true kg (G14 band gate stays required).
+      final kg = _parseShippingWeightKg();
+      if (kg == null || kg <= 0) {
+        missing.add('Peso (kg)');
+      } else if (_shippingWeightBand != null &&
+          FleaberDpdWeightBand.fromKg(kg) != _shippingWeightBand) {
+        missing.add('Peso (kg) dentro do escalão seleccionado');
+      }
     }
     return missing;
+  }
+
+  double? _parseShippingWeightKg() {
+    final raw = _shippingWeightKgController.text.trim().replaceAll(',', '.');
+    if (raw.isEmpty) return null;
+    return double.tryParse(raw);
   }
 
   Map<String, dynamic> _shippingWeightFields() {
@@ -165,11 +180,40 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
         'shipping_weight_kg': null,
       };
     }
+    final parsed = _parseShippingWeightKg();
+    // Prefer real kg; fall back to band ceiling only if field empty (legacy).
+    final kg = (parsed != null && parsed > 0)
+        ? math.min(parsed, kFleaberDpdMaxKg)
+        : band.maxKg;
+    final effectiveBand = FleaberDpdWeightBand.fromKg(kg) ?? band;
     return <String, dynamic>{
-      'shipping_weight_band': band.code,
-      // Conservador: teto do escalão (checkout agrega por band/kg).
-      'shipping_weight_kg': band.maxKg,
+      'shipping_weight_band': effectiveBand.code,
+      'shipping_weight_kg': kg,
     };
+  }
+
+  void _onShippingWeightKgChanged(String raw) {
+    final kg = double.tryParse(raw.trim().replaceAll(',', '.'));
+    if (kg == null || kg <= 0) return;
+    final band = FleaberDpdWeightBand.fromKg(kg);
+    if (band != null && band != _shippingWeightBand) {
+      safeSetState(() => _shippingWeightBand = band);
+    }
+  }
+
+  void _onShippingWeightBandChanged(FleaberDpdWeightBand? band) {
+    safeSetState(() {
+      _shippingWeightBand = band;
+      if (band == null) return;
+      final kg = _parseShippingWeightKg();
+      // Keep typed kg when it still fits; otherwise seed mid/ceiling hint.
+      if (kg == null || FleaberDpdWeightBand.fromKg(kg) != band) {
+        final hint = band == FleaberDpdWeightBand.upTo3
+            ? '1'
+            : (band == FleaberDpdWeightBand.from3To6 ? '4' : '7');
+        _shippingWeightKgController.text = hint;
+      }
+    });
   }
 
   void _showMissingFieldsSnack(List<String> missing) {
@@ -586,6 +630,7 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
     _model.descriptionTextController ??= TextEditingController();
     _model.descriptionFocusNode ??= FocusNode();
     _quantityController = TextEditingController(text: '1');
+    _shippingWeightKgController = TextEditingController();
     _editingProductId = widget.editProductId?.trim();
     if (_editingProductId != null && _editingProductId!.isNotEmpty) {
       unawaited(_loadExistingProduct(_editingProductId!));
@@ -621,6 +666,13 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
               (p.shippingWeightKg != null && p.shippingWeightKg! > 0
                   ? FleaberDpdWeightBand.fromKg(p.shippingWeightKg!)
                   : null);
+      if (p.shippingWeightKg != null && p.shippingWeightKg! > 0) {
+        _shippingWeightKgController.text =
+            p.shippingWeightKg!.toString().replaceAll('.', ',');
+      } else if (_shippingWeightBand != null) {
+        _shippingWeightKgController.text =
+            _shippingWeightBand!.maxKg.toString().replaceAll('.', ',');
+      }
       _existingImageUrls = List<String>.from(p.imageUrls);
       if (mounted) setState(() {});
     } catch (_) {
@@ -632,6 +684,7 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
   @override
   void dispose() {
     _quantityController.dispose();
+    _shippingWeightKgController.dispose();
     _model.dispose();
     super.dispose();
   }
@@ -1038,8 +1091,30 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
                       ),
                     ),
                   ],
-                  onChanged: (v) =>
-                      safeSetState(() => _shippingWeightBand = v),
+                  onChanged: _onShippingWeightBandChanged,
+                ),
+                const SizedBox(height: 14),
+                // LM-01606 — true kg (band gate G14 stays).
+                TextField(
+                  controller: _shippingWeightKgController,
+                  style: GoogleFonts.inter(color: _kBatataText),
+                  cursorColor: _kTeal,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(
+                      RegExp(r'[0-9.,]'),
+                    ),
+                  ],
+                  onChanged: _onShippingWeightKgChanged,
+                  decoration: _fieldDecoration(
+                    'Peso (kg)',
+                    hint: 'Ex.: 1,2',
+                    helperText:
+                        'Peso real do artigo (até ${kFleaberDpdMaxKg.toStringAsFixed(0)} kg). '
+                        'O escalão actualiza-se automaticamente.',
+                  ),
                 ),
                 const SizedBox(height: 18),
               ],

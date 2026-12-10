@@ -78,6 +78,12 @@ class _HubLiveFleaberLayoutState extends State<HubLiveFleaberLayout> {
       HubReservationSummary.fromRows(_reservations);
 
   void _onPlayerBagChanged() {
+    // Mission 317 / LM-01593: apply optimistic rows immediately — do not wait
+    // for a silent poll that can still return empty under RLS lag.
+    final opt = LiveEmbedHost.peekOptimisticBagRows();
+    if (opt != null && opt.isNotEmpty && mounted) {
+      setState(() => _reservations = opt);
+    }
     unawaited(_reloadReservations(silent: true));
   }
 
@@ -208,26 +214,47 @@ class _HubLiveFleaberLayoutState extends State<HubLiveFleaberLayout> {
           force: true,
         );
       }
-      // Mission 316 / LM-01593: same seller-bag reader as the player preview
+      // Mission 317 / LM-01593: same seller-bag reader as the player preview
       // (live_id-only query missed omnichannel / lagged vs Abrir saco).
       final sellerId = widget.bundle.profile.id.trim();
-      final List<LiveReservationRequestsRow> rows;
+      final List<LiveReservationRequestsRow> fetched;
       if (sellerId.isNotEmpty) {
-        rows = await LiveReservationQueueService().sellerBagDisplayRequests(
+        fetched = await LiveReservationQueueService().sellerBagDisplayRequests(
           sellerId: sellerId,
           buyerId: currentUserUid,
           limit: 30,
         );
       } else {
-        rows = await LiveReservationRequestsTable().queryRows(
-          queryFn: (q) => q
-              .eqOrNull('live_id', liveId)
-              .eqOrNull('buyer_id', currentUserUid)
-              .order('created_at', ascending: false),
+        fetched = await LiveReservationQueueService().liveBagDisplayRequests(
+          liveId: liveId,
+          buyerId: currentUserUid,
           limit: 30,
         );
       }
+      final rows = fetched
+          .where((r) {
+            final st = (r.status ?? '').trim();
+            if (LiveReservationQueueService.isBuyerCancelledReservation(
+              status: st,
+              notes: r.notes,
+            )) {
+              return false;
+            }
+            return st == 'pending' ||
+                st == 'accepted' ||
+                st == 'converted';
+          })
+          .toList();
       if (!mounted) return;
+      // Silent empty must not clobber optimistic / prior non-empty preview.
+      if (silent && rows.isEmpty && _reservations.isNotEmpty) {
+        if (claimResult != null) {
+          setState(() {
+            _needsFacebookLogin = claimResult.needsFacebookLogin;
+          });
+        }
+        return;
+      }
       final needsFb = claimResult?.needsFacebookLogin == true;
       setState(() {
         _reservations = rows;
@@ -953,9 +980,9 @@ class _HubLiveFleaberLayoutState extends State<HubLiveFleaberLayout> {
           pageW * 0.98,
         );
         final twoColMp = pageW >= 1280;
-        // Mission 316 / LM-01592: give the player stage more width — seller
-        // chrome soft-min 168 (was 210) so height-first 9:16 can grow.
-        final sellerMin = pageW < 1400 ? 168.0 : HubTheme.liveDesktopSellerMinWidth;
+        // Mission 317 / LM-01592: seller hard floor only — never soft-min-first
+        // against the portrait stage (168 soft-min still stole width in #64).
+        const sellerHard = 140.0;
         final player = _buildPlayer(
           live: live,
           isLive: isLive,
@@ -964,27 +991,35 @@ class _HubLiveFleaberLayoutState extends State<HubLiveFleaberLayout> {
           hubTrailing: _desktopMarketplaceColumn(twoColumn: twoColMp),
         );
 
-        final stage = Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              flex: (HubTheme.liveDesktopSellerFlex * 100).round(),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minWidth: sellerMin),
-                child: _desktopSellerColumn(live: live),
-              ),
-            ),
-            const SizedBox(width: HubTheme.liveDesktopColumnGap),
-            Expanded(
-              flex: ((HubTheme.liveDesktopProductsFlex +
-                          HubTheme.liveDesktopChatFlex +
-                          HubTheme.liveDesktopMarketplaceFlex) *
-                      100)
-                  .round() +
-                  280,
-              child: player,
-            ),
-          ],
+        final stage = LayoutBuilder(
+          builder: (context, stageBox) {
+            final maxH = stageBox.maxHeight;
+            final maxW = stageBox.maxWidth;
+            final videoH = math.max(240.0, maxH - 12);
+            final videoW = videoH * 9 / 16;
+            // products+chat hard floors inside player (+ gaps ≈ 24).
+            const playerHardSides = 128.0 + 168.0 + 24.0;
+            final gap = HubTheme.liveDesktopColumnGap;
+            var sellerW = HubTheme.liveDesktopSellerMinWidth;
+            final need = sellerW + gap + videoW + playerHardSides;
+            if (need > maxW) {
+              sellerW = math.max(
+                sellerHard,
+                maxW - gap - videoW - playerHardSides,
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: sellerW,
+                  child: _desktopSellerColumn(live: live),
+                ),
+                SizedBox(width: gap),
+                Expanded(child: player),
+              ],
+            );
+          },
         );
 
         return Scaffold(

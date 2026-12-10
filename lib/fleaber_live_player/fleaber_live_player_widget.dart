@@ -2523,9 +2523,8 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
             ),
           ),
         );
-        // OWN-E86-LIVE-BAG-SUMMARY-STALE / LM-01593: optimistic + dual refresh.
-        // 315 only awaited one silent load — Hub often still showed
-        // «Ainda sem artigos…» until Abrir saco (read-after-write / RLS lag).
+        // OWN-E86-LIVE-BAG-SUMMARY-STALE / LM-01593: optimistic + dual refresh
+        // + push rows on the embed bus (poll-only bounced again in E94).
         if (mounted && req != null) {
           final qty = req.requestedQty < 1 ? 1 : req.requestedQty;
           final rid = (req.id ?? '').trim();
@@ -2537,7 +2536,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
             }
             _liveBagCount = math.max(_liveBagCount + qty, qty);
           });
-          LiveEmbedHost.notifyBagChanged();
+          LiveEmbedHost.notifyBagChanged(rows: _liveBagRows);
         }
         await _loadLiveBagCount(liveId, claim: false);
         await Future<void>.delayed(const Duration(milliseconds: 450));
@@ -4495,8 +4494,8 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
           _needsFacebookLogin = claimResult.needsFacebookLogin;
         }
       });
-      // Notify Hub layout / landing rail (OWN-E86-LIVE-BAG-SUMMARY-STALE).
-      LiveEmbedHost.notifyBagChanged();
+      // Notify Hub layout / landing rail with the same rows the preview uses.
+      LiveEmbedHost.notifyBagChanged(rows: rows);
       if (claimResult != null && claimResult.claimed > 0 && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -6347,14 +6346,12 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                   final maxH = shellBox.maxHeight;
                   final maxShellW = shellBox.maxWidth;
                   final padX = 2.0;
-                  // Mission 316 / LM-01592 / AC-0044: VIDEO-FIRST stage.
-                  // Hub3141 + 315 #60 still letterboxed because soft side mins
-                  // (products/chat/MP = 210+268+240) reserved width *before*
-                  // accepting the height-first 9:16 frame. Invert:
-                  // 1) take full stage height → portrait width
-                  // 2) shrink ONLY below a hard essential floor (products+chat)
-                  // 3) drop MP trailing when leftover can't host it
-                  // 4) Expanded soft mins ≤ leftover (never fight the video)
+                  // Mission 317 / LM-01592: VIDEO-FIRST (no videoCapFrac,
+                  // no soft-min-first floors that bounced Hub3141/#60/#64).
+                  // 1) claim height → 9:16 width
+                  // 2) shrink ONLY for hard essential floors (products+chat)
+                  // 3) drop MP trailing before shrinking further
+                  // 4) partition leftover so side mins NEVER sum above budget
                   const hardProducts = 128.0;
                   const hardChat = 168.0;
                   const hardMp = 112.0;
@@ -6393,10 +6390,7 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                   }
 
                   fitVideo(withTrailing: showTrailing);
-                  // Prefer keeping the tall portrait: drop MP before shrinking
-                  // further for a soft marketplace column.
-                  final leftoverWithMp =
-                      maxShellW - chromeW - videoW;
+                  final leftoverWithMp = maxShellW - chromeW - videoW;
                   if (showTrailing &&
                       leftoverWithMp <
                           essentialSides(withTrailing: false) + hardMp) {
@@ -6408,32 +6402,52 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
 
                   final leftover =
                       math.max(0.0, maxShellW - chromeW - videoW);
-                  final sideSlots = (widget.hubExternalProducts ? 1 : 0) +
-                      (widget.hubExternalChat ? 1 : 0) +
-                      (showTrailing ? 1 : 0);
-                  // Soft mins from leftover — must stay ≤ hard floors when tight.
-                  double softMin(double hard, double themeMin, double share) {
-                    if (sideSlots == 0) return hard;
-                    final fromShare = leftover * share;
-                    final capped = math.min(themeMin, fromShare);
-                    return math.max(hard, capped);
+                  // Partition leftover: hard floors first, then grow toward
+                  // theme caps — sum(sideMins) is guaranteed ≤ leftover.
+                  final sideHard = <double>[
+                    if (widget.hubExternalProducts) hardProducts,
+                    if (widget.hubExternalChat) hardChat,
+                    if (showTrailing) hardMp,
+                  ];
+                  final sideTheme = <double>[
+                    if (widget.hubExternalProducts)
+                      HubTheme.liveDesktopProductsMinWidth,
+                    if (widget.hubExternalChat)
+                      HubTheme.liveDesktopChatMinWidth,
+                    if (showTrailing)
+                      HubTheme.liveDesktopMarketplaceMinWidth,
+                  ];
+                  final sideMins = List<double>.of(sideHard);
+                  var used = sideHard.fold<double>(0, (a, b) => a + b);
+                  if (used > leftover && sideMins.isNotEmpty) {
+                    // Should be rare after fitVideo; scale hard floors down.
+                    final scale = leftover / used;
+                    for (var i = 0; i < sideMins.length; i++) {
+                      sideMins[i] = sideHard[i] * scale;
+                    }
+                    used = leftover;
+                  } else {
+                    var surplus = leftover - used;
+                    while (surplus > 0.5) {
+                      var grew = false;
+                      for (var i = 0; i < sideMins.length; i++) {
+                        final room = sideTheme[i] - sideMins[i];
+                        if (room <= 0.5) continue;
+                        final step = math.min(room, surplus / sideMins.length);
+                        sideMins[i] += step;
+                        surplus -= step;
+                        grew = true;
+                      }
+                      if (!grew) break;
+                    }
                   }
-
-                  final productsSoft = softMin(
-                    hardProducts,
-                    HubTheme.liveDesktopProductsMinWidth,
-                    widget.hubExternalChat ? 0.32 : 0.55,
-                  );
-                  final chatSoft = softMin(
-                    hardChat,
-                    HubTheme.liveDesktopChatMinWidth,
-                    widget.hubExternalProducts ? 0.42 : 0.65,
-                  );
-                  final mpSoft = softMin(
-                    hardMp,
-                    HubTheme.liveDesktopMarketplaceMinWidth,
-                    0.26,
-                  );
+                  var si = 0;
+                  final productsSoft = widget.hubExternalProducts
+                      ? sideMins[si++]
+                      : hardProducts;
+                  final chatSoft =
+                      widget.hubExternalChat ? sideMins[si++] : hardChat;
+                  final mpSoft = showTrailing ? sideMins[si++] : hardMp;
                   final colH =
                       math.min(maxH - 4, math.max(videoH, 360)).toDouble();
                   return Padding(
@@ -6442,12 +6456,15 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (widget.hubExternalProducts) ...[
-                          Expanded(
-                            flex:
-                                (HubTheme.liveDesktopProductsFlex * 100).round(),
+                          Flexible(
+                            fit: FlexFit.tight,
+                            flex: (HubTheme.liveDesktopProductsFlex * 100)
+                                .round(),
                             child: ConstrainedBox(
-                              constraints:
-                                  BoxConstraints(minWidth: productsSoft),
+                              constraints: BoxConstraints(
+                                minWidth: productsSoft,
+                                maxWidth: math.max(productsSoft, leftover),
+                              ),
                               child: _buildHubExternalProductsColumn(),
                             ),
                           ),
@@ -6477,10 +6494,15 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                         ],
                         if (widget.hubExternalChat) ...[
                           const SizedBox(width: gap),
-                          Expanded(
-                            flex: (HubTheme.liveDesktopChatFlex * 100).round(),
+                          Flexible(
+                            fit: FlexFit.tight,
+                            flex:
+                                (HubTheme.liveDesktopChatFlex * 100).round(),
                             child: ConstrainedBox(
-                              constraints: BoxConstraints(minWidth: chatSoft),
+                              constraints: BoxConstraints(
+                                minWidth: chatSoft,
+                                maxWidth: math.max(chatSoft, leftover),
+                              ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
@@ -6496,11 +6518,15 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                         ],
                         if (showTrailing) ...[
                           const SizedBox(width: gap),
-                          Expanded(
+                          Flexible(
+                            fit: FlexFit.tight,
                             flex: (HubTheme.liveDesktopMarketplaceFlex * 100)
                                 .round(),
                             child: ConstrainedBox(
-                              constraints: BoxConstraints(minWidth: mpSoft),
+                              constraints: BoxConstraints(
+                                minWidth: mpSoft,
+                                maxWidth: math.max(mpSoft, leftover),
+                              ),
                               child: widget.hubTrailing!,
                             ),
                           ),

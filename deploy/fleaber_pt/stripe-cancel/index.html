@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Pagamento cancelado — Fleaber</title>
+  <!-- Mission 317 G9: App deep-link only. No Hub soft-fallback. -->
   <meta http-equiv="refresh" content="0;url=fleaber://fleaber.pt/stripe-cancel" />
   <style>
     body { font-family: system-ui, sans-serif; margin: 2rem; color: #102028; }
@@ -20,9 +21,7 @@
       var a = document.getElementById("deep");
       if (a && q) a.href = "fleaber://fleaber.pt/stripe-cancel" + q;
       try { window.location.replace(a.href); } catch (_) {}
-      setTimeout(function () {
-        try { window.location.replace("/fleahub/#/stripe-cancel" + q); } catch (_) {}
-      }, 800);
+      // Do NOT soft-fall to Hub — App sessions must stay App.
     })();
   </script>
 </body>

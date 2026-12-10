@@ -6,7 +6,23 @@ import 'package:go_router/go_router.dart';
 
 import '/utils/fleaber_logger.dart';
 
-/// Garante que `fleaber://fleaber.com/stripe-success?...` chega ao GoRouter.
+/// Hosts aceite para deep links custom scheme `fleaber://…`.
+///
+/// Mission 317 G9: CPI / apex emit `fleaber://fleaber.pt/stripe-success`;
+/// o listener antigo só aceitava `fleaber.com` → GoRouter nunca via o regresso.
+const Set<String> _kFleaberDeepLinkHosts = {
+  'fleaber.pt',
+  'www.fleaber.pt',
+  'fleaber.com',
+  'www.fleaber.com',
+  'fleaber.app',
+  'www.fleaber.app',
+};
+
+bool _isFleaberDeepLinkHost(String host) =>
+    _kFleaberDeepLinkHosts.contains(host.toLowerCase());
+
+/// Garante que `fleaber://fleaber.pt|com|app/stripe-success?…` chega ao GoRouter.
 class FleaberDeepLinkService {
   FleaberDeepLinkService._();
 
@@ -51,7 +67,7 @@ class FleaberDeepLinkService {
       'deeplink',
       '$source → $path',
     );
-  Future.microtask(() {
+    Future.microtask(() {
       final router = _router;
       if (router == null) return;
       try {
@@ -66,10 +82,12 @@ class FleaberDeepLinkService {
   }
 
   /// Devolve `/stripe-success?...` ou null se não for o nosso host/path.
-  static String? stripeSuccessGoLocation(Uri uri) => _stripeSuccessGoLocation(uri);
+  static String? stripeSuccessGoLocation(Uri uri) =>
+      _stripeSuccessGoLocation(uri);
 
   static String? _goRouterLocation(Uri uri) {
     return _stripeSuccessGoLocation(uri) ??
+        _stripeCancelGoLocation(uri) ??
         _liveShareGoLocation(uri) ??
         _maestroTestGoLocation(uri);
   }
@@ -77,7 +95,7 @@ class FleaberDeepLinkService {
   /// `https://fleaber.app/live/{liveId}?ref=...` → player in-app.
   static String? _liveShareGoLocation(Uri uri) {
     final host = uri.host.toLowerCase();
-    if (host != 'fleaber.app' && host != 'fleaber.com') return null;
+    if (!_isFleaberDeepLinkHost(host)) return null;
     var path = uri.path;
     if (path.isEmpty || path == '/') return null;
     if (!path.startsWith('/')) path = '/$path';
@@ -94,7 +112,7 @@ class FleaberDeepLinkService {
   /// Rotas de teste / automação (`maestro openLink`, QA manual).
   static String? _maestroTestGoLocation(Uri uri) {
     final host = uri.host.toLowerCase();
-    if (host != 'fleaber.com') return null;
+    if (!_isFleaberDeepLinkHost(host)) return null;
     var path = uri.path;
     if (path.isEmpty || path == '/') return null;
     if (!path.startsWith('/')) path = '/$path';
@@ -144,7 +162,7 @@ class FleaberDeepLinkService {
 
   static String? _stripeSuccessGoLocation(Uri uri) {
     final host = uri.host.toLowerCase();
-    if (host != 'fleaber.com') return null;
+    if (!_isFleaberDeepLinkHost(host)) return null;
     var path = uri.path;
     if (path.isEmpty || path == '/') {
       // Alguns intent parsers deixam o path em fragment/query.
@@ -164,6 +182,25 @@ class FleaberDeepLinkService {
       qp['liveId'] = live;
       qp.remove('live_id');
     }
+    if (qp.isEmpty) return path;
+    return '$path?${Uri(queryParameters: qp).query}';
+  }
+
+  static String? _stripeCancelGoLocation(Uri uri) {
+    final host = uri.host.toLowerCase();
+    if (!_isFleaberDeepLinkHost(host)) return null;
+    var path = uri.path;
+    if (path.isEmpty || path == '/') {
+      if (uri.queryParameters.containsKey('session_id') &&
+          uri.toString().contains('stripe-cancel')) {
+        path = '/stripe-cancel';
+      } else {
+        return null;
+      }
+    }
+    if (!path.startsWith('/')) path = '/$path';
+    if (!path.startsWith('/stripe-cancel')) return null;
+    final qp = Map<String, String>.from(uri.queryParameters);
     if (qp.isEmpty) return path;
     return '$path?${Uri(queryParameters: qp).query}';
   }

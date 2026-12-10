@@ -107,7 +107,7 @@ class FleaberStripeCheckoutContext {
     );
   }
 
-  /// Quando o deep link falha, o utilizador volta à app em `/` — regressa ao directo e reconcilia pagamento.
+  /// Quando o deep link falha, o utilizador volta à app em `/` — settle primeiro, depois UI.
   static Future<bool> tryResumeOnAppResumed(GoRouter router) async {
     final pending = await peek();
     if (pending == null) return false;
@@ -117,9 +117,8 @@ class FleaberStripeCheckoutContext {
 
     final orderId = pending['order_id']?.toString().trim() ?? '';
 
-    // Regressar já ao directo (não esperar por `pago` nem ficar em `/` ou detalhes).
-    goToLivePlayer(router, pending);
-
+    // Mission 317 G9: settle / reconcile BEFORE navigating UI so chat/live
+    // never flash «Pagamento pendente» after a successful Stripe TEST pay.
     var status = orderId.isEmpty ? null : await orderStatus(orderId);
     if (status != 'pago' && orderId.isNotEmpty) {
       final sessionId = pending['checkout_session_id']?.toString().trim() ?? '';
@@ -142,6 +141,8 @@ class FleaberStripeCheckoutContext {
       await _reconcilePendingBagOrders(pending, liveId: liveId);
       await loadAndClear();
     }
+
+    goToLivePlayer(router, pending);
     return true;
   }
 

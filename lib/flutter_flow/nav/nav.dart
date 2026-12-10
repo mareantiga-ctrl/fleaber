@@ -1078,8 +1078,18 @@ class _StripeReturnResolverState extends State<_StripeReturnResolver> {
       }
     }
 
+    // Mission 317 G9: brief poll so UI never opens while order is still
+    // reserva_pendente right after a successful settle race.
     if (orderId.isNotEmpty) {
-      final status = await FleaberStripeCheckoutContext.orderStatus(orderId);
+      String? status = await FleaberStripeCheckoutContext.orderStatus(orderId);
+      for (var i = 0; i < 8 && status != 'pago'; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+        if (!mounted) return;
+        if (sessionId.isNotEmpty) {
+          await FleaberStripeCheckoutContext.settleCheckoutSession(sessionId);
+        }
+        status = await FleaberStripeCheckoutContext.orderStatus(orderId);
+      }
       if (status == 'pago') {
         final bagJson = saved?['bag_orders_json']?.toString().trim() ?? '';
         if (bagJson.isNotEmpty) {

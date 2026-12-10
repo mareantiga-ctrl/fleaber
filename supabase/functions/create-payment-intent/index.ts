@@ -3447,8 +3447,11 @@ function htmlResponse(
     `<p style="margin:14px 0 0;color:#7A858C;font-size:12px;">Se a app n&atilde;o abrir, volta manualmente &agrave; Fleaber.</p>` +
     `</div></div></body></html>`;
 
-  // Headers sem cors Content-Type; sem nosniff (se o gateway forçar text/plain, o browser ainda pode renderizar HTML).
+  // Mission 317 G9: always emit text/html (never bare text/plain). Chrome Custom
+  // Tabs that receive text/plain strand the buyer in a Fleahub-looking dead page.
   const headers = new Headers(corsHeaders);
+  headers.delete("Content-Type");
+  headers.delete("content-type");
   headers.set("Content-Type", "text/html; charset=utf-8");
   headers.set("Cache-Control", "no-store");
   headers.delete("X-Content-Type-Options");
@@ -3459,14 +3462,14 @@ function htmlResponse(
   });
 }
 
+/** Prefer HTML bridge for browser-visible returns; keep plain only for JSON clients. */
 function textResponse(message: string, status = 200) {
-  return new Response(message, {
+  // Mission 317 G9: browser-facing settle errors used to be bare text/plain and
+  // stranded Custom Tabs. Route human messages through htmlResponse instead.
+  return htmlResponse("Fleaber", message, {
     status,
-    headers: {
-      ...corsHeaders,
-      "Content-Type": "text/plain; charset=utf-8",
-      "Cache-Control": "no-store",
-    },
+    appUrl: "fleaber://fleaber.pt/",
+    autoOpenApp: false,
   });
 }
 

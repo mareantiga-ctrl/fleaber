@@ -5402,8 +5402,13 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       behavior: HitTestBehavior.deferToChild,
       child: Scaffold(
         key: scaffoldKey,
-        backgroundColor:
-            widget.hubExternalChat ? const Color(0xFF101518) : Colors.black,
+        // H03 / LM-01592: Hub desktop light shell must not bleed dark chrome
+        // around the 9:16 stage (Amplifies “tiny in black” after cover-fill).
+        backgroundColor: widget.hubLightShell
+            ? const Color(0xFFF0F4F6)
+            : (widget.hubExternalChat
+                ? const Color(0xFF101518)
+                : Colors.black),
         body: LayoutBuilder(
           builder: (context, constraints) {
             final maxW = constraints.maxWidth;

@@ -19,19 +19,27 @@ final Map<int, web.HTMLElement> _muxWebRootsByViewId = <int, web.HTMLElement>{};
 /// Call when leaving GRAVADO / opening login — never alters the fill path.
 void disarmAllMuxWebHlsPlatformViews() {
   for (final root in _muxWebRootsByViewId.values.toList()) {
-    _disarmMuxWebRoot(root);
+    _disarmMuxWebRoot(root, blankIframe: true);
   }
   // Belt: any marked roots still in DOM (registry can outlive Flutter host).
   final marked = web.document.querySelectorAll('[data-fleaber-muxvid]');
   for (var i = 0; i < marked.length; i++) {
     final el = marked.item(i);
     if (el is web.HTMLElement) {
-      _disarmMuxWebRoot(el);
+      _disarmMuxWebRoot(el, blankIframe: true);
     }
   }
 }
 
-void _disarmMuxWebRoot(web.HTMLElement root) {
+/// LM-01610: pause GRAVADO without destroying the cover mount when possible.
+/// First-party `<video>` → pause; iframe fallback → blank (remount on Continuar).
+void pauseAllMuxWebHlsPlatformViews() {
+  for (final root in _muxWebRootsByViewId.values.toList()) {
+    _disarmMuxWebRoot(root, blankIframe: true);
+  }
+}
+
+void _disarmMuxWebRoot(web.HTMLElement root, {required bool blankIframe}) {
   root.style.pointerEvents = 'none';
   web.Element? child = root.firstElementChild;
   while (child != null) {
@@ -46,7 +54,9 @@ void _disarmMuxWebRoot(web.HTMLElement root) {
     } else if (tag == 'iframe') {
       final iframe = child as web.HTMLIFrameElement;
       iframe.style.pointerEvents = 'none';
-      iframe.src = 'about:blank';
+      if (blankIframe) {
+        iframe.src = 'about:blank';
+      }
     }
     child = next;
   }
@@ -129,8 +139,9 @@ Widget buildMuxWebHlsPlayer({
         }
         final streamType = isRecording ? 'on-demand' : 'live';
         final iframe = web.HTMLIFrameElement()
+          // LM-01610: loop=false — GRAVADO must not restart (Mux cost). Cover/fill untouched.
           ..src =
-              'https://player.mux.com/$playbackId?stream_type=$streamType&autoplay=true&muted=true&playsinline=true&controls=$controls'
+              'https://player.mux.com/$playbackId?stream_type=$streamType&autoplay=true&muted=true&playsinline=true&controls=$controls&loop=false'
           ..style.border = 'none'
           ..style.width = '100%'
           ..style.height = '100%'
@@ -148,6 +159,7 @@ Widget buildMuxWebHlsPlayer({
           ..autoplay = true
           ..muted = true
           ..controls = controls
+          ..loop = false // LM-01610 — never infinite VOD
           ..preload = 'auto'
           ..setAttribute('playsinline', 'true')
           ..setAttribute('webkit-playsinline', 'true')
@@ -167,6 +179,15 @@ Widget buildMuxWebHlsPlayer({
           ..setProperty('pointer-events', pointerEvents)
           ..setProperty('margin', '0')
           ..setProperty('padding', '0');
+        // LM-01610: onEnded must not restart — stay paused at end.
+        video.addEventListener(
+          'ended',
+          ((web.Event _) {
+            try {
+              video.pause();
+            } catch (_) {}
+          }).toJS,
+        );
         return video;
       }
 

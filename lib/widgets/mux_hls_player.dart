@@ -21,6 +21,7 @@ class MuxHlsPlayer extends StatefulWidget {
     this.thumbnailUrl,
     this.liveId,
     this.fit = BoxFit.cover,
+    /// Live may loop preview cards; GRAVADO must not (LM-01610 Mux cost).
     this.looping = true,
     this.isRecording = false,
     this.onLivePlaybackFailed,
@@ -85,6 +86,12 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer>
   /// Unmount the platform view while this route is covered.
   bool _routeCovered = false;
   bool _subscribedRoute = false;
+  /// LM-01610: periodic «continuar a ver?» on GRAVADO (Mux cost).
+  Timer? _continueWatchTimer;
+  bool _continueWatchPromptOpen = false;
+  static const _continueWatchInterval = Duration(minutes: 3);
+  /// Remount web player after iframe blank on «Continuar».
+  Key _webPlayerKey = UniqueKey();
 
   bool get _isLive => !_activeIsRecording;
 
@@ -153,16 +160,78 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final c = _controller;
     if (c == null || !c.value.isInitialized) return;
-    // Lab/web: pausar HLS quando o separador/iframe não está activo — evita
-    // queimar minutos Mux com o player «escondido» noutro ecrã do Fleaber.
+    // Pausar HLS quando o separador não está activo — evita minutos Mux.
+    // LM-01610: GRAVADO never auto-restarts on resume (cost).
     if (state == AppLifecycleState.resumed) {
-      if (_isLive || widget.looping) {
+      if (_isLive) {
         unawaited(c.play());
       }
     } else if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       unawaited(c.pause());
+    }
+  }
+
+  bool get _vodMustNotLoop => widget.isRecording || _activeIsRecording;
+
+  void _armContinueWatchTimer() {
+    _continueWatchTimer?.cancel();
+    if (!_vodMustNotLoop || _routeCovered) return;
+    _continueWatchTimer = Timer(_continueWatchInterval, () {
+      unawaited(_promptContinueWatching());
+    });
+  }
+
+  Future<void> _promptContinueWatching() async {
+    if (!mounted || !_vodMustNotLoop || _routeCovered || _continueWatchPromptOpen) {
+      return;
+    }
+    _continueWatchPromptOpen = true;
+    // Pause first so Mux stops while the person decides.
+    final c = _controller;
+    if (c != null && c.value.isInitialized) {
+      unawaited(c.pause());
+    }
+    if (kIsWeb) {
+      pauseAllMuxWebHlsPlatformViews();
+    }
+    final cont = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        return AlertDialog(
+          title: const Text('Continuar a ver?'),
+          content: const Text(
+            'A gravação está em pausa para não gastar dados de vídeo. '
+            'Queres continuar?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Parar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Continuar'),
+            ),
+          ],
+        );
+      },
+    );
+    _continueWatchPromptOpen = false;
+    if (!mounted) return;
+    if (cont == true) {
+      if (c != null && c.value.isInitialized) {
+        unawaited(c.play());
+      }
+      if (kIsWeb) {
+        // Remount after iframe blank — cover path unchanged (new view instance).
+        setState(() => _webPlayerKey = UniqueKey());
+      }
+      _armContinueWatchTimer();
+    } else if (kIsWeb) {
+      disarmAllMuxWebHlsPlatformViews();
     }
   }
 
@@ -258,8 +327,12 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer>
             onTimeout: () => throw TimeoutException('playback timeout'),
           );
           await controller.setVolume(1.0);
-          await controller.setLooping(widget.looping);
+          // LM-01610: GRAVADO never loops (Mux cost), even if caller left looping true.
+          await controller.setLooping(_vodMustNotLoop ? false : widget.looping);
           await controller.play();
+          if (_vodMustNotLoop) {
+            _armContinueWatchTimer();
+          }
           _activeUrl = tryUrl;
           _logPlaybackMetaOnce(controller);
           controller.addListener(_onVideoTick);
@@ -671,6 +744,7 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer>
       routeObserver.unsubscribe(this);
       _subscribedRoute = false;
     }
+    _continueWatchTimer?.cancel();
     if (kIsWeb) {
       disarmAllMuxWebHlsPlatformViews();
     }
@@ -709,6 +783,7 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer>
     // clicks on Flutter text fields. Cover path remounts on didPopNext.
     if (kIsWeb && _ready && playUrl.isNotEmpty) {
       if (_routeCovered) {
+        _continueWatchTimer?.cancel();
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -716,15 +791,26 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer>
           ],
         );
       }
+      // Arm idle prompt for GRAVADO web (no VideoPlayerController ticks).
+      if (_vodMustNotLoop &&
+          (_continueWatchTimer == null || !_continueWatchTimer!.isActive) &&
+          !_continueWatchPromptOpen) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_routeCovered) _armContinueWatchTimer();
+        });
+      }
       return Stack(
         fit: StackFit.expand,
         children: [
-          buildMuxWebHlsPlayer(
-            url: playUrl,
-            isRecording: _activeIsRecording,
-            fit: widget.fit,
-            muxLandscapePlayback: widget.muxLandscapePlayback,
-            onRetry: _retry,
+          KeyedSubtree(
+            key: _webPlayerKey,
+            child: buildMuxWebHlsPlayer(
+              url: playUrl,
+              isRecording: _activeIsRecording,
+              fit: widget.fit,
+              muxLandscapePlayback: widget.muxLandscapePlayback,
+              onRetry: _retry,
+            ),
           ),
         ],
       );

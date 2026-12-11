@@ -66,12 +66,14 @@ Product validation + C3 retest required — FIXED_CODE alone is not PASS.
 
 | Campo | Valor |
 |---|---|
-| Momento | **Antes da publicação E06** (código PR) |
+| Momento | **E06 published — Owner FAIL** |
 | Baseline tip | `ed4b8de` (merge #73 iframe restore / Hub 317-C1-E05) |
-| Owner correction | GRAVADO **plays** (image+sound) but **tiny letterbox** — LM-01592 class, not blackout-primary |
+| Owner E06 shot | `owner-hub-e06-beige-empty-tiny.png` — beige empty tiny, no frame |
 | Branch | `cursor/mission-317-hub-cover-hls-32c2` |
-| Fix | First-party `<video>` + `object-fit: cover` (MP4 gravado → hls.js → iframe fallback); **no** `@mux/mux-player` |
-| Hub republish | **Windows after merge** → stamp `317-C1-E06` |
+| E06 attempt | First-party `<video>` + MP4/hls — **FAIL in PROD** |
+| Root cause | Owner VOD `Imbtc9tc…`: Mux `/high.mp4` **404**; `.m3u8` 200; player.mux.com 200. Empty `<video>` surface; fallback incomplete |
+| E07 fix | Restore proven `player.mux.com` iframe + CSS `scale` cover crop; **no** mux-player; **no** MP4-first video |
+| Hub republish | stamp `317-C1-E07` |
 | Flags | NO-GO · FIXED ≠ C3 PASS · Stripe TEST · DPD OFF |
 
 ## Backups recuperáveis

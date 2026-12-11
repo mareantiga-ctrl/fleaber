@@ -12,6 +12,7 @@ import '/utils/fleaber_colors.dart';
 import '/utils/fleaber_elevation.dart';
 import '/utils/fleaber_radius.dart';
 import '/widgets/fleaber_cookie_consent_banner.dart';
+import '/widgets/fleaber_create_sheet.dart';
 import '/widgets/profile_avatar.dart';
 
 import '../hub_account_routes.dart';
@@ -659,10 +660,48 @@ class _TopBarActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (loggedIn) {
-      // Sino + saco (atalho Home) + avatar (Mensagens/Saco/etc. no menu).
+      // LM-01612 — Criar (Novo Anúncio / Novo Direto) + saco + sino + avatar.
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          Builder(
+            builder: (btnCtx) => denseIcons
+                ? IconButton(
+                    tooltip: 'Criar',
+                    onPressed: () =>
+                        FleaberCreateSheet.show(context, anchorContext: btnCtx),
+                    padding: const EdgeInsets.all(6),
+                    constraints:
+                        const BoxConstraints(minWidth: 44, minHeight: 44),
+                    icon: Icon(
+                      Icons.add_circle_outline_rounded,
+                      color: FleaberColors.teal,
+                      size: 22,
+                    ),
+                  )
+                : TextButton.icon(
+                    onPressed: () =>
+                        FleaberCreateSheet.show(context, anchorContext: btnCtx),
+                    icon: const Icon(
+                      Icons.add_circle_outline_rounded,
+                      color: FleaberColors.teal,
+                      size: 22,
+                    ),
+                    label: Text(
+                      'Criar',
+                      style: GoogleFonts.inter(
+                        color: FleaberColors.teal,
+                        fontWeight: FontWeight.w700,
+                        fontSize: FleaHubSiteLayout.typeBody,
+                      ),
+                    ),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(0, 42),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                  ),
+          ),
+          if (!denseIcons) const SizedBox(width: 2),
           if (onBagTap != null) ...[
             IconButton(
               tooltip: bagBadgeCount > 0

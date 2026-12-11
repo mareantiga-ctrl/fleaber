@@ -154,32 +154,19 @@ class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
     setState(() => _quantities[productId] = qty.clamp(1, maxQ));
   }
 
+  /// LM-01614 — «Enviar mensagem» só abre conversa (sem pedido / sem cotação).
   Future<void> _openChat() async {
     if (_sendingMessage) return;
-    if (!_canProceedBundle) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Escolhe pelo menos 2 artigos para enviar o conjunto.'),
-        ),
-      );
-      return;
-    }
     if (!_ensureAuthForBundleAction()) return;
     setState(() => _sendingMessage = true);
     try {
-      // Pedido novo → chat novo (forceNew em _persistBundleProposal).
-      final result = await createBundlePurchaseRequest(
-        sellerId: widget.sellerId,
-        products: _activeProducts,
-        productQuantities: _activeQuantities,
-      );
-      if (!mounted) return;
-      final chatId = result['chat_id']?.toString();
+      final productId = _activeProducts.isNotEmpty
+          ? _activeProducts.first.id
+          : (_products.isNotEmpty ? _products.first.id : null);
       await openH10Conversation(
         context,
         otherUserId: widget.sellerId,
-        chatId: chatId,
-        productId: _activeProducts.first.id,
+        productId: productId,
       );
     } catch (e) {
       if (!mounted) return;
@@ -314,10 +301,11 @@ class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
       tiers: _tiers,
       quantitiesByProductId: _activeQuantities,
     );
-    const shipping = kFleaberCarrierShippingEur;
+    // LM-01598 / LM-01607 — before seller quote: no firm portes € / total-with-portes.
+    // Protection provisional on discounted articles only (shippingEur: 0).
     final protection =
-        calculateFleaberProtectionFee(totals.total, shippingEur: shipping);
-    final grandTotal = totals.total + protection + shipping;
+        calculateFleaberProtectionFee(totals.total, shippingEur: 0);
+    final grandTotal = totals.total + protection;
     final itemCount = bundleTotalItemCount(_activeProducts, _activeQuantities);
 
     final body = _loading
@@ -327,7 +315,6 @@ class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
         : (_useTwoColumn
             ? _buildWideBody(
                 totals: totals,
-                shipping: shipping,
                 protection: protection,
                 grandTotal: grandTotal,
                 itemCount: itemCount,
@@ -335,7 +322,6 @@ class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
               )
             : _buildPhoneBody(
                 totals: totals,
-                shipping: shipping,
                 protection: protection,
                 grandTotal: grandTotal,
                 itemCount: itemCount,
@@ -392,7 +378,6 @@ class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
       double discountEur,
       double total
     }) totals,
-    required double shipping,
     required double protection,
     required double grandTotal,
     required int itemCount,
@@ -416,7 +401,6 @@ class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
               const SizedBox(height: 8),
               ..._priceBreakdown(
                 totals: totals,
-                shipping: shipping,
                 protection: protection,
                 grandTotal: grandTotal,
               ),
@@ -441,7 +425,6 @@ class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
       double discountEur,
       double total
     }) totals,
-    required double shipping,
     required double protection,
     required double grandTotal,
     required int itemCount,
@@ -469,7 +452,6 @@ class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
             const SizedBox(height: 12),
             ..._priceBreakdown(
               totals: totals,
-              shipping: shipping,
               protection: protection,
               grandTotal: grandTotal,
             ),
@@ -629,13 +611,12 @@ class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
       double discountEur,
       double total
     }) totals,
-    required double shipping,
     required double protection,
     required double grandTotal,
   }) {
-    // Ordem alinhada ao Android: artigos → desconto (compra) → protecção → portes.
-    // «Pedir conjunto» / «Enviar mensagem» = purchase_request (sem pagamento).
-    // Portes e total final só após confirmação do vendedor.
+    // Ordem: artigos → desconto → protecção → portes a confirmar.
+    // LM-01598/01607: never show firm kFleaberCarrierShippingEur before seller quote.
+    // LM-01613: Owner copy exact above Pedir conjunto.
     return [
       _priceLine('Preço', formatEuros(totals.subtotal)),
       if (totals.discountEur > 0)
@@ -648,17 +629,12 @@ class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
         'Taxa de Proteção do Comprador',
         formatEuros(protection),
       ),
-      _priceLine('Custos de envio', formatEuros(shipping)),
+      _priceLine('Custos de envio', 'A confirmar'),
       const Divider(height: 28),
       _priceLine('Total estimado', formatEuros(grandTotal), bold: true),
       const SizedBox(height: 8),
       Text(
-        '«Pedir conjunto» envia o pedido sem pagar. '
-        'Ficas «A aguardar confirmação dos portes»; '
-        'só depois podes pagar. '
-        '${totals.discountEur > 0 ? 'Desconto de conjunto aplica-se na cotação. ' : ''}'
-        '«Enviar mensagem» também pede ao preço de catálogo '
-        '(${formatEuros(totals.subtotal)}).',
+        'Envia o pedido sem pagar. O vendedor confirma os portes antes do pagamento.',
         style: GoogleFonts.inter(
           fontSize: 12,
           height: 1.35,
@@ -688,9 +664,7 @@ class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
               child: _secondaryButton(
                 label: 'Enviar mensagem',
                 semanticsLabel: 'Enviar mensagem ao vendedor',
-                onPressed: (!_canProceedBundle ||
-                        _sendingMessage ||
-                        _requestingBundle)
+                onPressed: (_sendingMessage || _requestingBundle)
                     ? null
                     : _openChat,
               ),

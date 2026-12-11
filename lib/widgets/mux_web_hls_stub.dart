@@ -6,11 +6,10 @@ Widget buildMuxWebHlsPlayer({
   required bool isRecording,
   required BoxFit fit,
   bool muxLandscapePlayback = false,
-  bool hostActive = true,
   VoidCallback? onRetry,
 }) {
   return const SizedBox.expand();
 }
 
-/// No-op on non-web (LM-01611).
+/// No-op on non-web (LM-01611 leave/login disarm).
 void disarmAllMuxWebHlsPlatformViews() {}

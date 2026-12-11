@@ -11,22 +11,28 @@ import '/utils/mux_urls.dart';
 final Set<String> _registeredMuxWebViews = <String>{};
 Completer<bool>? _hlsScriptCompleter;
 
-/// Live platform-view roots (LM-01611). Flutter web can leave these above
-/// pushed routes; we disarm pointer-events + pause media when the Flutter
-/// host unmounts or the route is covered.
+/// LM-01611 only — track roots so leave/login can disarm leaked platform views.
+/// Does **not** change cover/fill/playback (Owner HARD / potato / E06 tip_74).
 final Map<int, web.HTMLElement> _muxWebRootsByViewId = <int, web.HTMLElement>{};
 
-/// Disarm every tracked Mux web root (pointer-events none + pause).
-/// Safe to call from RouteAware cover / dispose paths.
+/// Disarm pointer-events + pause media on tracked Mux web roots.
+/// Call when leaving GRAVADO / opening login — never alters the fill path.
 void disarmAllMuxWebHlsPlatformViews() {
-  for (final root in _muxWebRootsByViewId.values) {
+  for (final root in _muxWebRootsByViewId.values.toList()) {
     _disarmMuxWebRoot(root);
+  }
+  // Belt: any marked roots still in DOM (registry can outlive Flutter host).
+  final marked = web.document.querySelectorAll('[data-fleaber-muxvid]');
+  for (var i = 0; i < marked.length; i++) {
+    final el = marked.item(i);
+    if (el is web.HTMLElement) {
+      _disarmMuxWebRoot(el);
+    }
   }
 }
 
 void _disarmMuxWebRoot(web.HTMLElement root) {
   root.style.pointerEvents = 'none';
-  root.style.setProperty('pointer-events', 'none');
   web.Element? child = root.firstElementChild;
   while (child != null) {
     final next = child.nextElementSibling;
@@ -34,14 +40,12 @@ void _disarmMuxWebRoot(web.HTMLElement root) {
     if (tag == 'video') {
       final video = child as web.HTMLVideoElement;
       video.style.pointerEvents = 'none';
-      video.controls = false;
       try {
         video.pause();
       } catch (_) {}
     } else if (tag == 'iframe') {
       final iframe = child as web.HTMLIFrameElement;
       iframe.style.pointerEvents = 'none';
-      // Drop src so Mux stops after host navigates away (cost + focus).
       iframe.src = 'about:blank';
     }
     child = next;
@@ -66,16 +70,11 @@ void _disarmMuxWebRoot(web.HTMLElement root) {
 /// (contrato H03).
 ///
 /// Directo ao vivo: `pointer-events: none` para o chrome Flutter por cima.
-///
-/// Mission 318 / LM-01611: when [hostActive] is false (route covered), mount
-/// with pointer-events none and do not autoplay — host also unmounts the
-/// HtmlElementView; this keeps leaked DOM nodes from eating login clicks.
 Widget buildMuxWebHlsPlayer({
   required String url,
   required bool isRecording,
   required BoxFit fit,
   bool muxLandscapePlayback = false,
-  bool hostActive = true,
   VoidCallback? onRetry,
 }) {
   final playbackId = MuxUrls.playbackIdFromStreamUrl(url)?.trim() ?? '';
@@ -91,8 +90,7 @@ Widget buildMuxWebHlsPlayer({
     );
   }
 
-  // GRAVADO needs controls only while this host route is current.
-  final interactive = isRecording && hostActive;
+  final interactive = isRecording;
   final controls = interactive;
   final pointerEvents = interactive ? 'auto' : 'none';
   final objectFit = switch (fit) {
@@ -101,11 +99,9 @@ Widget buildMuxWebHlsPlayer({
     _ => 'cover',
   };
   // muxLandscapePlayback reserved for viewType stability (native RotatedBox).
-  // Include hostActive so covered mounts never reuse an interactive factory.
   final viewType =
       'fleaber-muxvid-$playbackId-r${isRecording ? 1 : 0}'
-      '-c${controls ? 1 : 0}-f$objectFit-l${muxLandscapePlayback ? 1 : 0}'
-      '-a${hostActive ? 1 : 0}';
+      '-c${controls ? 1 : 0}-f$objectFit-l${muxLandscapePlayback ? 1 : 0}';
 
   if (!_registeredMuxWebViews.contains(viewType)) {
     _registeredMuxWebViews.add(viewType);
@@ -119,8 +115,8 @@ Widget buildMuxWebHlsPlayer({
         ..style.overflow = 'hidden'
         ..style.backgroundColor = '#000000'
         ..style.margin = '0'
-        ..style.padding = '0'
-        ..style.pointerEvents = pointerEvents;
+        ..style.padding = '0';
+      // LM-01611 tracking only — playback/cover attributes unchanged from tip_74.
       root.setAttribute('data-fleaber-muxvid', playbackId);
       _muxWebRootsByViewId[viewId] = root;
 
@@ -134,7 +130,7 @@ Widget buildMuxWebHlsPlayer({
         final streamType = isRecording ? 'on-demand' : 'live';
         final iframe = web.HTMLIFrameElement()
           ..src =
-              'https://player.mux.com/$playbackId?stream_type=$streamType&autoplay=${hostActive}&muted=true&playsinline=true&controls=$controls'
+              'https://player.mux.com/$playbackId?stream_type=$streamType&autoplay=true&muted=true&playsinline=true&controls=$controls'
           ..style.border = 'none'
           ..style.width = '100%'
           ..style.height = '100%'
@@ -149,10 +145,10 @@ Widget buildMuxWebHlsPlayer({
 
       web.HTMLVideoElement makeVideo() {
         final video = web.HTMLVideoElement()
-          ..autoplay = hostActive
+          ..autoplay = true
           ..muted = true
           ..controls = controls
-          ..preload = hostActive ? 'auto' : 'none'
+          ..preload = 'auto'
           ..setAttribute('playsinline', 'true')
           ..setAttribute('webkit-playsinline', 'true')
           ..setAttribute('crossorigin', 'anonymous');
@@ -285,9 +281,7 @@ Widget buildMuxWebHlsPlayer({
         }
       }
 
-      if (hostActive) {
-        unawaited(startPlayback());
-      }
+      unawaited(startPlayback());
       return root;
     });
   }
@@ -295,15 +289,7 @@ Widget buildMuxWebHlsPlayer({
   return SizedBox.expand(
     child: ColoredBox(
       color: Colors.black,
-      child: HtmlElementView(
-        viewType: viewType,
-        onPlatformViewCreated: (int viewId) {
-          if (!hostActive) {
-            final root = _muxWebRootsByViewId[viewId];
-            if (root != null) _disarmMuxWebRoot(root);
-          }
-        },
-      ),
+      child: HtmlElementView(viewType: viewType),
     ),
   );
 }

@@ -3567,9 +3567,14 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
       playbackId: widget.playbackId?.trim(),
       isLive: _playbackIsLive,
       liveSellerId: _sellerId?.trim(),
-      onBagChanged: () => unawaited(_loadLiveBagCount(liveId)),
+      onBagChanged: () => unawaited(_loadLiveBagCount(liveId, claim: false)),
       fleahubChrome: widget.hubLightShell,
     );
+    // After Abrir saco closes, re-sync closed preview/badge (sheet loadRows
+    // already proved the bag; do not leave «Ainda sem artigos» stale).
+    if (mounted) {
+      unawaited(_loadLiveBagCount(liveId, claim: false));
+    }
   }
 
   String _friendlyReservationError(Object e) {
@@ -4457,14 +4462,20 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                   notes: r.notes,
                 ))
             .toList();
-        var units = await LiveReservationQueueService()
-            .countSellerBagActiveUnits(sellerId: sellerId);
-        if (units < 1) {
-          units = active.fold<int>(
-            0,
-            (a, b) => a + (b.requestedQty < 1 ? 1 : b.requestedQty),
-          );
-        }
+        // LM-01593: fold LRR first. countSellerBagActiveUnits hits
+        // batata_commerce_seller_bag which is missing in PROD (PGRST202) and
+        // used to throw here AFTER accept-toasts — preview never setState'd
+        // while Abrir saco (loadRows only) still showed items.
+        final folded = active.fold<int>(
+          0,
+          (a, b) => a + (b.requestedQty < 1 ? 1 : b.requestedQty),
+        );
+        var units = folded;
+        try {
+          final rpcUnits = await LiveReservationQueueService()
+              .countSellerBagActiveUnits(sellerId: sellerId);
+          if (rpcUnits > units) units = rpcUnits;
+        } catch (_) {}
         rows = active;
         count = units;
       } else {
@@ -7229,11 +7240,15 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
   Widget _buildHubExternalBagPanel() {
     final loggedIn = currentUserUid.isNotEmpty;
     // LM-01593: same rows as Abrir saco / embed bus — never paint empty while
-    // optimistic or prior rows exist (317 guarded layout only; preview is here).
+    // optimistic, prior rows, or on-screen accept toasts exist (toasts were
+    // promoted before badge setState when seller-bag RPC threw).
     final opt = LiveEmbedHost.peekOptimisticBagRows();
-    final bagRows = _liveBagRows.isNotEmpty
+    var bagRows = _liveBagRows.isNotEmpty
         ? _liveBagRows
         : (opt != null && opt.isNotEmpty ? opt : _liveBagRows);
+    if (bagRows.isEmpty && _buyerAcceptedNotices.isNotEmpty) {
+      bagRows = _buyerAcceptedNotices.map((n) => n.reservation).toList();
+    }
     final summary = HubReservationSummary.fromRows(bagRows);
     final fbKind = !loggedIn
         ? HubFacebookReservationsEntryKind.guest

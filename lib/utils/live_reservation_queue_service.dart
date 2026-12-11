@@ -521,22 +521,29 @@ class LiveReservationQueueService {
   }
 
   /// Active unit count for seller bag badge (pending+accepted, not cancelled notes).
+  ///
+  /// Never throws — PROD may lack `batata_commerce_seller_bag` (PGRST202). Callers
+  /// (Hub preview badge) must still paint from LRR rows when this returns 0.
   Future<int> countSellerBagActiveUnits({required String sellerId}) async {
-    final bag = await loadSellerBag(sellerId: sellerId);
-    if (bag == null || bag['ok'] != true) return 0;
-    var units = 0;
-    for (final key in ['lrr_lines', 'marketplace_adapter_lines']) {
-      final list = bag[key];
-      if (list is! List) continue;
-      for (final raw in list) {
-        if (raw is! Map) continue;
-        final m = Map<String, dynamic>.from(raw);
-        if (m['unavailable'] == true) continue;
-        final qty = (m['requested_qty'] as num?)?.toInt() ?? 1;
-        units += qty < 1 ? 1 : qty;
+    try {
+      final bag = await loadSellerBag(sellerId: sellerId);
+      if (bag == null || bag['ok'] != true) return 0;
+      var units = 0;
+      for (final key in ['lrr_lines', 'marketplace_adapter_lines']) {
+        final list = bag[key];
+        if (list is! List) continue;
+        for (final raw in list) {
+          if (raw is! Map) continue;
+          final m = Map<String, dynamic>.from(raw);
+          if (m['unavailable'] == true) continue;
+          final qty = (m['requested_qty'] as num?)?.toInt() ?? 1;
+          units += qty < 1 ? 1 : qty;
+        }
       }
+      return units;
+    } catch (_) {
+      return 0;
     }
-    return units;
   }
 
   /// Buyer voluntary cancel of a guaranteed reservation (no trust failure).
@@ -822,6 +829,9 @@ class LiveReservationQueueService {
   }
 
   /// Omnichannel seller bag (LRR + marketplace adapter). One seller only.
+  ///
+  /// Returns null when RPC missing/fails (PROD historically had no
+  /// `batata_commerce_seller_bag`) — sheet meta + badge fold LRR instead.
   Future<Map<String, dynamic>?> loadSellerBag({
     required String sellerId,
   }) async {
@@ -829,12 +839,16 @@ class LiveReservationQueueService {
         ? currentUserUid.trim()
         : (SupaFlow.client.auth.currentUser?.id ?? '').trim();
     if (uid.isEmpty || sellerId.trim().isEmpty) return null;
-    final raw = await SupaFlow.client.rpc(
-      'batata_commerce_seller_bag',
-      params: {'p_seller_id': sellerId.trim()},
-    );
-    if (raw is! Map) return null;
-    return Map<String, dynamic>.from(raw);
+    try {
+      final raw = await SupaFlow.client.rpc(
+        'batata_commerce_seller_bag',
+        params: {'p_seller_id': sellerId.trim()},
+      );
+      if (raw is! Map) return null;
+      return Map<String, dynamic>.from(raw);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// All open LRR lines for buyer+seller across lives (canonical grouping).

@@ -7,20 +7,19 @@ import '/utils/mux_urls.dart';
 
 final Set<String> _registeredMuxWebViews = <String>{};
 
-/// Chrome/Edge no desktop não tocam HLS nativo — usa o player Mux (iframe).
+/// Chrome/Edge no desktop — Mux `player.mux.com` iframe (H03 / `afecd7f` proven play).
 ///
-/// Mission 317 / LM-01592 hotfix after PR #72: in-DOM `<mux-player>` + cover
-/// CSS left GRAVADO black with spinner (no image/sound). Prefer controllable
-/// play+cover when proven; until then restore the pre-#72 `player.mux.com`
-/// iframe that played. Cross-origin iframe cannot take `object-fit: cover`
-/// safely — cover deferred; layout stage (exact 9:16 + light Scaffold) stays.
+/// Mission 317 E07 after E06 FAIL: first-party `<video>` + Mux static MP4 left a
+/// **beige empty tiny** stage for Owner GRAVADO. PROD probe on the Owner VOD
+/// (`Imbtc9tc…`): `/high.mp4` (and medium/low) **404**; `.m3u8` 200; player.mux.com
+/// **200**. MP4-first never got frames; HLS/fallback did not recover → empty
+/// `<video>` surface (beige) instead of the iframe that played at E01/E05.
 ///
-/// Gravado (`isRecording`): controlos Mux + pointer-events activos — o browser
-/// bloqueia autoplay com som (`muted=false`), e com `pointer-events: none` o
-/// botão Play do Mux ficava inacessível (regressão H03).
+/// Cover without mux-player (#72 broke play): keep proven iframe, crop Mux
+/// contain/letterbox with CSS `transform: scale` inside `overflow: hidden`
+/// (Owner tiny class ~contentH≪stageH). Native still uses [FittedBox]+cover.
 ///
-/// Directo ao vivo: `pointer-events: none` para o chat/botões Flutter por cima
-/// continuarem a receber toques; começa em mute para o autoplay ser permitido.
+/// Gravado: Mux controls + pointer-events (H03 unmute). Live: pointer-events none.
 Widget buildMuxWebHlsPlayer({
   required String url,
   required bool isRecording,
@@ -42,27 +41,28 @@ Widget buildMuxWebHlsPlayer({
   }
 
   final streamType = isRecording ? 'on-demand' : 'live';
-  // Gravado: UI Mux + cliques. Live: overlay Flutter por cima.
   final interactive = isRecording;
-  final muted = true; // autoplay policy — unmute via controlos Mux no gravado
+  final muted = true;
   final controls = interactive;
   final pointerEvents = interactive ? 'auto' : 'none';
-  // fit / muxLandscapePlayback reserved for viewType stability + future
-  // controllable cover path (native FittedBox already honors BoxFit.cover).
-  final fitKey = switch (fit) {
-    BoxFit.contain || BoxFit.scaleDown || BoxFit.fitWidth => 'contain',
-    BoxFit.fill => 'fill',
-    _ => 'cover',
+  final wantCover = switch (fit) {
+    BoxFit.contain || BoxFit.scaleDown || BoxFit.fitWidth => false,
+    _ => true,
   };
+  // Landscape streams need a larger scale to cover 9:16; portrait-ish Mux
+  // letterbox (Owner tiny) still needs a mild crop. Scale keeps play on iframe.
+  final coverScale = !wantCover
+      ? 1.0
+      : (muxLandscapePlayback ? 1.7778 : 1.55);
   final viewType =
       'fleaber-mux-$playbackId-$streamType-i${interactive ? 1 : 0}'
-      '-m1-c${controls ? 1 : 0}-f$fitKey-l${muxLandscapePlayback ? 1 : 0}';
+      '-m1-c${controls ? 1 : 0}-cov${wantCover ? 1 : 0}'
+      '-s${coverScale.toStringAsFixed(2)}-l${muxLandscapePlayback ? 1 : 0}';
 
   if (!_registeredMuxWebViews.contains(viewType)) {
     _registeredMuxWebViews.add(viewType);
     // ignore: undefined_prefixed_name
     ui_web.platformViewRegistry.registerViewFactory(viewType, (int viewId) {
-      // Root sizes the platform view (html-slots); iframe fills it.
       final root = web.HTMLDivElement()
         ..style.border = 'none'
         ..style.width = '100%'
@@ -85,9 +85,12 @@ Widget buildMuxWebHlsPlayer({
         ..allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture'
         ..setAttribute('allowfullscreen', 'true');
 
-      // fit is intentionally not applied: player.mux.com is cross-origin and
-      // defaults to contain/letterbox. Cover only when a first-party <video>
-      // path is proven to play on Hub Chrome/Edge.
+      if (coverScale > 1.001) {
+        iframe.style
+          ..setProperty('transform', 'scale($coverScale)')
+          ..setProperty('transform-origin', 'center center');
+      }
+
       root.append(iframe);
       return root;
     });

@@ -15,6 +15,8 @@ import '/widgets/fleaber_cookie_consent_banner.dart';
 import '/widgets/fleaber_legal_links_row.dart';
 import '/widgets/fleaber_primary_button.dart';
 import '/hub/hub_qa_diag.dart';
+import '/widgets/mux_web_hls_stub.dart'
+    if (dart.library.html) '/widgets/mux_web_hls_web.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -61,9 +63,15 @@ class _LoginWidgetState extends State<LoginWidget> {
 
     if (kIsWeb) {
       HubQaDiag.logD1ScreenOpen();
+      // LM-01611: Hub GRAVADO HtmlElementView can float above /login and block
+      // text fields (Chrome/Edge). Disarm before first paint.
+      disarmAllMuxWebHlsPlatformViews();
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (kIsWeb) {
+        disarmAllMuxWebHlsPlatformViews();
+      }
       _captureReturnToFromRoute();
       // C1: limpar passwords legadas; só pré-preencher e-mail.
       await LoginRememberStorage.purgeLegacyPasswords();

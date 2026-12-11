@@ -13,3 +13,6 @@ Widget buildMuxWebHlsPlayer({
 
 /// No-op on non-web (LM-01611 leave/login disarm).
 void disarmAllMuxWebHlsPlatformViews() {}
+
+/// No-op on non-web (LM-01610 continue-watching pause).
+void pauseAllMuxWebHlsPlatformViews() {}

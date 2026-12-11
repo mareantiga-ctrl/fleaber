@@ -4487,6 +4487,22 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
         rows = active;
       }
       if (!mounted) return;
+      // Mission 318 / LM-01593: silent/poll empty must not wipe a good preview.
+      // Hub layout already had this guard; the Owner-visible «O teu saco» panel
+      // reads _liveBagRows here — empty clobber was the E98 bounce.
+      final silentRefresh = !claim;
+      if (silentRefresh &&
+          rows.isEmpty &&
+          _liveBagRows.isNotEmpty &&
+          _liveBagCount > 0) {
+        final cr = claimResult;
+        if (cr != null) {
+          setState(() {
+            _needsFacebookLogin = cr.needsFacebookLogin;
+          });
+        }
+        return;
+      }
       setState(() {
         _liveBagCount = count;
         _liveBagRows = rows;
@@ -7212,7 +7228,13 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
   /// Painel sob o chat — Reservas Facebook + Saco (uma moldura, duas secções).
   Widget _buildHubExternalBagPanel() {
     final loggedIn = currentUserUid.isNotEmpty;
-    final summary = HubReservationSummary.fromRows(_liveBagRows);
+    // LM-01593: same rows as Abrir saco / embed bus — never paint empty while
+    // optimistic or prior rows exist (317 guarded layout only; preview is here).
+    final opt = LiveEmbedHost.peekOptimisticBagRows();
+    final bagRows = _liveBagRows.isNotEmpty
+        ? _liveBagRows
+        : (opt != null && opt.isNotEmpty ? opt : _liveBagRows);
+    final summary = HubReservationSummary.fromRows(bagRows);
     final fbKind = !loggedIn
         ? HubFacebookReservationsEntryKind.guest
         : (_needsFacebookLogin
@@ -7226,13 +7248,15 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
     // C1-307.1 / F-A3-3011-SACO-COUNT: saco seller-wide vs unidades desta live.
     final liveIdNow = widget.liveId?.trim() ?? '';
     final thisLiveRows = liveIdNow.isEmpty
-        ? _liveBagRows
-        : _liveBagRows
+        ? bagRows
+        : bagRows
             .where((r) => (r.liveId ?? '').trim() == liveIdNow)
             .toList();
     final thisLiveSummary = HubReservationSummary.fromRows(thisLiveRows);
     final liveUnits = thisLiveSummary.hasAny ? thisLiveSummary.total : 0;
-    final bagUnits = _liveBagCount;
+    final bagUnitsFromRows = summary.hasAny ? summary.total : 0;
+    final bagUnits =
+        _liveBagCount > 0 ? _liveBagCount : bagUnitsFromRows;
     final bagState = !loggedIn
         ? 'Inicia sessão para ver o saco.'
         : (liveUnits > 0
@@ -7242,7 +7266,9 @@ class _FleaberLivePlayerWidgetState extends State<FleaberLivePlayerWidget>
                     ? thisLiveSummary.hubCardSubline
                     : '$liveUnits artigo(s) nesta live.'))
             : (bagUnits > 0
-                ? '0 neste live · $bagUnits no saco'
+                ? (thisLiveRows.isEmpty && bagRows.isNotEmpty
+                    ? '$bagUnits no saco'
+                    : '0 neste live · $bagUnits no saco')
                 : 'Ainda sem artigos nesta live.'));
 
     Widget section({

@@ -197,25 +197,17 @@ fleaber.pt, www.fleaber.pt {
 		file_server
 	}
 
-	# C1-298 / F-A2-297-002: apex /stripe-success → Hub (preserva query).
-	handle /stripe-success {
-		redir * /fleahub/stripe-success?{http.request.uri.query} 302
+	# Mission 320 G9 / OWN-E86-STRIPE-RETURN-HUB:
+	# Serve apex bridge HTML (fleaber:// + App Links). Do NOT 302 → /fleahub/
+	# (that stranded App Custom Tabs on Hub «A redirecionar…» / black+code).
+	# Hub Checkout still uses /fleahub/stripe-success via Edge web_return_origin.
+	handle /stripe-success* {
+		try_files {path} /stripe-success/index.html
+		file_server
 	}
-	handle /stripe-success/ {
-		redir * /fleahub/stripe-success?{http.request.uri.query} 302
-	}
-	handle /stripe-success/* {
-		redir * /fleahub/stripe-success?{http.request.uri.query} 302
-	}
-	# C1-300 — apex /stripe-cancel (symmetric to success)
-	handle /stripe-cancel {
-		redir * /fleahub/stripe-cancel?{http.request.uri.query} 302
-	}
-	handle /stripe-cancel/ {
-		redir * /fleahub/stripe-cancel?{http.request.uri.query} 302
-	}
-	handle /stripe-cancel/* {
-		redir * /fleahub/stripe-cancel?{http.request.uri.query} 302
+	handle /stripe-cancel* {
+		try_files {path} /stripe-cancel/index.html
+		file_server
 	}
 
 	handle /productDetails/* {

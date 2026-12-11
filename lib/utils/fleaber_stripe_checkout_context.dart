@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '/backend/supabase/supabase.dart';
 import '/fleaber_live_player/fleaber_live_player_widget.dart';
 import '/flutter_flow/flutter_flow_util.dart';
+import '/lista_conversas_widget.dart';
 import '/order_cancel_eligibility.dart';
 import '/utils/fleaber_logger.dart';
 import '/utils/live_raffle_service.dart';
@@ -107,42 +108,65 @@ class FleaberStripeCheckoutContext {
     );
   }
 
-  /// Quando o deep link falha, o utilizador volta à app em `/` — settle primeiro, depois UI.
+  /// Quando o deep link falha, o utilizador volta à app — settle primeiro, depois UI.
+  ///
+  /// Mission 320 G9: marketplace (no liveId) must also resume → Mensagens.
+  /// Prior path only handled live checkouts, so App→Stripe→back left CT/Hub.
   static Future<bool> tryResumeOnAppResumed(GoRouter router) async {
     final pending = await peek();
     if (pending == null) return false;
 
     final liveId = pending['live_id']?.toString().trim() ?? '';
-    if (liveId.isEmpty) return false;
-
     final orderId = pending['order_id']?.toString().trim() ?? '';
+    final sellerId = pending['seller_id']?.toString().trim() ?? '';
+    final sessionId =
+        pending['checkout_session_id']?.toString().trim() ?? '';
 
     // Mission 317 G9: settle / reconcile BEFORE navigating UI so chat/live
     // never flash «Pagamento pendente» after a successful Stripe TEST pay.
     var status = orderId.isEmpty ? null : await orderStatus(orderId);
-    if (status != 'pago' && orderId.isNotEmpty) {
-      final sessionId = pending['checkout_session_id']?.toString().trim() ?? '';
-      if (sessionId.isNotEmpty) {
-        await settleCheckoutSession(sessionId);
-        status = await orderStatus(orderId);
-      }
+    if (status != 'pago' && orderId.isNotEmpty && sessionId.isNotEmpty) {
+      await settleCheckoutSession(sessionId);
+      status = await orderStatus(orderId);
+    } else if (status != 'pago' &&
+        orderId.isEmpty &&
+        sessionId.isNotEmpty) {
+      await settleCheckoutSession(sessionId);
     }
 
     await FleaberLogger.instance.logStripe(
       'resume',
       data: {
-        'live_id': liveId,
+        'live_id': liveId.isEmpty ? null : liveId,
         'order_id': orderId.isEmpty ? null : orderId,
         'status': status,
+        'surface': liveId.isEmpty ? 'marketplace' : 'live',
       },
     );
 
-    if (status == 'pago') {
-      await _reconcilePendingBagOrders(pending, liveId: liveId);
-      await loadAndClear();
+    if (liveId.isNotEmpty) {
+      if (status == 'pago') {
+        await _reconcilePendingBagOrders(pending, liveId: liveId);
+        await loadAndClear();
+      }
+      goToLivePlayer(router, pending);
+      return true;
     }
 
-    goToLivePlayer(router, pending);
+    // Marketplace / product buy (OWN-E86-STRIPE-RETURN-HUB): Mensagens, never Hub.
+    if (orderId.isEmpty && sessionId.isEmpty) return false;
+    if (status == 'pago') {
+      await loadAndClear();
+    }
+    router.goNamed(
+      ListaConversasWidget.routeName,
+      queryParameters: <String, String?>{
+        if (orderId.isNotEmpty)
+          'orderId': serializeParam(orderId, ParamType.String),
+        if (sellerId.isNotEmpty)
+          'otherUserId': serializeParam(sellerId, ParamType.String),
+      }.withoutNulls,
+    );
     return true;
   }
 

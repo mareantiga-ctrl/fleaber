@@ -3506,16 +3506,24 @@ function stripePaidReturnResponse(
     });
   }
 
-  // App-initiated (OWN-E86-STRIPE-RETURN-HUB / LM-00734…): never fall back to
-  // https://fleaber.pt/fleahub/. Intent+Hub fallback opened Hub Chrome after
-  // Stripe TEST success. Prefer HTML deep-link so Custom Tabs reopen the app
-  // (resume path also reconciles via FleaberStripeCheckoutContext).
+  // App-initiated (OWN-E86-STRIPE-RETURN-HUB / Mission 320 G9): never Hub.
+  // Custom Tabs on the Edge URL cannot claim fleaber:// reliably and used to
+  // strand buyers on Hub soft-landings. Prefer 303 → apex HTTPS
+  // `/stripe-success` so verified App Links reopen the App; apex HTML keeps
+  // fleaber:// + manual button if App Links are not yet verified on-device.
+  const q = stripeReturnQuery(sessionId, returnOptions).toString();
+  const apex = `https://fleaber.pt/stripe-success?${q}`;
   const deep = fleaberDeepLinkUrl(sessionId, returnOptions);
-  return htmlResponse(
-    "Pagamento recebido",
-    "O pagamento foi confirmado. Se a app não abrir sozinha, toca no botão abaixo.",
-    { appUrl: deep, autoOpenApp: true },
-  );
+  return new Response(null, {
+    status: 303,
+    headers: {
+      ...corsHeaders,
+      "Location": apex,
+      "Cache-Control": "no-store",
+      // Hint for clients that still prefer the custom scheme.
+      "X-Fleaber-App-Url": deep,
+    },
+  });
 }
 
 async function logStripeCheckoutEvent(

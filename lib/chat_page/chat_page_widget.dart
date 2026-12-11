@@ -4232,19 +4232,29 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
   Widget _buildReservationOrderCompletedCard() {
     final o = _orderForChat;
     final isBuyer = o?.buyerId == currentUserUid;
+    final feedbackDone = o != null && _hasLocalFeedback(o, asBuyer: isBuyer);
     final canRate = o != null &&
         !orderIsCancelled(o.status) &&
+        !feedbackDone &&
         (isBuyer
             ? _buyerCanLeaveFeedbackOnly(o) || _buyerCanResolveDeliveredOrder(o)
-            : true) &&
-        !_hasLocalFeedback(o, asBuyer: isBuyer);
+            : _sellerCanLeaveFeedback(o));
+    // LM-01616: after Avaliar OK, copy must match reviewed state (bundle path).
+    final String completedCopy;
+    if (isBuyer) {
+      completedCopy = feedbackDone
+          ? 'Avaliação enviada. Obrigado pelo teu feedback.'
+          : 'Venda concluída. Obrigado! Podes deixar avaliação ao vendedor.';
+    } else {
+      completedCopy = feedbackDone
+          ? 'Já avaliaste este comprador. Obrigado!'
+          : 'O comprador confirmou a receção. Venda concluída. Podes avaliar o cliente.';
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildSimpleReservationInfoCard(
-          text: isBuyer
-              ? 'Venda concluída. Obrigado! Podes deixar avaliação ao vendedor.'
-              : 'O comprador confirmou a receção. Venda concluída. Podes avaliar o cliente.',
+          text: completedCopy,
           icon: Icons.verified_rounded,
           color: const Color(0xFFE6F7F5),
           border: const Color(0xFF8EC9C5),
@@ -9619,6 +9629,8 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
         'author_role': isBuyer ? 'comprador' : 'vendedor',
         'order_id': o.id,
       });
+      // LM-01616: mark reviewed immediately so card copy flips even if the
+      // follow-up chat system message hits RLS / preview guards.
       if (isBuyer) {
         _buyerFeedbackDone = true;
       } else {
@@ -9630,23 +9642,28 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
           chatId.isNotEmpty &&
           otherId != null &&
           otherId.isNotEmpty) {
-        await ChatMessagesTable().insert({
-          'sender_id': currentUserUid,
-          'receiver_id': otherId,
-          'is_read': false,
-          'text': _fleaberChatJsonEncode({
-            'kind': 'order_review_submitted',
-            'order_id': o.id,
-            'author_role': isBuyer ? 'comprador' : 'vendedor',
-            'stars': stars,
-            'v': 1,
-          }),
-          'chat_id': chatId,
-          'is_reservation': true,
-        });
-        await _touchChatLastMessage(
-          isBuyer ? 'Avaliação enviada' : 'Avaliação recebida',
-        );
+        try {
+          await ChatMessagesTable().insert({
+            'sender_id': currentUserUid,
+            'receiver_id': otherId,
+            'is_read': false,
+            'text': _fleaberChatJsonEncode({
+              'kind': 'order_review_submitted',
+              'order_id': o.id,
+              'author_role': isBuyer ? 'comprador' : 'vendedor',
+              'stars': stars,
+              'v': 1,
+            }),
+            'chat_id': chatId,
+            'is_reservation': true,
+          });
+          await _touchChatLastMessage(
+            isBuyer ? 'Avaliação enviada' : 'Avaliação recebida',
+          );
+        } catch (chatErr) {
+          // Review row already committed — never show false «permissão».
+          print('BATATA_FEEDBACK chat card residual: $chatErr');
+        }
       }
       await _loadOrderForChat(o.productId ?? '');
       if (!mounted) return;

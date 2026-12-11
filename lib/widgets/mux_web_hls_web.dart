@@ -11,6 +11,47 @@ import '/utils/mux_urls.dart';
 final Set<String> _registeredMuxWebViews = <String>{};
 Completer<bool>? _hlsScriptCompleter;
 
+/// LM-01611 only — track roots so leave/login can disarm leaked platform views.
+/// Does **not** change cover/fill/playback (Owner HARD / potato / E06 tip_74).
+final Map<int, web.HTMLElement> _muxWebRootsByViewId = <int, web.HTMLElement>{};
+
+/// Disarm pointer-events + pause media on tracked Mux web roots.
+/// Call when leaving GRAVADO / opening login — never alters the fill path.
+void disarmAllMuxWebHlsPlatformViews() {
+  for (final root in _muxWebRootsByViewId.values.toList()) {
+    _disarmMuxWebRoot(root);
+  }
+  // Belt: any marked roots still in DOM (registry can outlive Flutter host).
+  final marked = web.document.querySelectorAll('[data-fleaber-muxvid]');
+  for (var i = 0; i < marked.length; i++) {
+    final el = marked.item(i);
+    if (el is web.HTMLElement) {
+      _disarmMuxWebRoot(el);
+    }
+  }
+}
+
+void _disarmMuxWebRoot(web.HTMLElement root) {
+  root.style.pointerEvents = 'none';
+  web.Element? child = root.firstElementChild;
+  while (child != null) {
+    final next = child.nextElementSibling;
+    final tag = child.tagName.toLowerCase();
+    if (tag == 'video') {
+      final video = child as web.HTMLVideoElement;
+      video.style.pointerEvents = 'none';
+      try {
+        video.pause();
+      } catch (_) {}
+    } else if (tag == 'iframe') {
+      final iframe = child as web.HTMLIFrameElement;
+      iframe.style.pointerEvents = 'none';
+      iframe.src = 'about:blank';
+    }
+    child = next;
+  }
+}
+
 /// Chrome/Edge no desktop não tocam HLS nativo sem MSE.
 ///
 /// Mission 317 / LM-01592 (Owner correction 2026-12-10): GRAVADO plays with
@@ -75,6 +116,9 @@ Widget buildMuxWebHlsPlayer({
         ..style.backgroundColor = '#000000'
         ..style.margin = '0'
         ..style.padding = '0';
+      // LM-01611 tracking only — playback/cover attributes unchanged from tip_74.
+      root.setAttribute('data-fleaber-muxvid', playbackId);
+      _muxWebRootsByViewId[viewId] = root;
 
       final hlsUrl = MuxUrls.playbackHls(playbackId, live: !isRecording);
       final mp4Url = 'https://stream.mux.com/$playbackId/high.mp4';

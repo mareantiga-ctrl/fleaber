@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:video_player/video_player.dart';
 
+import '/flutter_flow/flutter_flow_util.dart' show routeObserver;
 import '/utils/fleaber_colors.dart';
 import '/utils/fleaber_logger.dart';
 import '/utils/live_publish_config.dart';
@@ -64,7 +65,7 @@ class MuxHlsPlayer extends StatefulWidget {
 }
 
 class _MuxHlsPlayerState extends State<MuxHlsPlayer>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, RouteAware {
   VideoPlayerController? _controller;
   bool _ready = false;
   bool _waiting = true;
@@ -79,6 +80,11 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer>
   bool _vodControlsVisible = true;
   Timer? _vodControlsHideTimer;
   bool _vodDragging = false;
+  /// Mission 318 / LM-01611: on Flutter web, HtmlElementView with
+  /// pointer-events:auto (GRAVADO) keeps stealing clicks after push(login).
+  /// Unmount the platform view while this route is covered.
+  bool _routeCovered = false;
+  bool _subscribedRoute = false;
 
   bool get _isLive => !_activeIsRecording;
 
@@ -110,6 +116,37 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer>
     _activeUrl = widget.url;
     _activeIsRecording = widget.isRecording;
     _init();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is! PageRoute) return;
+    if (_subscribedRoute) {
+      routeObserver.unsubscribe(this);
+    }
+    routeObserver.subscribe(this, route);
+    _subscribedRoute = true;
+    final covered = !route.isCurrent;
+    if (covered != _routeCovered) {
+      _routeCovered = covered;
+    }
+  }
+
+  @override
+  void didPushNext() {
+    if (kIsWeb) {
+      disarmAllMuxWebHlsPlatformViews();
+    }
+    if (_routeCovered) return;
+    setState(() => _routeCovered = true);
+  }
+
+  @override
+  void didPopNext() {
+    if (!_routeCovered) return;
+    setState(() => _routeCovered = false);
   }
 
   @override
@@ -630,6 +667,13 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer>
 
   @override
   void dispose() {
+    if (_subscribedRoute) {
+      routeObserver.unsubscribe(this);
+      _subscribedRoute = false;
+    }
+    if (kIsWeb) {
+      disarmAllMuxWebHlsPlatformViews();
+    }
     WidgetsBinding.instance.removeObserver(this);
     _vodControlsHideTimer?.cancel();
     _disposeController();
@@ -657,11 +701,21 @@ class _MuxHlsPlayerState extends State<MuxHlsPlayer>
     // the single scrubber above overlays — suppress the in-player duplicate bar.
     final shellOwnsSeek = widget.onProvideSeek != null;
 
-    // Web (Chrome/Edge): iframe Mux — HLS nativo do browser não chega.
-    // On web the shell seek API has no VideoPlayerController; Mux iframe keeps
-    // native controls unless the shell would own seek on native (then still show
-    // Mux controls — shell scrubber is gated off on web in the live player).
+    // Web (Chrome/Edge): first-party <video>/HLS (+ iframe fallback) — see
+    // mux_web_hls_web.dart. Shell seek has no VideoPlayerController on web.
+    //
+    // LM-01611: while another route covers this page (login/settings push),
+    // unmount HtmlElementView so pointer-events:auto GRAVADO cannot eat
+    // clicks on Flutter text fields. Cover path remounts on didPopNext.
     if (kIsWeb && _ready && playUrl.isNotEmpty) {
+      if (_routeCovered) {
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            _thumb(),
+          ],
+        );
+      }
       return Stack(
         fit: StackFit.expand,
         children: [

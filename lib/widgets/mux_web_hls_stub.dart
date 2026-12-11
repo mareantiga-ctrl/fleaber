@@ -10,3 +10,6 @@ Widget buildMuxWebHlsPlayer({
 }) {
   return const SizedBox.expand();
 }
+
+/// No-op on non-web (LM-01611 leave/login disarm).
+void disarmAllMuxWebHlsPlatformViews() {}

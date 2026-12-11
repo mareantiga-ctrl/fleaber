@@ -142,12 +142,19 @@ function tipPaidReturnResponse(
       },
     });
   }
+  // Mission 320 G9: same App contract as CPI — apex HTTPS for App Links.
+  const q = stripeReturnQuery(sessionId, returnOptions).toString();
+  const apex = `https://fleaber.pt/stripe-success?${q}`;
   const deep = fleaberDeepLinkUrl(sessionId, returnOptions);
-  return htmlResponse(
-    "Pagamento recebido",
-    "A gorjeta foi confirmada. Se a app não abrir sozinha, toca no botão abaixo.",
-    { appUrl: deep, autoOpenApp: true },
-  );
+  return new Response(null, {
+    status: 303,
+    headers: {
+      ...corsHeaders,
+      Location: apex,
+      "Cache-Control": "no-store",
+      "X-Fleaber-App-Url": deep,
+    },
+  });
 }
 
 /** Human-readable error (never "[object Object]"). */

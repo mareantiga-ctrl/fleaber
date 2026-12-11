@@ -164,12 +164,22 @@ class BundlePriceDisplay {
       final shipping = bundleShippingEurFromMethod(orders.first.shippingMethod);
       return 'com envio: ${formatEuros(itemsTotal + shipping)} (pagamento directo)';
     }
-    if (bundleOrdersAwaitingCheckoutChoice(orders)) {
+    // LM-01615: never throw FormatException (weight/band missing) during
+    // ChatPage build — that greys the Hub Mensagens pane.
+    try {
+      if (bundleOrdersAwaitingCheckoutChoice(orders)) {
+        return 'com envio e protecção: '
+            '${formatEuros(bundleCheckoutGrandTotalEur(itemsTotal))} '
+            '(estimativa Seguro Fleaber)';
+      }
       return 'com envio e protecção: '
-          '${formatEuros(bundleCheckoutGrandTotalEur(itemsTotal))} '
-          '(estimativa Seguro Fleaber)';
+          '${formatEuros(bundleCheckoutGrandTotalEur(itemsTotal))}';
+    } on FormatException {
+      final protection =
+          calculateFleaberProtectionFee(itemsTotal, shippingEur: 0);
+      return 'artigos + protecção: '
+          '${formatEuros(itemsTotal + protection)} '
+          '(portes a confirmar)';
     }
-    return 'com envio e protecção: '
-        '${formatEuros(bundleCheckoutGrandTotalEur(itemsTotal))}';
   }
 }

@@ -233,9 +233,7 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
     return 0;
   }
 
-  @override
-  void initState() {
-    super.initState();
+  void _applyInitialHubSelection({required bool pushNativeChat}) {
     final chatId = (widget.initialChatId ?? '').trim();
     final other = (widget.initialOtherUserId ?? '').trim();
     if (chatId.isNotEmpty && other.isNotEmpty) {
@@ -244,8 +242,10 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
       final oid = (widget.initialOrderId ?? '').trim();
       _hubSelectedOrderId = oid.isEmpty ? null : oid;
       _hubRequestCancelOnOpen = widget.requestCancelOnOpen;
+      // Fresh Pedir conjunto chat may not be in the first list snapshot yet.
+      _listRefreshTick++;
       // App: deep link com chat+other → ChatPage (não ficar só na lista).
-      if (!kIsWeb) {
+      if (pushNativeChat && !kIsWeb) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
           context.pushNamed(
@@ -267,10 +267,17 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
       final oid = (widget.initialOrderId ?? '').trim();
       _hubSelectedOrderId = oid.isEmpty ? null : oid;
       _hubRequestCancelOnOpen = widget.requestCancelOnOpen;
+      _listRefreshTick++;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         unawaited(_resolveOtherUserForSelectedChat());
       });
     }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _applyInitialHubSelection(pushNativeChat: true);
     _tabController = TabController(
       length: 2,
       vsync: this,
@@ -287,6 +294,25 @@ class _ListaConversasWidgetState extends State<ListaConversasWidget>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         unawaited(_markNotificationsAsRead());
       });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ListaConversasWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // LM-01615 — goNamed to same route with new chatId must re-select panel
+    // (State reuse would otherwise leave the Hub body empty/gray).
+    final chatChanged =
+        (widget.initialChatId ?? '').trim() !=
+        (oldWidget.initialChatId ?? '').trim();
+    final otherChanged =
+        (widget.initialOtherUserId ?? '').trim() !=
+        (oldWidget.initialOtherUserId ?? '').trim();
+    final orderChanged =
+        (widget.initialOrderId ?? '').trim() !=
+        (oldWidget.initialOrderId ?? '').trim();
+    if (chatChanged || otherChanged || orderChanged) {
+      setState(() => _applyInitialHubSelection(pushNativeChat: false));
     }
   }
 

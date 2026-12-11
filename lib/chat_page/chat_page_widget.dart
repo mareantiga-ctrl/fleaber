@@ -815,62 +815,70 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
   }
 
   Future<void> _loadMeta() async {
-    final cid = widget.chatId;
-    var uid = widget.otherUserId?.trim() ?? '';
+    // LM-01615 — always clear loading; a bundle meta throw must not leave Hub
+    // panel stuck on empty gray scaffold (_metaReady forever false).
+    try {
+      final cid = widget.chatId;
+      var uid = widget.otherUserId?.trim() ?? '';
 
-    if (cid != null && cid.isNotEmpty) {
-      final chatRows = await ChatsTable().querySingleRow(
-        queryFn: (q) => q.eqOrNull('id', cid),
-      );
-      _chat = chatRows.isNotEmpty ? chatRows.first : null;
-      if (uid.isEmpty && _chat != null) {
-        uid = _otherUserIdFromChat(_chat!)?.trim() ?? '';
-      }
-    }
-
-    if (uid.isEmpty) {
-      if (mounted) setState(() => _metaReady = true);
-      return;
-    }
-
-    final profileRows = await ProfilesDirectoryTable().querySingleRow(
-      queryFn: (q) => q.eqOrNull('id', uid),
-    );
-    _otherUser = profileRows.isNotEmpty ? profileRows.first : null;
-    _otherUserIsAdmin = batataIsAdminUserType(_otherUser?.userType);
-
-    if (_chat != null) {
-      final pid = _chat?.productId;
-      if (pid != null && pid.isNotEmpty) {
-        final prows = await ProductsTable().querySingleRow(
-          queryFn: (q) => q.eqOrNull('id', pid),
+      if (cid != null && cid.isNotEmpty) {
+        final chatRows = await ChatsTable().querySingleRow(
+          queryFn: (q) => q.eqOrNull('id', cid),
         );
-        _product = prows.isNotEmpty ? prows.first : null;
-        await _loadOrderForChat(pid);
-        await _loadPendingBuyerOffer();
-        // Maestro/autologin: o chat abre antes do uid estar pronto → sticky vazio.
-        if (_orderForChat == null && currentUserUid.isEmpty) {
-          for (var i = 0; i < 8 && mounted; i++) {
-            await Future<void>.delayed(const Duration(milliseconds: 400));
-            if (currentUserUid.isEmpty) continue;
-            await _loadOrderForChat(pid);
-            await _loadPendingBuyerOffer();
-            break;
-          }
+        _chat = chatRows.isNotEmpty ? chatRows.first : null;
+        if (uid.isEmpty && _chat != null) {
+          uid = _otherUserIdFromChat(_chat!)?.trim() ?? '';
         }
-      } else {
-        // Chat sem product_id (ou só âncora vazia): mesmo assim carregar
-        // conjunto operacional pendente/aceite para o header H10.
-        await _loadBundleOrdersForChat();
       }
-      // Reforço: pedido de conjunto (pending) tem de mandar no assunto
-      // visual — nunca ficar só com o 1.º product_id do chat.
-      if (_bundleOrdersForChat.length < 2) {
-        await _loadBundleOrdersForChat();
-      }
-    }
 
-    if (mounted) {
+      if (uid.isEmpty) {
+        return;
+      }
+
+      final profileRows = await ProfilesDirectoryTable().querySingleRow(
+        queryFn: (q) => q.eqOrNull('id', uid),
+      );
+      _otherUser = profileRows.isNotEmpty ? profileRows.first : null;
+      _otherUserIsAdmin = batataIsAdminUserType(_otherUser?.userType);
+
+      if (_chat != null) {
+        final pid = _chat?.productId;
+        if (pid != null && pid.isNotEmpty) {
+          final prows = await ProductsTable().querySingleRow(
+            queryFn: (q) => q.eqOrNull('id', pid),
+          );
+          _product = prows.isNotEmpty ? prows.first : null;
+          await _loadOrderForChat(pid);
+          await _loadPendingBuyerOffer();
+          // Maestro/autologin: o chat abre antes do uid estar pronto → sticky vazio.
+          if (_orderForChat == null && currentUserUid.isEmpty) {
+            for (var i = 0; i < 8 && mounted; i++) {
+              await Future<void>.delayed(const Duration(milliseconds: 400));
+              if (currentUserUid.isEmpty) continue;
+              await _loadOrderForChat(pid);
+              await _loadPendingBuyerOffer();
+              break;
+            }
+          }
+        } else {
+          // Chat sem product_id (ou só âncora vazia): mesmo assim carregar
+          // conjunto operacional pendente/aceite para o header H10.
+          try {
+            await _loadBundleOrdersForChat();
+          } catch (_) {}
+        }
+        // Reforço: pedido de conjunto (pending) tem de mandar no assunto
+        // visual — nunca ficar só com o 1.º product_id do chat.
+        if (_bundleOrdersForChat.length < 2) {
+          try {
+            await _loadBundleOrdersForChat();
+          } catch (_) {}
+        }
+      }
+    } catch (_) {
+      // Profile/chat row failures still release the Hub pane below.
+    } finally {
+      if (!mounted) return;
       setState(() => _metaReady = true);
       _ensureOrdersWhileOpenRealtime();
       WidgetsBinding.instance.addPostFrameCallback((_) async {

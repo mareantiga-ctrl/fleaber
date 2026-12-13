@@ -99,4 +99,9 @@ class ProfilesRow extends SupabaseDataRow {
 
   bool? get vacationMode => getField<bool>('vacation_mode');
   set vacationMode(bool? value) => setField<bool>('vacation_mode', value);
+
+  /// Per-account Criar anúncio photo cap (App+Hub). Null → client default (10).
+  int? get maxListingPhotos => getField<int>('max_listing_photos');
+  set maxListingPhotos(int? value) =>
+      setField<int>('max_listing_photos', value);
 }

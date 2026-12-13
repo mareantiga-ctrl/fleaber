@@ -26,7 +26,10 @@ import '/utils/fleaber_radius.dart';
 const _kTeal = Color(0xFF007782);
 const _kBatataText = Color(0xFF101518);
 const _kBatataSubText = Color(0xFF57636C);
-const _kMaxPhotos = 10;
+/// Default listing photo cap for everyone. Owner Gmail overrides via
+/// `profiles.max_listing_photos` (PROD) — do not raise this global default.
+const _kDefaultMaxPhotos = 10;
+const _kHardMaxPhotos = 50;
 
 const _kCategories = <String>[
   'Roupa e Acessórios',
@@ -107,6 +110,8 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
   int _quantity = 1;
   List<String> _existingImageUrls = const [];
   String? _editingProductId;
+  /// Resolved from `profiles.max_listing_photos` when set; else default 10.
+  int _maxPhotos = _kDefaultMaxPhotos;
   /// G14 / LM-00033 — escalão DPD obrigatório no marketplace (não activa DPD comercial).
   FleaberDpdWeightBand? _shippingWeightBand;
 
@@ -254,7 +259,7 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
   }
 
   Future<void> _pickPhotosFromGallery() async {
-    final remaining = _kMaxPhotos - _photos.length;
+    final remaining = _maxPhotos - _photos.length;
     if (remaining <= 0) return;
 
     try {
@@ -266,7 +271,7 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
 
       final added = <_PhotoSlot>[];
       for (final x in files) {
-        if (added.length + _photos.length >= _kMaxPhotos) break;
+        if (added.length + _photos.length >= _maxPhotos) break;
         final bytes = await x.readAsBytes();
         final name = x.name.isNotEmpty ? x.name : 'foto.jpg';
         added.add(_PhotoSlot(bytes, name));
@@ -306,7 +311,7 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
   }
 
   Future<void> _pickPhotoFromCamera() async {
-    if (_photos.length >= _kMaxPhotos) return;
+    if (_photos.length >= _maxPhotos) return;
     try {
       final photo = await FleaberGalleryPicker.pickCameraImage(
         imageQuality: 82,
@@ -632,10 +637,31 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
     _quantityController = TextEditingController(text: '1');
     _shippingWeightKgController = TextEditingController();
     _editingProductId = widget.editProductId?.trim();
+    unawaited(_loadMaxPhotosCap());
     if (_editingProductId != null && _editingProductId!.isNotEmpty) {
       unawaited(_loadExistingProduct(_editingProductId!));
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => safeSetState(() {}));
+  }
+
+  Future<void> _loadMaxPhotosCap() async {
+    final uid = currentUserUid;
+    if (uid.isEmpty) return;
+    try {
+      final rows = await ProfilesTable().queryRows(
+        queryFn: (q) => q.eqOrNull('id', uid),
+        limit: 1,
+      );
+      if (rows.isEmpty || !mounted) return;
+      final raw = rows.first.maxListingPhotos;
+      if (raw == null) return;
+      final capped = raw.clamp(1, _kHardMaxPhotos).toInt();
+      if (capped != _maxPhotos) {
+        safeSetState(() => _maxPhotos = capped);
+      }
+    } catch (e) {
+      debugPrint('SellerProductForm max photos load failed: $e');
+    }
   }
 
   Future<void> _loadExistingProduct(String productId) async {
@@ -817,7 +843,7 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
                           },
                         ),
                       ),
-                    if (_photos.length < _kMaxPhotos)
+                    if (_photos.length < _maxPhotos)
                       _AddPhotoTile(onTap: _saving ? null : _pickPhotos),
                   ],
                 ),

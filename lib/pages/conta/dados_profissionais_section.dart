@@ -169,10 +169,15 @@ class _DadosProfissionaisSectionState extends State<DadosProfissionaisSection> {
 
   SellerTradeProfile _fromForm({required bool isTrader}) {
     final base = _profile ?? SellerTradeProfile.empty(currentUserUid);
+    final kind = isTrader ? SellerKind.professional : SellerKind.particular;
     return SellerTradeProfile(
       userId: currentUserUid,
       isTrader: isTrader,
       verificationStatus: base.verificationStatus,
+      sellerKind: kind,
+      sellerKindDeclaredAt: base.sellerKindDeclaredAt ?? DateTime.now().toUtc(),
+      dac7NoticeAckAt: base.dac7NoticeAckAt,
+      dac7NoticeVersion: base.dac7NoticeVersion,
       tradeName: _tradeName.text,
       legalName: _legalName.text,
       nif: _nif.text,

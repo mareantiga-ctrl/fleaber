@@ -104,4 +104,23 @@ class ProfilesRow extends SupabaseDataRow {
   int? get maxListingPhotos => getField<int>('max_listing_photos');
   set maxListingPhotos(int? value) =>
       setField<int>('max_listing_photos', value);
+
+  /// NIF comprador para faturação (privado). Mission 321.
+  String? get invoiceNif => getField<String>('invoice_nif');
+  set invoiceNif(String? value) => setField<String>('invoice_nif', value);
+
+  String? get invoiceName => getField<String>('invoice_name');
+  set invoiceName(String? value) => setField<String>('invoice_name', value);
+
+  bool get wantInvoice => getField<bool>('want_invoice') == true;
+  set wantInvoice(bool? value) => setField<bool>('want_invoice', value);
+
+  bool get preferConsumidorFinal =>
+      getField<bool>('prefer_consumidor_final') != false;
+  set preferConsumidorFinal(bool? value) =>
+      setField<bool>('prefer_consumidor_final', value);
+
+  String? get invoiceNifCountry => getField<String>('invoice_nif_country');
+  set invoiceNifCountry(String? value) =>
+      setField<String>('invoice_nif_country', value);
 }

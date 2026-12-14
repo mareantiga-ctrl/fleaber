@@ -1,0 +1,236 @@
+{
+  "stp_cols": [
+    {
+      "n": "user_id",
+      "t": "uuid"
+    },
+    {
+      "n": "is_trader",
+      "t": "boolean"
+    },
+    {
+      "n": "verification_status",
+      "t": "text"
+    },
+    {
+      "n": "trade_name",
+      "t": "text"
+    },
+    {
+      "n": "legal_name",
+      "t": "text"
+    },
+    {
+      "n": "nif",
+      "t": "text"
+    },
+    {
+      "n": "address_line",
+      "t": "text"
+    },
+    {
+      "n": "postal_code",
+      "t": "text"
+    },
+    {
+      "n": "city",
+      "t": "text"
+    },
+    {
+      "n": "country",
+      "t": "text"
+    },
+    {
+      "n": "phone",
+      "t": "text"
+    },
+    {
+      "n": "email",
+      "t": "text"
+    },
+    {
+      "n": "company_registry",
+      "t": "text"
+    },
+    {
+      "n": "representative_name",
+      "t": "text"
+    },
+    {
+      "n": "rejection_reason",
+      "t": "text"
+    },
+    {
+      "n": "stripe_kyc_hint",
+      "t": "boolean"
+    },
+    {
+      "n": "submitted_at",
+      "t": "timestamp with time zone"
+    },
+    {
+      "n": "reviewed_at",
+      "t": "timestamp with time zone"
+    },
+    {
+      "n": "reviewed_by",
+      "t": "uuid"
+    },
+    {
+      "n": "created_at",
+      "t": "timestamp with time zone"
+    },
+    {
+      "n": "updated_at",
+      "t": "timestamp with time zone"
+    },
+    {
+      "n": "leave_request_pending",
+      "t": "boolean"
+    },
+    {
+      "n": "leave_request_reason",
+      "t": "text"
+    },
+    {
+      "n": "leave_requested_at",
+      "t": "timestamp with time zone"
+    }
+  ],
+  "moloni_companies": [
+    {
+      "n": "id",
+      "t": "uuid"
+    },
+    {
+      "n": "created_at",
+      "t": "timestamp with time zone"
+    },
+    {
+      "n": "updated_at",
+      "t": "timestamp with time zone"
+    },
+    {
+      "n": "company_key",
+      "t": "text"
+    },
+    {
+      "n": "display_name",
+      "t": "text"
+    },
+    {
+      "n": "seller_id",
+      "t": "uuid"
+    },
+    {
+      "n": "moloni_company_id",
+      "t": "bigint"
+    },
+    {
+      "n": "nif",
+      "t": "text"
+    },
+    {
+      "n": "is_active",
+      "t": "boolean"
+    },
+    {
+      "n": "oauth_configured",
+      "t": "boolean"
+    },
+    {
+      "n": "fiscal_regime",
+      "t": "text"
+    },
+    {
+      "n": "notes",
+      "t": "text"
+    },
+    {
+      "n": "meta",
+      "t": "jsonb"
+    }
+  ],
+  "moloni_purchase_decl": [
+    {
+      "n": "id",
+      "t": "uuid"
+    },
+    {
+      "n": "fleaber_product_id",
+      "t": "uuid"
+    },
+    {
+      "n": "moloni_product_id",
+      "t": "text"
+    },
+    {
+      "n": "moloni_reference",
+      "t": "text"
+    },
+    {
+      "n": "qty",
+      "t": "numeric"
+    },
+    {
+      "n": "unit_cost_eur",
+      "t": "numeric"
+    },
+    {
+      "n": "seller_private_party_note",
+      "t": "text"
+    },
+    {
+      "n": "document_status",
+      "t": "text"
+    },
+    {
+      "n": "moloni_document_id",
+      "t": "text"
+    },
+    {
+      "n": "declared_at",
+      "t": "timestamp with time zone"
+    },
+    {
+      "n": "meta",
+      "t": "jsonb"
+    },
+    {
+      "n": "created_at",
+      "t": "timestamp with time zone"
+    },
+    {
+      "n": "updated_at",
+      "t": "timestamp with time zone"
+    },
+    {
+      "n": "zip",
+      "t": "text"
+    }
+  ],
+  "job_meta_keys": [
+    "zip",
+    "iva_regime",
+    "real_emit_blocked"
+  ],
+  "job_types": [
+    {
+      "doc": "credit_note_partial",
+      "st": "simulated",
+      "mode": "simulate"
+    },
+    {
+      "doc": "credit_note",
+      "st": "simulated",
+      "mode": "simulate"
+    },
+    {
+      "doc": "invoice",
+      "st": "simulated",
+      "mode": "simulate"
+    }
+  ],
+  "can_sell_def": "CREATE OR REPLACE FUNCTION public.seller_trade_can_sell(p_user_id uuid)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\n  select case\n    when p_user_id is null then false\n    when not exists (\n      select 1 from public.seller_trade_profiles t\n      where t.user_id = p_user_id and t.is_trader = true\n    ) then true  -- particular / sem declara\u00e7\u00e3o\n    when exists (\n      select 1 from public.seller_trade_profiles t\n      where t.user_id = p_user_id\n        and t.is_trader = true\n        and t.verification_status = 'verified'\n    ) then true\n    else false  -- trader incomplete/pending/rejected\n  end;\n$function$\n",
+  "profiles_pro": []
+}

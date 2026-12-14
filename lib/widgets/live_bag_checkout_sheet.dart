@@ -22,6 +22,7 @@ import '/widgets/dpd_pickup_picker_sheet.dart';
 import '/widgets/live_vendor_ops_ui.dart';
 import '/widgets/fleaber_checkout_ui.dart';
 import '/widgets/fleaber_primary_button.dart';
+import '/widgets/checkout_billing_fields.dart';
 import '/widgets/seller_consumer_rights_notice.dart';
 import '/utils/seller_professional.dart';
 
@@ -186,6 +187,7 @@ class LiveBagCheckoutSheet extends StatefulWidget {
 
 class _LiveBagCheckoutSheetState extends State<LiveBagCheckoutSheet> {
   final _notesController = TextEditingController();
+  final _billingKey = GlobalKey<CheckoutBillingFieldsState>();
   final Set<String> _selectedIds = {};
   final Map<String, int> _payQtyByRequestId = {};
   late List<LiveReservationRequestsRow> _rows;
@@ -337,6 +339,14 @@ class _LiveBagCheckoutSheetState extends State<LiveBagCheckoutSheet> {
 
   Future<void> _confirmPay() async {
     if (_paying || _selectedIds.isEmpty) return;
+    final billingErr = await _billingKey.currentState?.persistBeforePay();
+    if (billingErr != null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(billingErr)),
+      );
+      return;
+    }
     setState(() => _paying = true);
     final notes = _notesController.text.trim();
     final notesOrNull = notes.isEmpty ? null : notes;
@@ -954,6 +964,11 @@ class _LiveBagCheckoutSheetState extends State<LiveBagCheckoutSheet> {
                             ),
                           ),
                       ],
+                      const SizedBox(height: 10),
+                      CheckoutBillingFields(
+                        key: _billingKey,
+                        light: light,
+                      ),
                       const SizedBox(height: 10),
                       TextField(
                         controller: _notesController,

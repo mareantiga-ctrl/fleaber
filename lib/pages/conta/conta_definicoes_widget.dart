@@ -30,6 +30,7 @@ import '/utils/login_remember_storage.dart';
 import '/pages/login/login_widget.dart';
 import '/hub/hub_navigation.dart';
 import '/hub/widgets/fleahub_site_chrome.dart';
+import '/pages/conta/dados_faturacao_section.dart';
 import '/pages/conta/dados_profissionais_section.dart';
 
 class ContaDefinicoesWidget extends StatefulWidget {
@@ -1207,6 +1208,8 @@ class _ContaDefinicoesWidgetState extends State<ContaDefinicoesWidget> {
       const SizedBox(height: 16),
       const DadosProfissionaisSection(dense: true),
       const SizedBox(height: 16),
+      const DadosFaturacaoSection(dense: true),
+      const SizedBox(height: 16),
       _desktopSectionRow(
         _reservationsSection(dense: true),
         Column(
@@ -1240,6 +1243,8 @@ class _ContaDefinicoesWidgetState extends State<ContaDefinicoesWidget> {
       _contactSection(dense: false),
       const SizedBox(height: 20),
       const DadosProfissionaisSection(dense: false),
+      const SizedBox(height: 20),
+      const DadosFaturacaoSection(dense: false),
       const SizedBox(height: 20),
       _paymentsSection(dense: false),
       const SizedBox(height: 12),

@@ -1,3 +1,4 @@
+﻿- `321-C1-E01.1-nif-seller-types-20261214_145902.zip` — NIF/faturação + seller Particular|Profissional (Track B); Track A BA4067AE intact; mig PROD; no real Moloni; bake pending.
 - 321-C1-E01.1-owner-decisions-20261214_144826.zip — Mission 321 Owner+Master decisions applied (Stripe/DPD/orphans/iOS defer; platform accepts; APK hygiene; pg_net needs admin) · open_c1=0 · no auto-C3 · SHA256 BA4067AE8677DAC101042CC4B8F514FD84479111E66AD50C663D4755DF3471B2 · Europe/Lisbon 20261214_144826
 - `321-C1-E01.1-cumul-full-owner-20261214_141709.zip` — Mission 321 C1 **cumulativo kickoff→agora** (Owner defer plain+list+handoff DRAFT + counts open_c1=0/defer=39/assist=2 + provas Hub/App + checkpoint + IDS + APK) · SHA256 D2A14F0599E79692AD6FEEB725294997D1E59EA72F0BDFC32AF937A095CC0F8B · tip bake 43b19f09 · NO-GO · no C3 · goal_complete=false · Europe/Lisbon 20261214_141709
 - `321-C1-E01.1-cumul-full-owner-20261214_141638.zip` — Mission 321 C1 **cumulativo kickoff→agora** (Owner defer plain+list+handoff DRAFT + counts open_c1=0/defer=39/assist=2 + provas Hub/App + checkpoint + IDS + APK) · SHA256 B1FFF2D54FDEE8806019015F75059D83F5A5B118A8034DFFA7476CB210100F72 · tip bake 43b19f09 · NO-GO · no C3 · goal_complete=false · Europe/Lisbon 20261214_141638
@@ -840,6 +841,7 @@ Hist?rico Waves UC (permanente): `tool/reports/UC_WAVE_HISTORICO.md`.
 | `321-C1-E01.zip` | Hub UX autonomous shots · SHA 79E3A6295F8A359D78C7C77C3B97160F0AC240EACC625A579039A014208D9CDB |
 
 | `321-C1-E01.zip` | legal SPA links · SHA 49AFDDE4F29E9F0168957EF84DC95556B7722AD039F753FF8799B8B591C37E50 |
+
 
 
 

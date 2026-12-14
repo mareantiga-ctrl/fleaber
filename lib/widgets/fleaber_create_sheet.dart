@@ -9,6 +9,7 @@ import '/index.dart';
 import '/utils/fleaber_colors.dart';
 import '/utils/fleaber_radius.dart';
 import '/utils/seller_vacation_mode.dart';
+import '/widgets/seller_kind_gate_sheet.dart';
 
 enum _CreateAction { novoAnuncio, novoDirecto }
 
@@ -74,6 +75,9 @@ class FleaberCreateSheet extends StatelessWidget {
       if (!context.mounted || action == null) return;
       switch (action) {
         case _CreateAction.novoAnuncio:
+          // Owner 2026-12-14: Particular|Profissional antes da 1.ª venda.
+          final declared = await SellerKindGateSheet.ensureDeclared(context);
+          if (!context.mounted || !declared) return;
           context.pushNamed(SellerProductFormWidget.routeName);
         case _CreateAction.novoDirecto:
           // E87 / Mission 315: bloquear novo directo com férias activas.

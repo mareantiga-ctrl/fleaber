@@ -36,7 +36,21 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 | LM-00953 / OWN CP Porto | Edge pt-postal-resolve Porto OK (probe 321) |
 | LM-01179 / LM-01223 anon DML | REVOKE INSERT/UPDATE/DELETE all residual public tables for anon (3 batches; SELECT where needed) |
 | LM-01179 FORCE RLS restante | FORCE RLS on 94 public tables (missing_force 94→0; total forced 127) |
-| LM-01179 trigger EXECUTE | REVOKE EXECUTE on 24 trigger-only fns + batata_is_admin from anon/auth/PUBLIC |
+| LM-01179 trigger EXECUTE | REVOKE EXECUTE on 24 trigger-only fns (keep `batata_is_admin` EXECUTE for anon/auth — required for PUBLIC RLS eval; see LM-01189) |
+| LM-01189 chat 42501 | Restored `GRANT EXECUTE batata_is_admin()` → anon+authenticated (migration `20261214120000_…`); chats REST 200 empty |
+| LM-01335 iban/phone anon | REVOKE anon SELECT on `profiles`+`orders`; admin policy scoped to authenticated; REST anon → 42501 table deny; `hub_profiles_public` still 200 |
+| LM-00918 / LM-00913 underpay | Restored trigger floor `amount >= 1` (not 40%); CHECK `amount >= 1` NOT VALID; prova insert €0.01 → `invalid_offer_amount` |
+| LM-01206 / LM-01214 zombies | Probe: stale_open_gt_2h=0; holds_unreleased_on_dead_attempt=0; cron expire active |
+| LM-01294 expire queue GC | `queue_unprocessed_timedout_no_stripe=0`; deleted 37 processed queue rows >30d |
+| LM-01362 idempotency | UNIQUE INDEX `commerce_checkout_attempts_client_idem_uidx` already on PROD |
+| LM-01370 cron aliases | Deleted stale registry rows `batata_invoke_reconcile_*` (verify_ok=false) |
+| LM-01323 S2H sem morada | True S2H pago sem line1 (180d)=0; delivery guard present |
+| LM-01555 raffle sync | Seller gate via `batata_live_raffle_assert_seller` (auth EXECUTE only; anon revoked) |
+| LM-01252 notif Encomendas | `isOrderLifecycleKind` widened (`encomenda*`, `order_*`); needs APK rebake for phones |
+| LM-01257 manifest | Live 200 (prior) |
+| LM-01324 orphan pago | 1 historical `710f89da-…` (2026-11-05) stripe pago sem pi/cs — **Owner-assist finance** (no C1 money mutate) |
+| LM-01226 / 01241 / 01243 / 01375 Edge JWT | Repo inventory: 9 `verify_jwt=false` all have internal gates (webhook/cron/auth header/service); 0 possibly_ungated (`edge_jwt_audit_321.json`) — intentional residual; JWT-on where safe already true |
+| LM-01392 / LM-01341 staging refs | Guard strings forbid TEST ref `fxdknzrqjenzqcvnwqqq` (fail-closed) — not a runtime staging leak |
 
 ## Stripe / BD higiene
 
@@ -45,13 +59,13 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 - Stale `payment_processing` → `timed_out`
 - `products_draft_not_listed_chk` on PROD
 
-- APK 3210 rebuild heart-fix instalado TCL+Redmi · SHA `7EC07BC69B6E846FB4D3258B14E1652ADF39230238A6400C689BCAAAB2348201` (2026-12-14 11:16 Europe/Lisbon)
+- APK 3210 rebuild heart+legal+notif instalado TCL+Redmi · SHA `A0CF7054AA96DCCC7094AD36A9787F0E93ADC42B15D1D7D30432DCDFE167B5FE` (2026-12-14 ~12:15 Europe/Lisbon)
 
 ## Pendências (Owner/C3)
 
-- PASS FIRME UX retests (chat cards, conjunto, filters, legal, rascunho, encomendas)
-- APK 3210 instalado em TCL + Redmi a698 · ambos libertados (2026-12-14)
-- Sem PASS sem prova integral
+- PASS FIRME UX retests (chat cards, conjunto, filters, legal, rascunho, encomendas, underpay RT)
+- APK 3210 instalado em TCL + Redmi a698 · ambos libertados após install (2026-12-14)
+- Sem PASS sem prova integral · **não handoff C3** enquanto POR_REPARAR code restante
 
 
 

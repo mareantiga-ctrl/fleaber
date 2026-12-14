@@ -1,0 +1,123 @@
+{
+  "where": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "ts": "2026-12-14T12:04:23.918789+00:00",
+  "steps": [
+    "expired_pending_underpay=1",
+    "CHECK amount>=1 NOT VALID (legacy underpay rows remain)",
+    "skip orphan event \u2014 schema mismatch",
+    "gc_expire_queue_30d=37"
+  ],
+  "guard_has_underpay": false,
+  "underpay_rows_before": [
+    {
+      "id": "fbec7258-bf12-4228-857f-4784a6fe1449",
+      "amount": 0.01,
+      "status": "pending",
+      "created": "2026-12-13 17:43:01.408808+00:00"
+    },
+    {
+      "id": "2a585657-36e3-496a-8138-8f1fedc47264",
+      "amount": 0.5,
+      "status": "accepted",
+      "created": "2026-12-13 11:11:04.462547+00:00"
+    },
+    {
+      "id": "312aad21-3635-4d06-8201-6bc5dc1649e3",
+      "amount": 0.5,
+      "status": "rejected",
+      "created": "2026-12-09 06:58:07.863202+00:00"
+    },
+    {
+      "id": "5e3578fd-5069-4687-9094-a5523f6f89c3",
+      "amount": 0.8,
+      "status": "accepted",
+      "created": "2026-12-09 06:33:03.562167+00:00"
+    },
+    {
+      "id": "99f9fb2a-7419-4b1d-86da-ee4230bbe148",
+      "amount": 0.25,
+      "status": "accepted",
+      "created": "2026-11-30 07:46:21.479164+00:00"
+    },
+    {
+      "id": "074f0ceb-205c-4039-a9a3-173a097c2f92",
+      "amount": 0.01,
+      "status": "rejected",
+      "created": "2026-11-30 06:38:45.875991+00:00"
+    },
+    {
+      "id": "cd2b2485-2b68-46a8-ac25-0318dae0ad21",
+      "amount": 0.01,
+      "status": "rejected",
+      "created": "2026-11-30 06:38:22.173661+00:00"
+    },
+    {
+      "id": "c4592824-cc3f-4aed-908c-aed89e3b1073",
+      "amount": 0.25,
+      "status": "accepted",
+      "created": "2026-11-30 06:15:19.462084+00:00"
+    },
+    {
+      "id": "44cef81e-93c2-458a-ae0c-453eb198d0bb",
+      "amount": 0.01,
+      "status": "rejected",
+      "created": "2026-11-30 05:37:03.564903+00:00"
+    },
+    {
+      "id": "62df2e49-f0df-49ce-aa84-5d9d2c223cd3",
+      "amount": 0.38,
+      "status": "rejected",
+      "created": "2026-11-30 05:32:24.972258+00:00"
+    },
+    {
+      "id": "5c9d902c-24ad-47fc-867e-27e978846fe1",
+      "amount": 0.45,
+      "status": "accepted",
+      "created": "2026-11-30 05:32:20.202480+00:00"
+    },
+    {
+      "id": "ca3e0dae-3375-4ffe-b018-b4a822846665",
+      "amount": 0.01,
+      "status": "expired",
+      "created": "2026-11-29 18:28:50.820231+00:00"
+    },
+    {
+      "id": "18d991ab-15ce-4758-acaf-ef2253299382",
+      "amount": 0.7,
+      "status": "accepted",
+      "created": "2026-11-29 11:46:39.999176+00:00"
+    },
+    {
+      "id": "8c68f62c-611d-4b04-9734-684e7426050a",
+      "amount": 0.7,
+      "status": "rejected",
+      "created": "2026-11-29 11:46:38.695179+00:00"
+    }
+  ],
+  "underpay_remain_any_status": 14,
+  "new_check": {
+    "name": "product_offers_amount_check",
+    "def": "CHECK (((amount >= (1)::numeric) AND (amount <= (100000)::numeric))) NOT VALID",
+    "validated": false
+  },
+  "orphan": {
+    "id": "710f89da-844f-47d9-a292-61da61c47165",
+    "status": "pago",
+    "pm": "stripe",
+    "pi": null,
+    "cs": null,
+    "created": "2026-11-05 07:32:24.640306+00:00",
+    "owner_assist": "finance heal / no C1 money mutate"
+  },
+  "stripe_checkout_events_cols": [
+    "id",
+    "created_at",
+    "session_id",
+    "order_id",
+    "product_id",
+    "live_id",
+    "buyer_id",
+    "event",
+    "detail"
+  ]
+}

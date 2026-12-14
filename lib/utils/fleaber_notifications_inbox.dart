@@ -136,9 +136,12 @@ abstract final class FleaberNotificationsInbox {
     if (k.startsWith('shipping_delta')) return true;
     if (k == 'ship_deadline_auto_cancelled') return true;
     if (k == 'reservation_order_shipped') return true;
+    if (k == 'reservation_order_completed') return true;
     if (k == 'order_paid_buyer' || k == 'order_paid_seller') return true;
+    if (k.startsWith('order_') || k.contains('order_status')) return true;
     if (k.contains('paid_sale')) return true;
-    if (k.contains('encomenda') && k.contains('cancel')) return true;
+    // LM-01252: qualquer kind «encomenda(s)» → Encomendas (não Home/Diretos).
+    if (k.contains('encomenda')) return true;
     return false;
   }
 

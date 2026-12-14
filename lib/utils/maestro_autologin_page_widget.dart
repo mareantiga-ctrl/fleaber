@@ -39,10 +39,9 @@ class _MaestroAutologinPageWidgetState extends State<MaestroAutologinPageWidget>
   }
 
   Future<void> _run() async {
-    // Lab local (fleahub-lab / 127.0.0.1 / localhost): permitir mesmo em release web.
-    // Produção (fleaber.pt) continua a bloquear.
+    // LM-01117: never unlock via path substring «fleahub-lab» (could be spoofed
+    // under a public host). Lab only: debug builds, explicit define, or loopback.
     final host = Uri.base.host.toLowerCase();
-    final path = Uri.base.path.toLowerCase();
     const labDefine = bool.fromEnvironment(
       'FLEABER_LAB_AUTOLOGIN',
       defaultValue: false,
@@ -50,8 +49,7 @@ class _MaestroAutologinPageWidgetState extends State<MaestroAutologinPageWidget>
     final allowAutologin = !kReleaseMode ||
         labDefine ||
         host == 'localhost' ||
-        host == '127.0.0.1' ||
-        path.contains('fleahub-lab');
+        host == '127.0.0.1';
 
     if (!allowAutologin) {
       if (!mounted) return;

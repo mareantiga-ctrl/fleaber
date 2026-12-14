@@ -1,43 +1,36 @@
-# E373 remaining after Mission 321 C1 (honest — updated 2026-12-14 ~13:20 Europe/Lisbon)
+# E373 remaining after Mission 321 C1 (honest — updated 2026-12-14 ~13:25 Europe/Lisbon)
 
 Source CSV: **147** POR_REPARAR rows (unchanged until C3 remap).
 
 | Bucket | Count |
 |---|---:|
-| FIXED_CODE claimed (LM ids) | **80** |
-| **open_c1** | **42** |
-| owner_defer | **26** |
+| FIXED_CODE claimed (LM ids) | **88** |
+| **open_c1** | **30** |
+| owner_defer | **30** |
 | owner_assist_retest | **2** |
 
 **NO-GO · not C3-ready · `goal_complete=false`**
 
 ## Owner-defer (allowed)
 
-| Cluster | Why |
-|---|---|
-| 00683 / 00684 / 00719 | Owner Stripe TEST cancel→expire→resume |
-| 01381 | Platform publishable anon JWT |
-| 01324 / 01221 / 01351 / 01361 / 01369 / 01537 / 01541 | Finance historical pago heal — no C1 money mutate |
-| 01565 / 01529 | AASA TEAMID Owner iOS |
-| DPD label/carrier | DPD OFF / NO-GO |
+DPD OFF · expire-resume Owner cycle · anon JWT platform · AASA TEAMID · historical pago heal · workstation secrets · IPv6 DB host · QA APK disk · Staging↔PROD intentional drift
 
 ## FIXED_CODE this tip
 
 | ID | Proof |
 |---|---|
-| 00699 | guest purge cron live; expired=0 |
-| 01618 | auto-feedback cron live; backlog=0 |
-| 01552 | INFO split allocation by design |
-| 01237 / 01571 | money write RPC EXECUTE not on authenticated |
-| 01419 | Diretos bottom clearance |
-| 01422 | Diretos seller search intentional |
-| 01567 | apex register/shop → Hub |
-| 01424 | TESTE-* marketplace unlist 36 |
+| 01382 | Hub archive JWT redact 74 files |
+| 01330 | live Hub PROD fail-closed |
+| 01535 | webhook ledger PK + replay-safe |
+| 01536 | settle mismatch refund path |
+| 01608 | stuck unpaid heal; ghost held=0 |
+| 01117 | maestroAutologin fleahub-lab path removed |
+| 01553 / 01523 | INFO by design |
 
-## Still open_c1 (42) — sample
+## Still open_c1 (30)
 
-01382 Hub backup JWTs · 01330 staging creds in Hub bundle · 01349 credential rotation · 01535/01536 settle/webhook · 01546 dispute freeze · 01230/01232 checkout · 01109 LIVE pilot teto · 01608 · …
+00677 offers · 00954 orphan · 01061/01096/01100 cancel/LRR · 01109 LIVE teto · 01161 weight fallback · 01225/01228 mig drift · 01230/01232 checkout · 01236/01242 keys · 01246 fulfillAcceptedBundle · 01279 profiles phone · 01349 credential rotation · 01360 deadline OFF · 01368 shipping dup · 01371 Edge timeouts · 01391 auth-recover flood · 01399 shared PI · 01517 pg_net · 01532/01544 auth settings · 01534 SMS hook · 01546 dispute freeze · 01548 synthetic liq · 01562/01563 dual stamps · 01564 quarantine
 
-Full list: `provas/honest_remainder_sweep_321.json`.
+Full: `provas/honest_remainder_sweep_321.json`.
 
-**No C3 until open_c1=0** (Owner-defer OK).
+**No C3 until open_c1=0**.

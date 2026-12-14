@@ -1,13 +1,12 @@
-﻿# INTEGRITY MANIFEST — Mission 321-C1-E01.1 (guest purge / grants / hygiene)
+﻿# INTEGRITY MANIFEST — Mission 321-C1-E01.1 (01382/settle/01608)
 
 | Campo | Valor |
 |---|---|
-| Branch tip | 51ae9c5007e900bdbd5cdf531d3ed66c7566dea2 |
-| Hub tip | `bae10cbf` (01260 Hub rebake still pending) |
-| APK 3210 | a11y/password/title/01419 need **rebake** |
-| ZIP | `00-fleahub-zips/321-C1-E01.1-open-c1-cron-hygiene-*` |
-| PROD | guest purge cron + TESTE unlist + prior FK/CORS |
+| Branch tip | (post-commit this round) |
+| Hub live | PROD fail-closed (`bpmp…`); staging string = deny check |
+| Hub archives | 74 `main.dart.js` JWT-redacted locally (untracked) |
+| ZIP | `00-fleahub-zips/321-C1-E01.1-open-c1-jwt-settle-01608-*` |
 | Flags | Stripe TEST · DPD OFF · PROD · NO-GO |
-| Honest remainder | claimed **80** · open_c1 **42** · owner_defer **26** |
+| Honest remainder | claimed **88** · open_c1 **30** · owner_defer **30** |
 | PASS FIRME | Owner/C3 only |
 | C3 handoff | **blocked** — open_c1 ≠ 0 |

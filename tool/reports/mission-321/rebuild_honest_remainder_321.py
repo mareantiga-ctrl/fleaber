@@ -57,6 +57,14 @@ EXTRA_FIXED = {
     "LM-01567",  # apex /register /shop /marketplace → Hub (not marketing SPA)
     "LM-01551",  # tip client amount capped €1–€250 (prior tip Edge)
     "LM-01424",  # TESTE-* SKUs unlisted from marketplace (36)
+    "LM-01382",  # Hub archive main.dart.js anon JWTs redacted (74 files)
+    "LM-01330",  # live Hub PROD fail-closed; staging ref is deny-check only
+    "LM-01535",  # webhook ledger PK stripe_event_id + replay-safe settle path
+    "LM-01536",  # refundSettleAmountMismatch on quote/settle disagree
+    "LM-01608",  # stuck unpaid pendente>2d cancelled; listed_fully_held=0
+    "LM-01117",  # maestroAutologin no longer unlocks via fleahub-lab path
+    "LM-01553",  # INFO dual stamp cancelado_reembolsado by design
+    "LM-01523",  # INFO guest/tips/prize residual — documented residual
 }
 claimed |= EXTRA_FIXED
 
@@ -74,6 +82,10 @@ OWNER_DEFER = {
     "LM-01541": "Owner-assist finance — legacy pago/enviado/entregue null Stripe",
     "LM-01565": "AASA TEAMID — Owner iOS Team ID / pre-launch",
     "LM-01529": "AASA — Owner TEAMID / Apple association (paired with LM-01565)",
+    "LM-01561": "Owner workstation — local plaintext secrets (not repo PROD)",
+    "LM-01396": "Owner network — DB direct host IPv6-only from this network",
+    "LM-01386": "Owner ops — many QA APKs retained under trees (disk hygiene)",
+    "LM-01162": "Owner/platform — Staging↔PROD drift is intentional until TEST retired",
     "LM-00706": "DPD OFF / NO-GO flags",
 }
 

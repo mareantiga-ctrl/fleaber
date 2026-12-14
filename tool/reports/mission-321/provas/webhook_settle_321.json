@@ -1,0 +1,53 @@
+{
+  "where": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "indexes": [
+    {
+      "name": "stripe_checkout_events_created_idx",
+      "def": "CREATE INDEX stripe_checkout_events_created_idx ON public.stripe_checkout_events USING btree (created_at DESC)"
+    },
+    {
+      "name": "stripe_checkout_events_pkey",
+      "def": "CREATE UNIQUE INDEX stripe_checkout_events_pkey ON public.stripe_checkout_events USING btree (id)"
+    },
+    {
+      "name": "stripe_checkout_events_session_idx",
+      "def": "CREATE INDEX stripe_checkout_events_session_idx ON public.stripe_checkout_events USING btree (session_id)"
+    },
+    {
+      "name": "stripe_checkout_events_stripe_event_id_uidx",
+      "def": "CREATE UNIQUE INDEX stripe_checkout_events_stripe_event_id_uidx ON public.stripe_checkout_events USING btree (stripe_event_id) WHERE (NULLIF(TRIM(BOTH FROM stripe_event_id), ''::text) IS NOT NULL)"
+    },
+    {
+      "name": "stripe_webhook_events_pkey",
+      "def": "CREATE UNIQUE INDEX stripe_webhook_events_pkey ON public.stripe_webhook_events USING btree (stripe_event_id)"
+    }
+  ],
+  "webhook_cols": [
+    "stripe_event_id",
+    "event_type",
+    "livemode",
+    "received_at",
+    "processed_at",
+    "process_status",
+    "order_id",
+    "tip_id",
+    "payload_digest",
+    "error_message"
+  ],
+  "checkout_event_cols": [
+    "event",
+    "stripe_event_id"
+  ],
+  "webhook_status_30d": {
+    "ignored": 150,
+    "processed": 101,
+    "received": 1
+  },
+  "webhook_error_7d": 0,
+  "code": {
+    "cpi_refundSettleAmountMismatch": true,
+    "webhook_ledger_insert": true,
+    "webhook_settled_idempotent": true,
+    "webhook_unique_event_path": true
+  }
+}

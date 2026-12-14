@@ -87,6 +87,13 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 | LM-01422 Home search sellers | Diretos hint «Procurar vendedora…» intentional; Marketplace uses title search separately |
 | LM-01567 apex register/shop | Live `/register`→Hub registo, `/shop`→Hub, `/marketplace`→Hub — `apex_register_shop_321.json` |
 | LM-01424 TESTE SKUs | Unlisted 36 `TESTE-*` products from marketplace (`teste_sku_unlist_321.json`); still_listed=0 |
+| LM-01382 Hub JWT archives | Redacted anon JWTs in **74** historical `main.dart.js` under `tool/reports` (`hub_archive_jwt_redact_321.json`) — untracked archives |
+| LM-01330 Hub staging creds | Live Hub PROD fail-closed; `fxdk…` only in deny-check (`live_hub_env_321.json`) |
+| LM-01535 webhook ledger | PK `stripe_event_id` + replay-safe settle; process_status 30d no errors (`webhook_settle_321.json`) |
+| LM-01536 settle mismatch | `refundSettleAmountMismatch` in CPI (prior Dinheiro tip) — code marker proved |
+| LM-01608 ghost stuck unpaid | Cancelled 4 unpaid `pendente` >2d (no Stripe); stuck=0 · listed_fully_held=0 (`lm01608_heal_321.json`) |
+| LM-01117 maestroAutologin | Removed `fleahub-lab` path unlock; lab=debug/define/loopback only |
+| LM-01553 / 01523 INFO | Dual refund stamp + guest/tips residual documented as INFO by design |
 
 ## Stripe / BD higiene
 

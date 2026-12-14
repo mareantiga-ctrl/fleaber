@@ -55,10 +55,16 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 | LM-01461 lives anon backlog | Policy: anon only live+active+hub_published; ended/cancelled → authenticated only; hub_lives_public still 100+; anon base lives n=0 |
 | LM-01353 / LM-01354 anonymize email | Scrub auth.users.email + ban + delete sessions in `batata_anonymize_account_for_deletion`; heal anonymized_at still-real → 0 remain |
 | LM-01377 anon SECDEF | 24 anon batata SECDEF (not 177); checkout_begin → identity_required; stock helpers read-only |
-| LM-01344 / LM-01239 event.id | `stripe_webhook_events` unique PK already; added `stripe_checkout_events.stripe_event_id` + unique partial; CPI logger writes col (Edge deploy pending for CPI) |
+| LM-01344 / LM-01239 event.id | `stripe_webhook_events` unique PK already; added `stripe_checkout_events.stripe_event_id` + unique partial; CPI logger writes col — **CPI redeployed PROD via CredMan** |
 | LM-01221 pago sem Stripe IDs | Population = 1 row (= LM-01324 orphan) — Owner-assist finance |
-| LM-01249 tip client cap | `create-live-tip-checkout` min€1 max€250 — **repo FIXED_CODE; Edge deploy blocked (MCP 32600)** |
+| LM-01249 tip client cap | `create-live-tip-checkout` min€1 max€250 — **redeployed PROD via CredMan safe script** |
 | LM-01234 tip STRIPE_SECRET | Uses `Deno.env` only + rejects `sk_live_` (NO-GO) — FIXED_CODE mitigated |
+| LM-01052 / LM-01350 / LM-01235 settle mismatch | CPI `refundSettleAmountMismatch` before fail-closed throw (fase1 + quote) — **redeployed PROD** |
+| LM-01057 notes forgeable | PIP `forged_or_stale_checkout_tag` + sanitize + client notes guard — `pip_forge_ro_321.json` |
+| LM-01244 secret probe | `_zip143` / `zip1442` HTTP 404; deploy denylist — `secret_probe_404_321.json` |
+| LM-01325 payment_processing | Open attempts now 0 — transient audit noise closed |
+| LM-01218 anomalous ledger | Residual = QA `pi_qa*`/`pi_test_*` seeds only (`dinheiro_cluster2_321.json`) |
+| LM-00798 commission vs protection | Liquidate prefers `attempt.protection_fee_cents` — migration applied PROD (`commission_liquidate_apply_321.json`); historical once-recorded not rewritten |
 
 ## Stripe / BD higiene
 

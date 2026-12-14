@@ -1,8 +1,8 @@
-# E373 remaining after Mission 321 C1 (honest — updated 2026-12-14 afternoon)
+# E373 remaining after Mission 321 C1 (honest — updated 2026-12-14 ~12:30 Europe/Lisbon)
 
 - Source CSV inventory: **147** POR_REPARAR rows (unchanged until C3 remap)
 - OWNs: **19/19** FIXED_CODE-claimed (≠ PASS FIRME)
-- This round closed more security/dinheiro code gaps; **still not C3-ready**
+- Dinheiro settle/refund/tip cluster largely FIXED_CODE this tip; **still not C3-ready**
 
 ## Gate
 
@@ -10,16 +10,19 @@
 - **Do not hand to C3** until E373 POR_REPARAR code work exhausted (Owner-deferred exceptions only)
 - PASS FIRME still Owner/C3 · `goal_complete=false`
 
-## FIXED_CODE this residual cluster (proofs in `provas/`)
+## FIXED_CODE this Dinheiro tip (proofs in `provas/`)
 
 | ID | Proof |
 |---|---|
-| LM-01556 | `orphan_payment_succeeded_321.json` — 0 orphan / 0 open holds |
-| LM-01461 | `lives_anonymize_apply_321.json` — anon lives `*/0`; hub_lives_public OK |
-| LM-01353 / 01354 | anonymize scrub + heal; `anonymized_still_real_email=0` |
-| LM-01377 / checkout_begin | `checkout_begin_gate_321.json` — anon RPC `identity_required` |
-| LM-01344 / 01239 | `stripe_event_ledger_321.json` — webhook unique + checkout_events.stripe_event_id |
-| (+ prior round) | 01189, 01335, 00918, 01206/214/294, 01362, 01370, 01323, Edge JWT, 01252 |
+| LM-01249 tip cap | Edge `create-live-tip-checkout` redeployed PROD via CredMan safe script — min€1 max€250 |
+| LM-01052 / LM-01350 / LM-01235 | CPI `refundSettleAmountMismatch` before fail-closed throw; redeployed PROD |
+| LM-01344 / LM-01239 | CPI logger `stripe_event_id` live on PROD (same CPI deploy) |
+| LM-01057 notes forgeable | PIP returns `forged_or_stale_checkout_tag` + sanitize strips tags (`pip_forge_ro_321.json`) |
+| LM-01244 secret probe | HTTP 404 GET/POST; deploy denylist (`secret_probe_404_321.json`) |
+| LM-01325 payment_processing | Now `0` open attempts (`dinheiro_cluster2_321.json`) |
+| LM-01218 anomalous ledger | Residual = QA seed `pi_qa*` / `pi_test_*` only; no real Stripe cancelado-paid orphans |
+| LM-00798 commission vs protection | Liquidate prefers `attempt.protection_fee_cents` (`commission_liquidate_apply_321.json`) — historical rows keep once-recorded amount |
+| (+ prior) | 01556, 01461, 01353/354, 01377, 01221(=01324 Owner), 01234, underpay €1, anon revoke, …
 
 ## Owner-deferred / Owner-assist
 
@@ -29,25 +32,10 @@
 | LM-01324 orphan pago `710f89da-…` | Finance heal Owner-assist (1 historical) |
 | LM-00683/684/719 expire-resume | Owner Stripe TEST cancel→expire→resume cycle (code path exists) |
 | LM-01381 long-lived anon JWT | Platform publishable key |
+| LM-00798 historical commission drift | Already-recorded commissions not rewritten (idempotent once); new liquidations use checkout fee |
 | PASS FIRME package | Owner/C3 |
 
 ## Still open for C1 executable (honest)
-
-### Dinheiro (triaged — next code targets)
-
-From classifier (~31 Dinheiro-tagged). Closed this tip: 01556, 01344/01239, 01221(=01324), 01249 (repo), 01234.
-
-Still open:
-
-- LM-01052 quote drift 24h settle throw sem auto-refund
-- LM-01057 pagamento-em-curso notes forjáveis
-- LM-01218 estados financeiros anómalos ledger
-- LM-01235 refund soft-fail / mismatch
-- LM-01244 probe substring+prefix Stripe
-- LM-01325 payment_processing during audit (transient)
-- LM-01350 sec_fase1_settle_amount_mismatch throws without refund
-- LM-00798 platform commission vs protection_fee
-- **Deploy pending:** `create-live-tip-checkout` tip cap + CPI `stripe_event_id` logger (MCP deploy denied)
 
 ### Segurança residual
 
@@ -61,17 +49,17 @@ Still open:
 - LM-01301 a11y polish
 - LM-01421 health/version HOST (if still)
 - Filter/legal OWNs — retest Owner
+- Remaining needs_triage outside Dinheiro settle cluster
 
 ## Classification snapshot
 
-- needs_triage: 78 (many Dinheiro now triaged above)
-- code_priority: 45 (several FIXED_CODE this tip — CSV not rewritten)
-- owner_assist_retest: 8
+- Dinheiro settle/refund/tip cluster: **FIXED_CODE** (≠ PASS FIRME)
+- CSV E373 still shows POR_REPARAR until C3 remap
+- owner_assist_retest: expire-resume + finance orphan + historical commission
 
 ## Next C1 executable
 
-1. Dinheiro: 01052 / 01350 settle mismatch → auto-refund path
-2. 01234 tip secret scan / 01249 tip cap verify
-3. 01221 population of pago-without-stripe-ids beyond known orphan
-4. Auth EXECUTE risk-rank (01376/01530)
-5. Keep ZIP/IDS honest — no C3 handoff
+1. Auth EXECUTE risk-rank (01376 / 01530 / 01343)
+2. CORS 01462 if still open
+3. Sweep remaining needs_triage outside Dinheiro
+4. Keep ZIP/IDS honest — **no C3 handoff**

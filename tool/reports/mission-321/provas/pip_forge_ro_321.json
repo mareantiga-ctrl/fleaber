@@ -1,0 +1,77 @@
+{
+  "where": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "candidates": [
+    {
+      "id": "aec5bbe0-9b30-464d-907b-6c79067bb5a0",
+      "buyer": "3dfa4b93-e25b-4d09-bfca-f32b526f2cdd",
+      "live_item": "d3ca903b-6e40-441a-b261-8aad00d81bfc",
+      "notes": "bag:live_player | guaranteed_auto_expired"
+    },
+    {
+      "id": "3ab0636b-e775-4587-808f-b68c28980f24",
+      "buyer": "3dfa4b93-e25b-4d09-bfca-f32b526f2cdd",
+      "live_item": "d3ca903b-6e40-441a-b261-8aad00d81bfc",
+      "notes": "bag:live_player | guaranteed_auto_expired"
+    },
+    {
+      "id": "c47efbae-d2c8-40be-aaf6-49e8b6b7127d",
+      "buyer": "3dfa4b93-e25b-4d09-bfca-f32b526f2cdd",
+      "live_item": "4d4d68e5-5da1-4e6f-b60d-781e281879f9",
+      "notes": "bag:live_player | guaranteed_auto_expired"
+    },
+    {
+      "id": "5ac472b3-9d84-4815-994d-da65a6d03a4f",
+      "buyer": "3dfa4b93-e25b-4d09-bfca-f32b526f2cdd",
+      "live_item": "c3039c90-1e10-45a0-9d3a-4b243750f2cd",
+      "notes": "bag:live_player"
+    },
+    {
+      "id": "45424fb7-84e1-4440-9007-b8212e67f87b",
+      "buyer": "3dfa4b93-e25b-4d09-bfca-f32b526f2cdd",
+      "live_item": "ee56871e-6ee1-4d49-b42c-b36ab17e69cc",
+      "notes": "bag:live_player"
+    }
+  ],
+  "sanitize_result": "hello   bye",
+  "pip_as_is": [
+    {
+      "id": "aec5bbe0-9b30-464d-907b-6c79067bb5a0",
+      "pip": {
+        "ok": true,
+        "reason": "no_payment_signal",
+        "in_progress": false
+      }
+    },
+    {
+      "id": "3ab0636b-e775-4587-808f-b68c28980f24",
+      "pip": {
+        "ok": true,
+        "reason": "no_payment_signal",
+        "in_progress": false
+      }
+    },
+    {
+      "id": "c47efbae-d2c8-40be-aaf6-49e8b6b7127d",
+      "pip": {
+        "ok": true,
+        "reason": "no_payment_signal",
+        "in_progress": false
+      }
+    }
+  ],
+  "forge_txn": {
+    "request_id": "aec5bbe0-9b30-464d-907b-6c79067bb5a0",
+    "notes_after_update": "forged stripe_checkout:00000000-0000-0000-0000-000000000001",
+    "pip": {
+      "ok": true,
+      "reason": "forged_or_stale_checkout_tag",
+      "in_progress": false
+    },
+    "rolled_back": true
+  },
+  "commission_liquidate": {
+    "len": 881,
+    "uses_protection_fee": true,
+    "snippet": "CREATE OR REPLACE FUNCTION public.batata_record_fleaber_commission_on_liquidate(p_order_id uuid)\n RETURNS boolean\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\nDECLARE\n  v_order public.orders%rowtype;\n  v_base numeric;\n  v_commission numeric;\nBEGIN\n  IF p_order_id IS NULL THEN\n    RETURN false;\n  END IF;\n\n  SELECT * INTO v_order FROM public.orders WHERE id = p_order_id;\n  IF NOT FOUND THEN\n    RETURN false;\n  END IF;\n\n  IF lower(coalesce(v_order.status, '')) NOT IN (\n    'pago', 'enviado', 'entregue', 'concluido', 'conclu\u00eddo'\n  ) THEN\n    RETURN false;\n  END IF;\n\n  v_base := public.batata_order_amount(v_order);\n  v_commission := public.batata_order_commission_amount(v_base);\n\n  RETURN public.batata_record_fleaber_commission_once(\n    p_order_id,\n    v_commission,\n    'protection_fee',\n    'Taxa de Prote\u00e7\u00e3o Fleaber'\n  );\nEND;\n$function$\n"
+  }
+}

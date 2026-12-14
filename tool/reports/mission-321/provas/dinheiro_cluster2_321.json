@@ -1,0 +1,65 @@
+{
+  "where": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "lrr_notes_trigs": [
+    "trg_batata_lrr_guard_notes_client"
+  ],
+  "pip_fns": {
+    "batata_lrr_guard_notes_client": {
+      "len": 695,
+      "uses_notes_tag": true,
+      "uses_attempts": true,
+      "snippet": "CREATE OR REPLACE FUNCTION public.batata_lrr_guard_notes_client()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\nbegin\n  if coalesce(auth.role(), '') = 'authenticated' then\n    if TG_OP = 'INSERT' then\n      NEW.notes := public.batata_sanitize_reservation_notes(NEW.notes);\n    elsif TG_OP = 'UPDATE' then\n      if NEW.notes is distinct from OLD.notes then\n        -- JWT n\u00e3o pode injectar tags de pagamento\n        if coalesce(NEW.notes, '') ~* 'stripe_checkout:|checkout_attempt:' then\n          NEW.notes := public.batata_sanitize_reservation_notes(NEW.notes);\n        end if;\n      end if;\n    end if;\n  end if;\n  return NEW;\nend;\n$function$\n"
+    },
+    "batata_lrr_payment_in_progress": {
+      "len": 6305,
+      "uses_notes_tag": true,
+      "uses_attempts": true,
+      "snippet": "CREATE OR REPLACE FUNCTION public.batata_lrr_payment_in_progress(p_request_id uuid, p_now timestamp with time zone DEFAULT timezone('utc'::text, now()))\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_req public.live_reservation_requests%rowtype;\n  v_order_id uuid;\n  v_ord public.orders%rowtype;\n  v_stripe_ceiling interval := interval '30 minutes';\n  v_mbway_ceiling interval := interval '15 minutes';\n  v_ceiling interval;\n  v_method text;\n  v_started timestamptz;\n  v_hold_until timestamptz;\n  v_status text;\n  v_att public.commerce_checkout_attempts%rowtype;\nbegin\n  select * into v_req from public.live_reservation_requests where id = p_request_id;\n  if v_req.id is null then\n    return jsonb_build_object('ok', false, 'in_progress', false, 'error', 'not_found');\n  end if;\n\n  -- 1) hold t\u00e9cnico activo ligado a este LRR\n  select a.* into v_att\n  from public.commerce_checkout_holds h\n  join public.commerce_checkout_attempts a on a.id = h.attempt_id\n  where h.reservation_request_id = p_request_id\n    and h.status = 'active'\n    and a.status in ('payment_started_valid', 'payment_processing')\n    and a.expires_at > p_now\n  ord"
+    },
+    "batata_sanitize_reservation_notes": {
+      "len": 409,
+      "uses_notes_tag": true,
+      "uses_attempts": true,
+      "snippet": "CREATE OR REPLACE FUNCTION public.batata_sanitize_reservation_notes(p_notes text)\n RETURNS text\n LANGUAGE sql\n IMMUTABLE\nAS $function$\n  select nullif(\n    trim(\n      regexp_replace(\n        regexp_replace(\n          coalesce(p_notes, ''),\n          'stripe_checkout:\\S+',\n          '',\n          'gi'\n        ),\n        'checkout_attempt:\\S+',\n        '',\n        'gi'\n      )\n    ),\n    ''\n  );\n$function$\n"
+    }
+  },
+  "cancelado_paid_no_refund": [
+    {
+      "id": "8f566aa7-e7c2-44f2-8e53-56c3dbbeae8f",
+      "status": "cancelado",
+      "amount_paid_cents": 100,
+      "pi": "pi_qa280_a",
+      "cs": "",
+      "ref": "",
+      "pm": "stripe",
+      "created_at": "2026-11-22 10:02:43.040939+00"
+    },
+    {
+      "id": "2088dc22-4841-4e70-8573-050162ecac25",
+      "status": "cancelado",
+      "amount_paid_cents": 100,
+      "pi": "pi_qa280_b",
+      "cs": "",
+      "ref": "",
+      "pm": "stripe",
+      "created_at": "2026-11-22 10:01:31.180458+00"
+    },
+    {
+      "id": "5e139c9e-734c-49fc-9847-cfa5539b586c",
+      "status": "cancelado",
+      "amount_paid_cents": 100,
+      "pi": "pi_qa280_a",
+      "cs": "",
+      "ref": "",
+      "pm": "stripe",
+      "created_at": "2026-11-22 10:01:30.748063+00"
+    }
+  ],
+  "pago_no_stripe_ids": 6,
+  "attempts_payment_processing_now": 0,
+  "fee_cols": [
+    "auto_feedback_processed_at"
+  ],
+  "short_pi_ids": 6,
+  "non_prefix_stripe_ids": []
+}

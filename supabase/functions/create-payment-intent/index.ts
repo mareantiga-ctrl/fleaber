@@ -2679,6 +2679,153 @@ async function resolveCheckoutPaymentIntentId(
  * RTBB-1115-P1: 2.ª Session paga na mesma order — reembolsa SÓ esse PI.
  * Não cancela a venda nem grava stripe_refund_id da order (esse é do PI legítimo).
  */
+/**
+ * LM-01350 / LM-01052: settle amount/quote mismatch — refund Stripe PI when the
+ * order is not yet liquidated, so money is not stuck after a fail-closed throw.
+ */
+async function refundSettleAmountMismatch(opts: {
+  stripe: Stripe;
+  supabase: ReturnType<typeof createClient>;
+  session: Stripe.Checkout.Session;
+  orderId?: string | null;
+  bagOrderIds?: string[];
+  serverAmountCents?: number | null;
+  paidTotalCents: number;
+  reason: string;
+}): Promise<{ refundId: string | null; skipped: boolean }> {
+  const sessionId = String(opts.session.id ?? "").trim();
+  let paymentIntentId =
+    stripeIdsFromSession(opts.session).paymentIntentId?.trim() ?? "";
+  if (!paymentIntentId) {
+    try {
+      paymentIntentId = await resolveCheckoutPaymentIntentId(
+        opts.stripe,
+        opts.session,
+      );
+    } catch (_) {
+      paymentIntentId = "";
+    }
+  }
+  if (!paymentIntentId) {
+    await logStripeCheckoutEvent(opts.supabase, "sec_settle_mismatch_refund_no_pi", {
+      session_id: sessionId || null,
+      order_id: opts.orderId ?? null,
+      reason: opts.reason,
+      paid_total: opts.paidTotalCents,
+      server_amount_cents: opts.serverAmountCents ?? null,
+    });
+    return { refundId: null, skipped: true };
+  }
+
+  const orderIds = [
+    ...(opts.orderId ? [opts.orderId.trim()] : []),
+    ...((opts.bagOrderIds ?? []).map((x) => x.trim()).filter(Boolean)),
+  ].filter((v, i, a) => v.length > 0 && a.indexOf(v) === i);
+
+  if (orderIds.length > 0) {
+    const { data: rows } = await opts.supabase
+      .from("orders")
+      .select("id, status, stripe_refund_id, amount_paid_cents")
+      .in("id", orderIds);
+    const liq = rows ?? [];
+    const anyLiquidated = liq.some((r) =>
+      isOrderLiquidatedStatus(String(r.status ?? ""))
+    );
+    if (anyLiquidated) {
+      await logStripeCheckoutEvent(
+        opts.supabase,
+        "sec_settle_mismatch_refund_skip_liquidated",
+        {
+          session_id: sessionId || null,
+          order_ids: orderIds,
+          reason: opts.reason,
+          paid_total: opts.paidTotalCents,
+        },
+      );
+      return { refundId: null, skipped: true };
+    }
+  }
+
+  try {
+    const listed = await opts.stripe.refunds.list({
+      payment_intent: paymentIntentId,
+      limit: 10,
+    });
+    const existing = listed.data.find((r) => {
+      const st = String(r.status ?? "").toLowerCase();
+      return st === "succeeded" || st === "pending" || st === "requires_action";
+    });
+    if (existing) {
+      await logStripeCheckoutEvent(
+        opts.supabase,
+        "sec_settle_mismatch_already_refunded",
+        {
+          session_id: sessionId || null,
+          order_id: opts.orderId ?? null,
+          payment_intent: paymentIntentId,
+          refund_id: existing.id,
+          reason: opts.reason,
+        },
+      );
+      return { refundId: existing.id, skipped: false };
+    }
+
+    const refund = await opts.stripe.refunds.create(
+      {
+        payment_intent: paymentIntentId,
+        reason: "requested_by_customer",
+        metadata: {
+          fleaber_reason: opts.reason,
+          fleaber_session_id: sessionId,
+          fleaber_order_id: opts.orderId ?? "",
+          fleaber_server_amount_cents: String(opts.serverAmountCents ?? ""),
+          fleaber_paid_total_cents: String(opts.paidTotalCents),
+        },
+      },
+      { idempotencyKey: `fleaber_settle_mismatch_refund_${paymentIntentId}` },
+    );
+
+    if (orderIds.length > 0) {
+      await opts.supabase
+        .from("orders")
+        .update({
+          status: "cancelado_reembolsado",
+          stripe_payment_intent_id: paymentIntentId,
+          stripe_checkout_session_id: sessionId || null,
+          stripe_refund_id: refund.id,
+          stripe_refunded_at: new Date().toISOString(),
+        })
+        .in("id", orderIds)
+        .not("status", "in", '("pago","enviado","entregue","concluido","concluído")');
+    }
+
+    await logStripeCheckoutEvent(opts.supabase, "sec_settle_mismatch_refunded", {
+      session_id: sessionId || null,
+      order_id: opts.orderId ?? null,
+      order_ids: orderIds,
+      payment_intent: paymentIntentId,
+      refund_id: refund.id,
+      reason: opts.reason,
+      paid_total: opts.paidTotalCents,
+      server_amount_cents: opts.serverAmountCents ?? null,
+    });
+    return { refundId: refund.id, skipped: false };
+  } catch (e) {
+    await logStripeCheckoutEvent(
+      opts.supabase,
+      "sec_settle_mismatch_refund_failed",
+      {
+        session_id: sessionId || null,
+        order_id: opts.orderId ?? null,
+        payment_intent: paymentIntentId,
+        error: e instanceof Error ? e.message : String(e),
+        reason: opts.reason,
+      },
+    );
+    return { refundId: null, skipped: false };
+  }
+}
+
 async function refundOrphanDuplicatePaymentIntent(opts: {
   stripe: Stripe;
   supabase: ReturnType<typeof createClient>;
@@ -4186,6 +4333,19 @@ Deno.serve(async (req) => {
               server_amount_cents: serverAmountMeta,
               stripe_amount_total: paidTotal,
             });
+            // LM-01350 / LM-01052: fail-closed but refund so money is not stuck.
+            await refundSettleAmountMismatch({
+              stripe,
+              supabase,
+              session,
+              orderId: orderId ?? null,
+              bagOrderIds: isBagPaid
+                ? bagLines.map((l) => (l.order_id ?? "").trim()).filter(Boolean)
+                : [],
+              serverAmountCents: serverAmountMeta,
+              paidTotalCents: paidTotal,
+              reason: "fase1_settle_amount_mismatch",
+            });
             throw new Error(
               "Pagamento com montante inválido. Contacta o suporte Fleaber.",
             );
@@ -4328,6 +4488,21 @@ Deno.serve(async (req) => {
                     },
                   );
                 } else {
+                  // LM-01350 / LM-01052: refund before fail-closed throw.
+                  await refundSettleAmountMismatch({
+                    stripe,
+                    supabase,
+                    session,
+                    orderId: orderId ?? null,
+                    bagOrderIds: isBagPaid
+                      ? bagLines
+                        .map((l) => (l.order_id ?? "").trim())
+                        .filter(Boolean)
+                      : [],
+                    serverAmountCents: recomputed.amountCents,
+                    paidTotalCents: paidTotal,
+                    reason: "settle_order_quote_mismatch",
+                  });
                   throw new Error(
                     "Pagamento inconsistente com a encomenda (montante). Contacta o suporte Fleaber.",
                   );

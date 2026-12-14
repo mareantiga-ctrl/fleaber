@@ -24,23 +24,21 @@ Owner queue: `OWNER_DEFER_LIST_321.md`
 | stripe-webhook | repo == PROD |
 | refund-order | repo == PROD (synced from PROD earlier this mission) |
 
-## Post-bake Hub UX (this wake)
+## Post-bake UX (Hub + App)
 
-`provas/ux_hub_postbake_321/` against LIVE tip `43b19f09`:
-
-- Hub home Diretos + GRAVADO
-- Marketplace + Filtros button + hearts
-- Filtrar Marketplace sheet
-- Legal SPA: privacy / terms / cookies / data-deletion (no Conta shell)
+Hub LIVE tip `43b19f09`: `provas/ux_hub_postbake_321/`  
+App APK 3210 TCL: `provas/ux_app_postbake_321/` (Marketplace + Filtros sheet + Mensagens)
 
 **≠ PASS FIRME** · FIXED_CODE evidence only
 
+Owner plain PT: `OWNER_DEFER_PLAIN_PT_321.md` (39 + 2)
+
 ## Pending Owner
 
-- Decide OWNER_DEFER **39** + assist_retest **2** (`OWNER_DEFER_LIST_321.md`)
+- Decide OWNER_DEFER **39** + assist_retest **2** (`OWNER_DEFER_LIST_321.md` / plain `OWNER_DEFER_PLAIN_PT_321.md`)
 - Ack before any C3 / PASS FIRME
 - goal_complete stays **false** until Owner ack
 
 ## ZIP this round
 
-See `00-fleahub-zips/321-C1-E01.1-postbake-ux-standby-*` + refreshed `321-C1-E01.zip`
+`00-fleahub-zips/321-C1-E01.1-app-ux-owner-plain-20261214_141228.zip` · SHA256 `72CA66BCFEE205A4D4DDB9D633EFD56FBE94FC3021AEDE189E422510E48B3583`

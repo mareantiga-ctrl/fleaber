@@ -134,7 +134,7 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 ## Pendências (Owner/C3)
 
 - PASS FIRME UX retests (chat cards, conjunto, filters, legal, rascunho, encomendas, underpay RT)
-- **OWNER_DEFER 39 + assist_retest 2** → `OWNER_DEFER_LIST_321.md`
+- **OWNER_DEFER 39 + assist_retest 2** → `OWNER_DEFER_LIST_321.md` + `OWNER_DECISIONS_321_POST.md` (Owner+Master 2026-12-14: Stripe/DPD/orphans/iOS deferred; platform accepts + APK hygiene + pg_net needs supabase_admin)
 - Sem PASS sem prova integral · **não handoff C3** · `goal_complete=false` até Owner ack
 
 

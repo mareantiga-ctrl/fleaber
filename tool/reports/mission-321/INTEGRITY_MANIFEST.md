@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Branch tip | (post-commit this round) |
+| Branch tip | 3c0545ce624240d165ab2f37551524a04ed92e9b |
 | Hub live | PROD fail-closed (`bpmp…`); staging string = deny check |
 | Hub archives | 74 `main.dart.js` JWT-redacted locally (untracked) |
 | ZIP | `00-fleahub-zips/321-C1-E01.1-open-c1-jwt-settle-01608-*` |

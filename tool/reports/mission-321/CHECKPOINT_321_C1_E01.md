@@ -1,10 +1,10 @@
-﻿# Checkpoint — 321-C1-E01 (C1) LM-00056 bake
+﻿# Checkpoint — 321-C1-E01 (C1) legal links SPA
 
-**UTC:** 2026-12-14T09:42:00Z · Europe/Lisbon
-**Tip:** 6233fe38bde498803e3993ca301a4524cede5836
-**Hub:** tip 6233fe38bde498803e3993ca301a4524cede5836 · fleaber_build 3210-c1-e01-post-e373-20261214_093404 · LIVE_STAMP_OK
-**APK:** SHA256 F9A34A0ED6EC16AD24BC2039552915936F5B9CE691F4AAEBB270689FF626161E · TCL+Redmi versionCode 3210 · both freed
+**UTC:** 2026-12-14T10:08:00Z · Europe/Lisbon
+**Tip:** 1f002e32dd7c317b62e0d6879eb35b32f2db34ce
+**Hub:** fleaber_build 3210-c1-e01-post-e373-20261214_095858 · LIVE_STAMP_OK
+**APK:** SHA256 2D63330DD326D4F3E03D9606361CD6B006C0831D93535ED7C24472F5674F5B37 · TCL+Redmi · freed
 **NO-GO** · Stripe TEST · DPD OFF
 
 ## Pending Owner/C3
-PASS FIRME UX retests (handoff 1–8) + LM-00056 Confirma o email.
+PASS FIRME UX (handoff). Legal links login/registo now in-app (not privacy.html→home).

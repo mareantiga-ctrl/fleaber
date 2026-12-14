@@ -550,6 +550,7 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
             'gender': _isRoupaCategory ? _gender : null,
             'list_on_marketplace': _listOnMarketplace,
             'available_for_live': _availableForLive,
+            'is_draft': false,
             'quantity': _quantity < 1 ? 1 : _quantity,
             ..._shippingWeightFields(),
           },
@@ -582,6 +583,7 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
         'gender': _isRoupaCategory ? _gender : null,
         'list_on_marketplace': _listOnMarketplace,
         'available_for_live': _availableForLive,
+        'is_draft': false,
         'quantity': _quantity < 1 ? 1 : _quantity,
         ..._shippingWeightFields(),
       });
@@ -617,6 +619,88 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
         ),
       );
       debugPrint('SellerProductForm save failed: $e');
+    } finally {
+      if (mounted) safeSetState(() => _saving = false);
+    }
+  }
+
+  /// Goal 321 / FECHO E371 — rascunho explícito (não publica; nunca listado).
+  /// CHECK products_draft_not_listed_chk: is_draft ⇒ list_on_marketplace=false.
+  Future<void> _saveDraft() async {
+    if (_saving) return;
+    if (currentUserUid.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Inicia sessão para guardar o rascunho.')),
+      );
+      return;
+    }
+
+    final titleRaw = _model.titleTextController?.text.trim() ?? '';
+    final titleOut = titleRaw.isEmpty ? 'Rascunho' : titleRaw;
+    final priceRaw = _model.priceTextController?.text.trim() ?? '';
+    final priceParsed = _parsePricePt(priceRaw);
+    final priceVal = (priceParsed != null && priceParsed >= 1) ? priceParsed : 1.0;
+    final description = _model.descriptionTextController?.text.trim() ?? '';
+    final refInput = _model.refTextController?.text.trim() ?? '';
+    final refStored =
+        refInput.isEmpty ? null : _normalizeRefForStorage(refInput);
+
+    setState(() => _saving = true);
+    try {
+      final newUrls = _photos.isNotEmpty ? await _uploadPhotos() : <String>[];
+      final imageUrls = newUrls.isNotEmpty
+          ? newUrls
+          : (_existingImageUrls.isNotEmpty ? _existingImageUrls : newUrls);
+
+      final payload = <String, dynamic>{
+        'title': titleOut,
+        'price': priceVal,
+        'image_urls': imageUrls,
+        'ref_code': refStored,
+        'category': _category,
+        'state': _condition,
+        'description': description.isEmpty ? null : description,
+        'clothing_size': _isRoupaCategory ? _clothingSize : null,
+        'gender': _isRoupaCategory ? _gender : null,
+        // Draft must not be marketplace-listed (PROD constraint + higiene).
+        'list_on_marketplace': false,
+        'available_for_live': _availableForLive,
+        'is_draft': true,
+        'quantity': _quantity < 1 ? 1 : _quantity,
+        ..._shippingWeightFields(),
+      };
+
+      final editId = _editingProductId?.trim() ?? '';
+      if (editId.isNotEmpty) {
+        await ProductsTable().update(
+          data: payload,
+          matchingRows: (q) => q.eqOrNull('id', editId),
+        );
+      } else {
+        final created = await ProductsTable().insert({
+          'seller_id': currentUserUid,
+          ...payload,
+        });
+        _editingProductId = created.id;
+      }
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Rascunho guardado. Continua em Perfil → Os meus anúncios → Rascunhos.',
+          ),
+        ),
+      );
+      context.safePop();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Não foi possível guardar o rascunho. Tenta outra vez.'),
+        ),
+      );
+      debugPrint('SellerProductForm draft save failed: $e');
     } finally {
       if (mounted) safeSetState(() => _saving = false);
     }
@@ -1151,6 +1235,28 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
                   label: 'PROSSEGUIR',
                   onPressed: _saving ? null : _goToNextStep,
                 ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: OutlinedButton(
+                    onPressed: _saving ? null : _saveDraft,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: FleaberColors.teal,
+                      side: const BorderSide(color: FleaberColors.teal),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    child: Text(
+                      'GUARDAR RASCUNHO',
+                      style: GoogleFonts.inter(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                  ),
+                ),
               ] else ...[
                 if (_usesTwoSteps)
                   Padding(
@@ -1174,6 +1280,28 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
                   loading: _saving,
                   letterSpacing: 0.4,
                   onPressed: _saving ? null : _submit,
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: OutlinedButton(
+                    onPressed: _saving ? null : _saveDraft,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: FleaberColors.teal,
+                      side: const BorderSide(color: FleaberColors.teal),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    child: Text(
+                      'GUARDAR RASCUNHO',
+                      style: GoogleFonts.inter(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ],

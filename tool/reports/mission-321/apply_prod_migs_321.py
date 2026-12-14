@@ -19,6 +19,10 @@ MIGS = [
     / "supabase"
     / "migrations"
     / "20261214091000_c1_321_auto_feedback_cron_batata.sql",
+    ROOT
+    / "supabase"
+    / "migrations"
+    / "20261214093000_c1_321_draft_not_listed_batata.sql",
 ]
 
 

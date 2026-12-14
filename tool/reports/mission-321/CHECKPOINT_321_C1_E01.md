@@ -39,6 +39,9 @@ Owner plain PT: `OWNER_DEFER_PLAIN_PT_321.md` (39 + 2)
 - Ack before any C3 / PASS FIRME
 - goal_complete stays **false** until Owner ack
 
-## ZIP this round
+## ZIP this round (cumulativo kickoff→agora)
 
-`00-fleahub-zips/321-C1-E01.1-app-ux-owner-plain-20261214_141228.zip` · SHA256 `72CA66BCFEE205A4D4DDB9D633EFD56FBE94FC3021AEDE189E422510E48B3583`
+`00-fleahub-zips/321-C1-E01.1-cumul-full-owner-20261214_141709.zip`  
+SHA256 `D2A14F0599E79692AD6FEEB725294997D1E59EA72F0BDFC32AF937A095CC0F8B`  
+Espelho: `00-fleahub-zips/321-C1-E01.zip` (mesmo SHA)  
+Inclui: OWNER_DEFER_PLAIN_PT + LIST + C3 handoff DRAFT + counts + provas + checkpoint + APK3210 · **no C3** · goal_complete=false

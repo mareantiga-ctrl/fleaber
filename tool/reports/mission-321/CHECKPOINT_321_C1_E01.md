@@ -20,3 +20,6 @@ LM-01179/01223 REVOKE anon DML products+chats+chat_messages PROD 2026-12-14 10:2
 
 LM-01223 batches 2–3: anon DML remaining=0 on public tables 2026-12-14 10:31 Europe/Lisbon.
 
+
+FORCE RLS 94→0 2026-12-14 10:33 Europe/Lisbon — proof rt_force_rls_remaining_321.json.
+

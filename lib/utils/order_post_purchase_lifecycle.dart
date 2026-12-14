@@ -1,8 +1,6 @@
 import '/backend/supabase/database/tables/orders.dart';
 import '/order_cancel_eligibility.dart';
 import '/utils/live_raffle_prize_copy.dart';
-import '/utils/order_delivery_display.dart';
-
 /// ZIP 145 — estados pós-compra (peso / diferença / envio / cancelamento).
 /// Só interpreta campos e RPCs já definidos pelo C1 (ZIPs 142/143) — sem lógica paralela.
 enum OrderPostPurchasePhase {
@@ -323,9 +321,8 @@ OrderPostPurchaseView buildOrderPostPurchaseView({
           ? 'A caminho'
           : 'Expedida — seguimento disponível',
       detailLines: [
-        ...orderBuyerDeliveryDetailLines(order),
-        if (hasGuide) 'Transportadora: DPD',
-        if (hasGuide) 'Código: $guide',
+        // Delivery method on parent Encomendas card; guide shown once via
+        // trackingCode below (FECHO E371 §6 / §20 — no repeated Envio/DPD).
         if (shipBy.isNotEmpty && order.dpdAcceptAt == null)
           'Prazo de envio: $shipBy',
       ],
@@ -385,7 +382,7 @@ OrderPostPurchaseView buildOrderPostPurchaseView({
 
   if (needsWeight && weight != 'not_required') {
     final lines = <String>[
-      ...orderBuyerDeliveryDetailLines(order),
+      // No orderBuyerDeliveryDetailLines — parent card already shows «Envio:».
       if (weightDeadline.isNotEmpty)
         'Confirmar peso até: $weightDeadline',
       if (isSellerView)
@@ -421,7 +418,7 @@ OrderPostPurchaseView buildOrderPostPurchaseView({
 
   if (deltaPaid || weightDone) {
     final lines = <String>[
-      ...orderBuyerDeliveryDetailLines(order),
+      // No orderBuyerDeliveryDetailLines — parent card already shows «Envio:».
       if (deltaPaid && isSellerView) 'O comprador já pagou a diferença de portes.',
       if (deltaPaid && !isSellerView) 'Diferença de portes paga.',
       if (weight == 'assumed_by_seller')

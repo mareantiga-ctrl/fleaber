@@ -8753,7 +8753,18 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
     return coveredByManagement.contains(kind);
   }
 
-  /// Mantém só a última mensagem por (kind, order_id) — evita ×2 Avaliar/concluído.
+  /// Mantém só a última mensagem por (kind, order_id) — evita ×2 Avaliar/concluído/mão.
+  static const _dedupeSystemKinds = <String>{
+    'reservation_order_completed',
+    'reservation_order_shipped',
+    'reservation_accepted',
+    'order_review_submitted',
+    'seguro_fleaber_paid',
+    'reservation_seller_confirmed_receipt',
+    'bundle_buyer_confirmed_receipt',
+    'reservation_buyer_confirmed_receipt',
+  };
+
   List<ChatMessagesRow> _dedupeSystemCardsByKindOrder(
     List<ChatMessagesRow> messages,
   ) {
@@ -8761,14 +8772,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
     for (var i = 0; i < messages.length; i++) {
       final p = _tryParseFleaberChatJson(messages[i].text);
       final kind = p?['kind']?.toString() ?? '';
-      if (kind.isEmpty) continue;
-      if (kind != 'reservation_order_completed' &&
-          kind != 'reservation_order_shipped' &&
-          kind != 'reservation_accepted' &&
-          kind != 'order_review_submitted' &&
-          kind != 'seguro_fleaber_paid') {
-        continue;
-      }
+      if (!_dedupeSystemKinds.contains(kind)) continue;
       final oid = p?['order_id']?.toString() ?? '';
       lastIndex['$kind|$oid'] = i;
     }
@@ -8777,11 +8781,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
     for (var i = 0; i < messages.length; i++) {
       final p = _tryParseFleaberChatJson(messages[i].text);
       final kind = p?['kind']?.toString() ?? '';
-      if (kind == 'reservation_order_completed' ||
-          kind == 'reservation_order_shipped' ||
-          kind == 'reservation_accepted' ||
-          kind == 'order_review_submitted' ||
-          kind == 'seguro_fleaber_paid') {
+      if (_dedupeSystemKinds.contains(kind)) {
         final oid = p?['order_id']?.toString() ?? '';
         if (lastIndex['$kind|$oid'] != i) continue;
       }

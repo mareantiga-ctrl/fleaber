@@ -39,6 +39,14 @@ EXTRA_FIXED = {
     "LM-00985",  # /diretos-web bridge published
     "LM-01600",  # OWN msg list sort on cancel
     "LM-01355",  # password client min 8
+    "LM-01339",  # orders.checkout_attempt_id FK live PROD
+    "LM-01402",  # quote claim requires checkout_attempt_id + Edge belt
+    "LM-01248",  # ops Edges: no unsigned JWT role decode
+    "LM-01390",  # CORS Allow-Headers no longer advertise ops secrets
+    "LM-01469",  # lab fleaber_prod_defines.json anon JWT redacted
+    "LM-01531",  # Caddy sensitiveProbe 404 live
+    "LM-01388",  # same SPA catch-all hygiene (sensitive paths)
+    "LM-01409",  # same HOST SPA mask for probe paths
 }
 claimed |= EXTRA_FIXED
 
@@ -49,7 +57,9 @@ OWNER_DEFER = {
     "LM-01381": "Platform publishable anon JWT (long-lived) — Owner/platform",
     "LM-01324": "Owner-assist finance heal historical orphan pago",
     "LM-01221": "Same as LM-01324 orphan population",
+    "LM-01351": "Owner-assist finance — historical pago without money signals (no C1 money mutate)",
     "LM-01565": "AASA TEAMID — Owner iOS Team ID / pre-launch",
+    "LM-01529": "AASA — Owner TEAMID / Apple association (paired with LM-01565)",
     "LM-00706": "DPD OFF / NO-GO flags",
 }
 

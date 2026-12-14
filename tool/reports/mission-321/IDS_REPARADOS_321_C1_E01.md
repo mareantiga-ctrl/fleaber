@@ -73,6 +73,12 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 | LM-01260 «O meu direto» | Hide default create title on public live cards (Home + Hub landing/profile) |
 | LM-01355 password min | Client min **8** chars (registo / nova senha / conta / auth copy) |
 | LM-00985 / 01600 | diretos-web bridge + msg-list sort (OWN) already shipped |
+| LM-01339 checkout_attempt FK | `orders.checkout_attempt_id` → `commerce_checkout_attempts(id)` ON DELETE SET NULL — **PROD applied** (`checkout_attempt_fk_applied_321.json`) |
+| LM-01402 quote bind attempt | Claim RPC rejects null attempt; CPI Edge belt `missing_checkout_attempt` — **CPI redeployed** |
+| LM-01248 unsigned JWT role | Removed dead `parseJwtRole`; ops-stripe-ro-probe + ops-refund-quarantine-test use exact service key — **redeployed**. refund-order deploy held (308.2 drift PROD ahead) |
+| LM-01390 CORS secret headers | `buildCorsHeaders` Allow-Headers no longer lists `x-cleanup-secret` / `x-webhook-secret` — live OPTIONS (`cors_headers_hygiene_321.json`) |
+| LM-01469 lab defines JWT | Redacted anon JWT in `tool/reports/**/fleaber_prod_defines.json` + dart_defines lab |
+| LM-01531 / 01388 / 01409 SPA probes | Live Caddy `@sensitiveProbe` → 404 for `/.env` `/.git` `/Caddyfile` … (`apex_sensitive_paths_321.json`); example Caddyfile synced |
 
 ## Stripe / BD higiene
 

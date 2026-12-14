@@ -5492,6 +5492,20 @@ Deno.serve(async (req) => {
       const modality = String(body.shipping_modality ?? "").trim();
       const attemptId = String(body.checkout_attempt_id ?? "").trim();
       const liveId = String(body.live_id ?? "").trim();
+      // LM-01402: refuse quote bind without checkout_attempt_id (Edge belt).
+      if (!attemptId) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error: "missing_checkout_attempt",
+            message: "Checkout attempt obrigatório para confirmar portes.",
+          }),
+          {
+            status: 400,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          },
+        );
+      }
       const { data: claimRaw, error: claimErr } = await supabaseClaim.rpc(
         "batata_live_bag_claim_quote_for_checkout",
         {
@@ -5501,7 +5515,7 @@ Deno.serve(async (req) => {
             ? Math.round(shipCentsClient)
             : -1,
           p_shipping_modality: modality || null,
-          p_checkout_attempt_id: attemptId || null,
+          p_checkout_attempt_id: attemptId,
           p_live_id: liveId || null,
         },
       );

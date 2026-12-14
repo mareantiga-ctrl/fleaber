@@ -21,21 +21,8 @@ const SYSTEM_REFUND_REASONS = new Set([
   "shipping_deadline_or_delta_expired",
 ]);
 
-function parseJwtRole(authHeader: string): string | null {
-  try {
-    const token = authHeader.replace(/^Bearer\s+/i, "").trim();
-    const part = token.split(".")[1] ?? "";
-    if (!part) return null;
-    const normalized = part.replace(/-/g, "+").replace(/_/g, "/");
-    const pad = normalized.length % 4 === 0
-      ? ""
-      : "=".repeat(4 - (normalized.length % 4));
-    const claims = JSON.parse(atob(normalized + pad)) as { role?: string };
-    return String(claims.role ?? "") || null;
-  } catch {
-    return null;
-  }
-}
+// LM-01248: never decode JWT role from payload without signature verify.
+// Service auth uses timing-safe compare against SUPABASE_SERVICE_ROLE_KEY.
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {

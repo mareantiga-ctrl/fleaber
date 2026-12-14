@@ -42,8 +42,10 @@ export function buildCorsHeaders(req: Request): Record<string, string> {
   }
   return {
     "Access-Control-Allow-Origin": allow,
+    // LM-01390: do not advertise ops secret header names to browsers.
+    // Native/server callers still send secrets; CORS preflight is browser-only.
     "Access-Control-Allow-Headers":
-      "authorization, x-client-info, apikey, content-type, x-device-token, x-cleanup-secret, x-webhook-secret",
+      "authorization, x-client-info, apikey, content-type, x-device-token",
     "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
     Vary: "Origin",
   };

@@ -62,6 +62,28 @@ Future<ProductOffersRow?> fetchPendingOfferForProductBuyer({
   return rows.isEmpty ? null : rows.first;
 }
 
+/// Missão 321 / OWN-E86-CHAT-HEADER-PRICE-LIST-NOT-OFFER:
+/// preço contratado no header do chat (não o list_price da ficha).
+Future<ProductOffersRow?> fetchAcceptedOfferForProductChat({
+  required String productId,
+  String? buyerId,
+}) async {
+  final bid = buyerId?.trim() ?? '';
+  final rows = await ProductOffersTable().queryRows(
+    queryFn: (q) {
+      var qq = q
+          .eqOrNull('product_id', productId)
+          .eqOrNull('status', 'accepted');
+      if (bid.isNotEmpty) {
+        qq = qq.eqOrNull('buyer_id', bid);
+      }
+      return qq.order('created_at', ascending: false);
+    },
+    limit: 1,
+  );
+  return rows.isEmpty ? null : rows.first;
+}
+
 Future<void> _supersedePendingOffers({
   required String productId,
   required String buyerId,

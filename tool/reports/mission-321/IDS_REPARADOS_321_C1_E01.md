@@ -33,7 +33,7 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 | OWN-E86-LEGAL-* links login/registo | FleaberLegalLinksRow in-app (não privacy.html→home) |
 | LM-00806 / LM-00906 App filtros | Home Marketplace Filtros sheet (parity Hub) |
 | LM-00953 / OWN CP Porto | Edge pt-postal-resolve Porto OK (probe 321) |
-| LM-01179 / LM-01223 anon DML | REVOKE INSERT/UPDATE/DELETE products+chats+chat_messages (SELECT kept) |
+| LM-01179 / LM-01223 anon DML | REVOKE INSERT/UPDATE/DELETE all residual public tables for anon (3 batches; SELECT where needed) |
 
 ## Stripe / BD higiene
 

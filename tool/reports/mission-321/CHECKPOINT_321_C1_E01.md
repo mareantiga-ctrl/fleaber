@@ -17,3 +17,6 @@ BD/RT autonomous refresh 2026-12-14 10:23 Europe/Lisbon: expire_queue=0 · holds
 
 LM-01179/01223 REVOKE anon DML products+chats+chat_messages PROD 2026-12-14 10:27 Europe/Lisbon — SELECT kept; RT PASS.
 
+
+LM-01223 batches 2–3: anon DML remaining=0 on public tables 2026-12-14 10:31 Europe/Lisbon.
+

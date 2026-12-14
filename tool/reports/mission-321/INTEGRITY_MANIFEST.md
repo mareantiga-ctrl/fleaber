@@ -2,10 +2,10 @@
 
 | Campo | Valor |
 |---|---|
-| Tip | `5b89c5d50f17c26acae2c1d07e25bad84df0e388` |
+| Tip | pending |
 | Hub | `1f002e32` / `3210-c1-e01-post-e373-20261214_095858` LIVE_STAMP_OK |
 | APK | 3210 `37BAA62C96DA70EC6A3661C3C1F9CF81A99CF4C510F25EB70283D158E83639A4` TCL+Redmi |
-| Fix latest | LM-01179/01223 REVOKE anon DML products+chats+chat_messages |
+| Fix latest | LM-01179/01223 anon DML remaining=0 (3 REVOKE batches) |
 | Flags | Stripe TEST · DPD create OFF · NO-GO |
-| ZIP | `00-fleahub-zips/321-C1-E01.zip` SHA `0D7B5C6CDE784A57DA7091C5B302D9A7B607A5C202B1C4FB43B9995E8911A396` |
-| Europe/Lisbon | 2026-12-14 10:28 |
+| ZIP | `00-fleahub-zips/321-C1-E01.zip` SHA `C50ED1622CC764BF39BECBA61572558F318F46897FB0F5E67A19304C6AD32FD8` |
+| Europe/Lisbon | 2026-12-14 10:31 |

@@ -1,0 +1,167 @@
+{
+  "where": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "n_cols": 21,
+  "sensitive_cols": [
+    "mux_live_id",
+    "stream_key",
+    "mux_stream_key",
+    "mux_playback_id",
+    "livekit_room_name",
+    "livekit_egress_id",
+    "mux_asset_id",
+    "mux_vod_playback_id"
+  ],
+  "table_grants": [
+    {
+      "g": "anon",
+      "p": "REFERENCES"
+    },
+    {
+      "g": "anon",
+      "p": "TRIGGER"
+    },
+    {
+      "g": "authenticated",
+      "p": "DELETE"
+    },
+    {
+      "g": "authenticated",
+      "p": "INSERT"
+    },
+    {
+      "g": "authenticated",
+      "p": "REFERENCES"
+    },
+    {
+      "g": "authenticated",
+      "p": "TRIGGER"
+    },
+    {
+      "g": "authenticated",
+      "p": "UPDATE"
+    }
+  ],
+  "anon_sensitive_col_grants": [
+    {
+      "col": "livekit_egress_id",
+      "priv": "REFERENCES"
+    },
+    {
+      "col": "livekit_room_name",
+      "priv": "REFERENCES"
+    },
+    {
+      "col": "mux_asset_id",
+      "priv": "REFERENCES"
+    },
+    {
+      "col": "mux_asset_id",
+      "priv": "SELECT"
+    },
+    {
+      "col": "mux_live_id",
+      "priv": "REFERENCES"
+    },
+    {
+      "col": "mux_playback_id",
+      "priv": "REFERENCES"
+    },
+    {
+      "col": "mux_playback_id",
+      "priv": "SELECT"
+    },
+    {
+      "col": "mux_stream_key",
+      "priv": "REFERENCES"
+    },
+    {
+      "col": "mux_vod_playback_id",
+      "priv": "REFERENCES"
+    },
+    {
+      "col": "mux_vod_playback_id",
+      "priv": "SELECT"
+    },
+    {
+      "col": "stream_key",
+      "priv": "REFERENCES"
+    }
+  ],
+  "policies": [
+    {
+      "name": "Vendedores gerem as suas pr\u00f3prias lives",
+      "cmd": "*",
+      "roles": [],
+      "qual": "(auth.uid() = vendedor_id)"
+    },
+    {
+      "name": "lives_insert_own",
+      "cmd": "a",
+      "roles": [],
+      "qual": null
+    },
+    {
+      "name": "lives_select_feed_or_owner",
+      "cmd": "r",
+      "roles": [
+        "authenticated",
+        "anon"
+      ],
+      "qual": "((auth.uid() = seller_id) OR (auth.uid() = vendedor_id) OR ((lower(TRIM(BOTH FROM COALESCE(status, ''::text))) = 'live'::text) AND (COALESCE(is_active, false) = true)) OR (lower(TRIM(BOTH FROM COALESCE(status, ''::text))) = 'ended'::text) OR ((lower(TRIM(BOTH FROM COALESCE(status, ''::text))) = 'scheduled'::text) AND (auth.uid() = COALESCE(seller_id, vendedor_id))))"
+    },
+    {
+      "name": "lives_update_own",
+      "cmd": "w",
+      "roles": [],
+      "qual": "((auth.uid() = seller_id) OR (auth.uid() = vendedor_id))"
+    }
+  ],
+  "views": [
+    "hub_live_items_discovery_public",
+    "hub_live_items_public",
+    "hub_live_messages_public",
+    "hub_lives_discovery_public",
+    "hub_lives_public",
+    "hub_products_public",
+    "hub_profiles_discovery_public",
+    "hub_profiles_public",
+    "hub_reviews_public"
+  ],
+  "rest": {
+    "safe": {
+      "status": 400,
+      "body": {
+        "code": "42703",
+        "details": null,
+        "hint": null,
+        "message": "column lives.started_at does not exist"
+      }
+    },
+    "seller": {
+      "status": 200,
+      "body": [
+        {
+          "id": "89a4352f-464b-4350-bd01-3a838d7c5fef",
+          "seller_id": "d7d625ac-5c7f-436a-85ce-4236dd278f08"
+        },
+        {
+          "id": "84bee248-4d7e-4e25-8bd6-f8d52bac14a5",
+          "seller_id": "838c3a00-c55a-4bb8-9256-07dec4ac9626"
+        },
+        {
+          "id": "0f82b7f3-e6f0-4515-8093-2cfaabe147c5",
+          "seller_id": "d7d625ac-5c7f-436a-85ce-4236dd278f08"
+        }
+      ]
+    },
+    "keys_if_exist": {
+      "status": 401,
+      "body": {
+        "code": "42501",
+        "details": null,
+        "hint": "Grant the required privileges to the current role with: GRANT SELECT ON public.lives TO anon;",
+        "message": "permission denied for table lives"
+      }
+    }
+  }
+}

@@ -336,10 +336,12 @@ Deno.serve(async (req) => {
     const body = (await req.json()) as LiveTipCheckoutRequest;
     const sellerId = body.seller_id?.trim();
     const amountEur = Number(body.amount_eur);
+    // LM-01249: client-chosen tip must be capped (min €1, max €250).
+    const TIP_MAX_EUR = 250;
     if (!sellerId) {
       throw new Error("Missing seller_id.");
     }
-    if (!Number.isFinite(amountEur) || amountEur < 1) {
+    if (!Number.isFinite(amountEur) || amountEur < 1 || amountEur > TIP_MAX_EUR) {
       throw new Error("Invalid tip amount.");
     }
 
@@ -367,7 +369,7 @@ Deno.serve(async (req) => {
     }
 
     const amountCents = Math.round(amountEur * 100);
-    if (amountCents < 100) {
+    if (amountCents < 100 || amountCents > TIP_MAX_EUR * 100) {
       throw new Error("Invalid tip amount.");
     }
 

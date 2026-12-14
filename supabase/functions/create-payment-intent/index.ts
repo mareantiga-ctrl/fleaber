@@ -3538,6 +3538,11 @@ async function logStripeCheckoutEvent(
       product_id: (detail.product_id as string | undefined) ?? null,
       live_id: (detail.live_id as string | undefined) ?? null,
       buyer_id: (detail.buyer_id as string | undefined) ?? null,
+      // LM-01344: persist Stripe event id when present (unique partial index).
+      stripe_event_id:
+        (detail.stripe_event_id as string | undefined) ??
+        (detail.event_id as string | undefined) ??
+        null,
       event,
       detail,
     });

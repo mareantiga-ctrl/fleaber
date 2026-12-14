@@ -1,0 +1,55 @@
+{
+  "where": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "ts": "2026-12-14T12:17:11.303005+00:00",
+  "steps": [
+    "applied 20261214130000_c1_321_lives_anon_feed_tighten_batata.sql",
+    "applied 20261214131000_c1_321_anonymize_scrub_auth_email_batata.sql"
+  ],
+  "anonymized_with_scrubbed_email": 1,
+  "anonymized_still_real_email": 0,
+  "lives_policy_qual": "((auth.uid() = seller_id) OR (auth.uid() = vendedor_id) OR ((lower(TRIM(BOTH FROM COALESCE(status, ''::text))) = 'live'::text) AND (COALESCE(is_active, false) = true) AND batata_profile_is_hub_published(COALESCE(seller_id, vendedor_id))) OR ((COALESCE(auth.role(), ''::text) = 'authenticated'::text) AND (lower(TRIM(BOTH FROM COALESCE(status, ''::text))) = ANY (ARRAY['ended'::text, 'cancelled'::text])) AND batata_profile_is_hub_published(COALESCE(seller_id, vendedor_id))) OR ((lower(TRIM(BOTH FROM COALESCE(status, ''::text))) = 'scheduled'::text) AND (auth.uid() = COALESCE(seller_id, vendedor_id))))",
+  "rest": {
+    "anon_lives_all": {
+      "status": 200,
+      "n": 0,
+      "content_range": "*/0",
+      "sample": []
+    },
+    "anon_lives_ended": {
+      "status": 200,
+      "n": 0,
+      "content_range": "*/0",
+      "sample": []
+    },
+    "anon_lives_live": {
+      "status": 200,
+      "n": 0,
+      "content_range": "*/0",
+      "sample": []
+    },
+    "hub_lives_public": {
+      "status": 206,
+      "n": 5,
+      "content_range": "0-4/100",
+      "sample": [
+        {
+          "id": "89a4352f-464b-4350-bd01-3a838d7c5fef",
+          "status": "ended"
+        },
+        {
+          "id": "84bee248-4d7e-4e25-8bd6-f8d52bac14a5",
+          "status": "ended"
+        }
+      ]
+    },
+    "anon_stream_key": {
+      "status": 401,
+      "body": {
+        "code": "42501",
+        "details": null,
+        "hint": "Grant the required privileges to the current role with: GRANT SELECT ON public.lives TO anon;",
+        "message": "permission denied for table lives"
+      }
+    }
+  }
+}

@@ -51,6 +51,14 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 | LM-01324 orphan pago | 1 historical `710f89da-…` (2026-11-05) stripe pago sem pi/cs — **Owner-assist finance** (no C1 money mutate) |
 | LM-01226 / 01241 / 01243 / 01375 Edge JWT | Repo inventory: 9 `verify_jwt=false` all have internal gates (webhook/cron/auth header/service); 0 possibly_ungated (`edge_jwt_audit_321.json`) — intentional residual; JWT-on where safe already true |
 | LM-01392 / LM-01341 staging refs | Guard strings forbid TEST ref `fxdknzrqjenzqcvnwqqq` (fail-closed) — not a runtime staging leak |
+| LM-01556 orphan payment_succeeded | Probe 90d: orphan_no_order=0 · open_holds=0 |
+| LM-01461 lives anon backlog | Policy: anon only live+active+hub_published; ended/cancelled → authenticated only; hub_lives_public still 100+; anon base lives n=0 |
+| LM-01353 / LM-01354 anonymize email | Scrub auth.users.email + ban + delete sessions in `batata_anonymize_account_for_deletion`; heal anonymized_at still-real → 0 remain |
+| LM-01377 anon SECDEF | 24 anon batata SECDEF (not 177); checkout_begin → identity_required; stock helpers read-only |
+| LM-01344 / LM-01239 event.id | `stripe_webhook_events` unique PK already; added `stripe_checkout_events.stripe_event_id` + unique partial; CPI logger writes col (Edge deploy pending for CPI) |
+| LM-01221 pago sem Stripe IDs | Population = 1 row (= LM-01324 orphan) — Owner-assist finance |
+| LM-01249 tip client cap | `create-live-tip-checkout` min€1 max€250 — **repo FIXED_CODE; Edge deploy blocked (MCP 32600)** |
+| LM-01234 tip STRIPE_SECRET | Uses `Deno.env` only + rejects `sk_live_` (NO-GO) — FIXED_CODE mitigated |
 
 ## Stripe / BD higiene
 

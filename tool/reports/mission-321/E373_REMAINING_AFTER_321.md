@@ -1,93 +1,77 @@
-# E373 remaining after Mission 321 C1 (honest — updated 2026-12-14)
+# E373 remaining after Mission 321 C1 (honest — updated 2026-12-14 afternoon)
 
-- Source: `309-C3-E373-MASTER-POS-320C1.zip` → `FAIL_POR_REPARAR_LM.csv` rows: **147** (CSV inventory unchanged until C3 remap)
-- OWNs in E373 owns_list: **19** — all FIXED_CODE-claimed in IDS (≠ PASS FIRME)
-- This round closed additional **code** gaps below; many Dinheiro/Segurança LMs still need map→FIXED_CODE or Owner-defer
+- Source CSV inventory: **147** POR_REPARAR rows (unchanged until C3 remap)
+- OWNs: **19/19** FIXED_CODE-claimed (≠ PASS FIRME)
+- This round closed more security/dinheiro code gaps; **still not C3-ready**
 
 ## Gate
 
 - **NO-GO** · Stripe TEST · DPD OFF · PROD
-- **Do not hand to C3** until E373 POR_REPARAR code work is exhausted (Owner-deferred exceptions only).
-- **PASS FIRME** still Owner/C3 after FIXED_CODE complete.
-- `goal_complete=false`
+- **Do not hand to C3** until E373 POR_REPARAR code work exhausted (Owner-deferred exceptions only)
+- PASS FIRME still Owner/C3 · `goal_complete=false`
 
-## FIXED_CODE this round (proof under `tool/reports/mission-321/provas/`)
+## FIXED_CODE this residual cluster (proofs in `provas/`)
 
 | ID | Proof |
 |---|---|
-| LM-01189 | `batata_is_admin_exec_fix_321.json` — chats 200 |
-| LM-01335 | `lm01335_profiles_anon_revoke_321.json` — anon profiles/orders denied; hub view OK |
-| LM-00918 / LM-00913 | `underpay_blocked_321.json` — €0.01 → invalid_offer_amount; €2 would insert |
-| LM-01206 / LM-01214 / LM-01294 | `commerce_zombies_321.json` + GC 37 |
-| LM-01362 | unique idempotency index present |
-| LM-01370 | stale cron aliases deleted |
-| LM-01323 | `s2h_true_no_address_321.json` n=0 |
-| LM-01555 | seller gate in function body (mission 278) |
-| LM-01252 | dart `fleaber_notifications_inbox.dart` (APK rebake pending for device) |
+| LM-01556 | `orphan_payment_succeeded_321.json` — 0 orphan / 0 open holds |
+| LM-01461 | `lives_anonymize_apply_321.json` — anon lives `*/0`; hub_lives_public OK |
+| LM-01353 / 01354 | anonymize scrub + heal; `anonymized_still_real_email=0` |
+| LM-01377 / checkout_begin | `checkout_begin_gate_321.json` — anon RPC `identity_required` |
+| LM-01344 / 01239 | `stripe_event_ledger_321.json` — webhook unique + checkout_events.stripe_event_id |
+| (+ prior round) | 01189, 01335, 00918, 01206/214/294, 01362, 01370, 01323, Edge JWT, 01252 |
 
-## Owner-deferred / Owner-assist (explicit)
+## Owner-deferred / Owner-assist
 
 | ID | Why |
 |---|---|
-| RT-F-A4-297-010 / DPD legacy 3.49 | DPD OFF / NO-GO — real labels Owner-deferred |
-| LM-01324 orphan pago | 1 historical order — finance heal Owner-assist |
-| RT-A2-295-002 / LM-00683/684/719 expire-resume | Needs Owner cancel→expire→resume Stripe TEST cycle (code path `expire_checkout_session` exists) |
-| LM-01381 long-lived anon JWT | Supabase publishable key design — rotation hygiene Owner |
-| LM-01382 / LM-01469 JWT in reports/backups | Hygiene / rotation Owner; not runtime leak if reports not public |
-| PASS FIRME package | Owner/C3 after code exhaust |
+| DPD real labels / RT-F-A4-297-010 | DPD OFF / NO-GO |
+| LM-01324 orphan pago `710f89da-…` | Finance heal Owner-assist (1 historical) |
+| LM-00683/684/719 expire-resume | Owner Stripe TEST cancel→expire→resume cycle (code path exists) |
+| LM-01381 long-lived anon JWT | Platform publishable key |
+| PASS FIRME package | Owner/C3 |
 
-## Still open for C1 executable (non-Owner) — honesty list
+## Still open for C1 executable (honest)
 
-### Segurança (large surface — triage next)
+### Dinheiro (triaged — next code targets)
 
-- LM-01226 / LM-01241 / LM-01243 / LM-01375 — **FIXED_CODE/mitigated**: 9 false all gated internally (audit JSON); further JWT-on is hardening Owner may request
-- LM-01376 — 434 SECURITY DEFINER (inventory; not all bugs) — needs risk-ranked revoke plan
-- LM-01377 / LM-01530 / LM-01343 — broad EXECUTE surfaces (mitigated by RLS/gates; tighten where unsafe)
-- LM-01461 — authenticated without JWT reads lives (retest/restrict)
-- LM-01462 — CORS `*` reflection (mitigated when endpoint authz)
-- LM-01353 — auth email retained after anonymize (deletion path)
-- LM-01392 / LM-01341 — **FIXED_CODE intentional** forbid-staging guards (not live TEST project)
+From classifier (~31 Dinheiro-tagged). Closed this tip: 01556, 01344/01239, 01221(=01324), 01249 (repo), 01234.
 
-### Dinheiro / checkout residuals
+Still open:
 
-- LM-01556 orphan payment_succeeded / holds / order missing
-- LM-01402 quote bind without checkout_attempt_id
-- LM-00954 cancel leaves CS / pay without order (overlap expire path — Owner cycle)
-- Cluster Dinheiro ~31 LMs still mapped mainly as needs_triage in classifier
+- LM-01052 quote drift 24h settle throw sem auto-refund
+- LM-01057 pagamento-em-curso notes forjáveis
+- LM-01218 estados financeiros anómalos ledger
+- LM-01235 refund soft-fail / mismatch
+- LM-01244 probe substring+prefix Stripe
+- LM-01325 payment_processing during audit (transient)
+- LM-01350 sec_fase1_settle_amount_mismatch throws without refund
+- LM-00798 platform commission vs protection_fee
+- **Deploy pending:** `create-live-tip-checkout` tip cap + CPI `stripe_event_id` logger (MCP deploy denied)
 
-### UX small / polish
+### Segurança residual
 
-- LM-01301 Home a11y polish (known)
-- LM-01421 root health/version HOST inconsistency (if still after apex ship)
-- Filter sheet LMs already FIXED_CODE prior (retest Owner)
+- LM-01376 inventory 434 SECDEF — risk-rank revoke beyond anon (auth surface)
+- LM-01530 / LM-01343 authenticated EXECUTE broad
+- LM-01462 CORS `*`
+- LM-01555 raffle sync — seller gate already (FIXED_CODE prior)
 
-### Classification snapshot (script)
+### UX / other
 
-- needs_triage: 78
-- code_priority: 45 (shrinking as we prove FIXED_CODE; CSV not rewritten)
-- code_candidate: 16
+- LM-01301 a11y polish
+- LM-01421 health/version HOST (if still)
+- Filter/legal OWNs — retest Owner
+
+## Classification snapshot
+
+- needs_triage: 78 (many Dinheiro now triaged above)
+- code_priority: 45 (several FIXED_CODE this tip — CSV not rewritten)
 - owner_assist_retest: 8
-
-## FAIL_ATUAL priority status
-
-| ID | Status |
-|---|---|
-| F-A4-301-008 robots/sitemap/health | FIXED_CODE+LIVE 200 |
-| F-A4-301-007 apex / | LIVE 200 |
-| RT-A2-299-004-GPAY-APEX | LIVE 302→200 |
-| F-A4-301-009 stripe bridges | LIVE 200 |
-| MAN-GAP-LEGAL | FIXED_CODE |
-| MAN-GAP-COOKIES | FIXED_CODE |
-| RT-A4-295-002 orphan CS | BD clean; Stripe cycle Owner |
-| RT-A2-295-002 expire-resume | Owner cycle |
-| RT-A4-299-012 underpay | FIXED_CODE (€1 floor) — Owner/C3 RT retest |
-| RT-F-A4-297-010 DPD legacy | **Owner-deferred** |
 
 ## Next C1 executable
 
-1. Per-Edge `verify_jwt=false` audit → enable JWT or document internal secret gate
-2. Tighten remaining unsafe SECDEF EXECUTE for anon
-3. LM-01556 orphan payment_succeeded heal/quarantine
-4. Staging string scrub in Hub guard copy (LM-01392)
-5. APK rebake for LM-01252 notif routing
-6. Keep ZIP/IDS honest — never claim PASS FIRME / never hand C3 early
+1. Dinheiro: 01052 / 01350 settle mismatch → auto-refund path
+2. 01234 tip secret scan / 01249 tip cap verify
+3. 01221 population of pago-without-stripe-ids beyond known orphan
+4. Auth EXECUTE risk-rank (01376/01530)
+5. Keep ZIP/IDS honest — no C3 handoff

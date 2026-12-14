@@ -27,6 +27,7 @@ import '/utils/seller_vacation_mode.dart';
 import '/utils/seller_professional.dart';
 import '/utils/live_catalog_stock_service.dart';
 import '/widgets/marketplace_product_card.dart';
+import '/widgets/fleaber_primary_button.dart';
 import '/utils/fleaber_logger.dart';
 import '/utils/seller_staff_service.dart';
 import '/widgets/helper_pending_invites_banner.dart';
@@ -81,6 +82,10 @@ class _HomePageWidgetState extends State<HomePageWidget>
   bool _suppressNotificationBellDot = false;
   DateTime? _newestUnreadAtWhenBellCleared;
   int _marketplaceSearchRevision = 0;
+  // LM-00806 / goal 321 — App Marketplace filters (parity with Hub).
+  String? _filterCategory;
+  String? _filterState;
+  double? _filterPriceMax;
   bool _liveFeedReloadInFlight = false;
   final GlobalKey<HomeLiveFeedGridState> _liveFeedGridKey =
       GlobalKey<HomeLiveFeedGridState>();
@@ -718,6 +723,224 @@ class _HomePageWidgetState extends State<HomePageWidget>
     );
   }
 
+  bool get _hasMarketplaceFilters =>
+      (_filterCategory ?? '').isNotEmpty ||
+      (_filterState ?? '').isNotEmpty ||
+      _filterPriceMax != null;
+
+  List<ProductsRow> _applyMarketplaceFilters(List<ProductsRow> source) {
+    return source.where((p) {
+      final cat = (p.category ?? '').trim();
+      if (_filterCategory != null &&
+          _filterCategory!.isNotEmpty &&
+          cat.toLowerCase() != _filterCategory!.toLowerCase()) {
+        return false;
+      }
+      final st = (p.state ?? '').trim();
+      if (_filterState != null &&
+          _filterState!.isNotEmpty &&
+          st.toLowerCase() != _filterState!.toLowerCase()) {
+        return false;
+      }
+      if (_filterPriceMax != null &&
+          p.price != null &&
+          p.price! > _filterPriceMax!) {
+        return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  Widget _marketplaceFilterBar(List<ProductsRow> products) {
+    final cats = <String>{};
+    final states = <String>{};
+    for (final p in products) {
+      final c = (p.category ?? '').trim();
+      if (c.isNotEmpty) cats.add(c);
+      final s = (p.state ?? '').trim();
+      if (s.isNotEmpty) states.add(s);
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Row(
+        children: [
+          OutlinedButton.icon(
+            onPressed: () => _openMarketplaceFilterSheet(
+              categories: cats.toList()..sort(),
+              states: states.toList()..sort(),
+            ),
+            icon: const Icon(Icons.tune_rounded, size: 18),
+            label: Text(
+              _hasMarketplaceFilters ? 'Filtros activos' : 'Filtros',
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: FleaberColors.teal,
+              side: const BorderSide(color: FleaberColors.teal),
+              visualDensity: VisualDensity.compact,
+            ),
+          ),
+          if (_hasMarketplaceFilters) ...[
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: () => setState(() {
+                _filterCategory = null;
+                _filterState = null;
+                _filterPriceMax = null;
+              }),
+              child: const Text('Limpar'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openMarketplaceFilterSheet({
+    required List<String> categories,
+    required List<String> states,
+  }) async {
+    var cat = _filterCategory;
+    var st = _filterState;
+    var maxP = _filterPriceMax;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: FleaberColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setLocal) {
+            Widget chipRow({
+              required String label,
+              required List<String> values,
+              required String? selected,
+              required ValueChanged<String?> onPick,
+            }) {
+              if (values.isEmpty) return const SizedBox.shrink();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: GoogleFonts.inter(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Todos'),
+                        selected: selected == null || selected.isEmpty,
+                        onSelected: (_) => setLocal(() => onPick(null)),
+                      ),
+                      for (final v in values)
+                        ChoiceChip(
+                          label: Text(v),
+                          selected: selected?.toLowerCase() == v.toLowerCase(),
+                          onSelected: (_) => setLocal(() => onPick(v)),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                ],
+              );
+            }
+
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  12,
+                  20,
+                  16 + MediaQuery.paddingOf(ctx).bottom,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 44,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: FleaberColors.alternate,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Filtrar Marketplace',
+                      style: GoogleFonts.inter(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 18,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    chipRow(
+                      label: 'Categoria',
+                      values: categories,
+                      selected: cat,
+                      onPick: (v) => cat = v,
+                    ),
+                    chipRow(
+                      label: 'Estado',
+                      values: states,
+                      selected: st,
+                      onPick: (v) => st = v,
+                    ),
+                    Text(
+                      'Preço máximo',
+                      style: GoogleFonts.inter(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final euro in <double?>[null, 10, 25, 50, 100])
+                          ChoiceChip(
+                            label: Text(
+                              euro == null
+                                  ? 'Qualquer'
+                                  : 'Até ${euro.toInt()} €',
+                            ),
+                            selected: maxP == euro,
+                            onSelected: (_) => setLocal(() => maxP = euro),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    FleaberPrimaryButton(
+                      label: 'Aplicar filtros',
+                      onPressed: () {
+                        setState(() {
+                          _filterCategory = cat;
+                          _filterState = st;
+                          _filterPriceMax = maxP;
+                        });
+                        Navigator.of(ctx).pop();
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   Widget _buildMarketplaceTab(BuildContext context) {
     return ValueListenableBuilder<int>(
       valueListenable: marketplaceFeedRefreshTick,
@@ -756,8 +979,9 @@ class _HomePageWidgetState extends State<HomePageWidget>
                 ),
               );
             }
-            final rows = snapshot.data!;
-            if (rows.isEmpty) {
+            final allRows = snapshot.data!;
+            final rows = _applyMarketplaceFilters(allRows);
+            if (allRows.isEmpty) {
               return FleaberRefresh(
                 onRefresh: () async {
                   requestMarketplaceFeedRefresh();
@@ -785,6 +1009,43 @@ class _HomePageWidgetState extends State<HomePageWidget>
                 ),
               );
             }
+            if (rows.isEmpty) {
+              return FleaberRefresh(
+                onRefresh: () async {
+                  requestMarketplaceFeedRefresh();
+                  await Future<void>.delayed(
+                    const Duration(milliseconds: 500),
+                  );
+                },
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  children: [
+                    _marketplaceFilterBar(allRows),
+                    const SizedBox(height: 24),
+                    Padding(
+                      padding: const EdgeInsets.all(24.0),
+                      child: Text(
+                        'Nenhum artigo com estes filtros.',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.inter(
+                          color: const Color(0xFF57636C),
+                          fontSize: 15.0,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() {
+                        _filterCategory = null;
+                        _filterState = null;
+                        _filterPriceMax = null;
+                      }),
+                      child: const Text('Limpar filtros'),
+                    ),
+                  ],
+                ),
+              );
+            }
             return FutureBuilder<Map<String, SellerTradePublicInfo>>(
               future: SellerProfessionalCache.warm(
                 rows
@@ -804,6 +1065,9 @@ class _HomePageWidgetState extends State<HomePageWidget>
                   parent: ClampingScrollPhysics(),
                 ),
                 slivers: [
+                  SliverToBoxAdapter(
+                    child: _marketplaceFilterBar(allRows),
+                  ),
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(16.0, 8.0, 16.0, 100.0),
                     sliver: SliverGrid(

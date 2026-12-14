@@ -31,7 +31,7 @@
 | Item | Valor |
 |---|---|
 | stripe-webhook drift | **repo == PROD** (1674/1674; 21 markers) — no deploy |
-| refund-order drift | **PROD ahead** (631 vs 618) — **held** do not overwrite |
+| refund-order drift | **synced from PROD** → repo == PROD (631/631; was local stub behind) |
 | Quarantine enforce | LM-01564 applied PROD earlier this tip |
 
 ## Flags

@@ -44,7 +44,7 @@ def main() -> int:
                 """
                 select coalesce(sum(quantity),0)
                 from public.commerce_checkout_holds
-                where status = 'held'
+                where status = 'active'
                   and released_at is null
                   and consumed_at is null
                 """

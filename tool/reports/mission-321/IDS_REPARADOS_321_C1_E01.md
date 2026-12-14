@@ -1,4 +1,4 @@
-# IDs reparados — 321-C1-E01 (FIXED_CODE, sem PASS FIRME)
+﻿# IDs reparados — 321-C1-E01 (FIXED_CODE, sem PASS FIRME)
 
 Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Owner/C3.
 
@@ -14,7 +14,7 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 | OWN-E86-COOKIE-BANNER-NOT-MOUNTED | Banner cookies Hub |
 | OWN-E86-LEGAL-FOOTER-OPENS-HOME | Legal pages públicas |
 | OWN-E86-LEGAL-ANON-OPENS-CONTA-SHELL | Shell anónimo legal |
-| OWN-E86-MKT-HEART-OPENS-PDP | Heart = favorito (não PDP) |
+| OWN-E86-MKT-HEART-OPENS-PDP | Heart = favorito (não PDP) — Hub bake `bae10cbf` / `3210-c1-e01-post-e373-20261214_110259` · prova anon snackbar + stay marketplace (`45_post_heart_v2.png`) · ≠ PASS FIRME Owner |
 | OWN-E86-SEARCH-CARD-OPENS-GRAVADO | Search → PDP via product_id |
 | OWN-E86-DIRETOS-WEB-ROUTE-HOME | `/diretos-web` bridge |
 | OWN-E86-AUTO-FEEDBACK-CRON-MISSING | Cron `batata-auto-feedback-48h` |
@@ -50,3 +50,4 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 - PASS FIRME UX retests (chat cards, conjunto, filters, legal, rascunho, encomendas)
 - APK 3210 instalado em TCL + Redmi a698 · ambos libertados (2026-12-14)
 - Sem PASS sem prova integral
+

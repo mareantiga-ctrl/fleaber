@@ -11,3 +11,6 @@ PASS FIRME UX (handoff). Legal links login/registo now in-app (not privacy.html�
 
 App Marketplace Filtros sheet (LM-00806) FIXED_CODE tip c21e9207 · APK 37BAA62C96DA70EC6A3661C3C1F9CF81A99CF4C510F25EB70283D158E83639A4 both phones freed.
 
+
+BD/RT autonomous refresh 2026-12-14 10:23 Europe/Lisbon: expire_queue=0 · holds active=0 · RT 7/7 PASS · DPD create OFF · ZIP slim A7E76AD14A4B34CC872934BD977D6758054C814EE9C3C03D58516ED0B9156BD4.
+

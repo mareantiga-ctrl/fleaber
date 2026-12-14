@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Branch tip | (post-commit this round) |
+| Branch tip | 51ae9c5007e900bdbd5cdf531d3ed66c7566dea2 |
 | Hub tip | `bae10cbf` (01260 Hub rebake still pending) |
 | APK 3210 | a11y/password/title/01419 need **rebake** |
 | ZIP | `00-fleahub-zips/321-C1-E01.1-open-c1-cron-hygiene-*` |

@@ -461,6 +461,8 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           requireAuth: false,
           builder: (context, params) {
             final kind = params.getParam('kind', ParamType.String);
+            // OWN-E86-LEGAL-ANON-OPENS-CONTA-SHELL: all public legal/info
+            // kinds stay on LegalDocument SPA (no Conta/perfil shell).
             const publicKinds = {
               'privacy',
               'terms',
@@ -473,6 +475,11 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
               'comprar',
               'sell',
               'vender',
+              'data-deletion',
+              'data_deletion',
+              'contacts',
+              'contactos',
+              'about',
             };
             final k = (kind ?? '').trim().toLowerCase();
             if (kIsWeb && !publicKinds.contains(k)) {

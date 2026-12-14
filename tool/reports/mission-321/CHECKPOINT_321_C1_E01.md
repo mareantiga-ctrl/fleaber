@@ -8,3 +8,6 @@
 
 ## Pending Owner/C3
 PASS FIRME UX (handoff). Legal links login/registo now in-app (not privacy.html→home).
+
+App Marketplace Filtros sheet (LM-00806) FIXED_CODE tip c21e9207 · APK 37BAA62C96DA70EC6A3661C3C1F9CF81A99CF4C510F25EB70283D158E83639A4 both phones freed.
+

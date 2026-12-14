@@ -6,9 +6,10 @@ C1 FIXED_CODE baked. **Não declarar PASS** sem prova UI+BD.
 | Artefacto | Valor |
 |---|---|
 | Hub stamp | `321-C1-E01` |
-| tip | `1f002e32dd7c317b62e0d6879eb35b32f2db34ce` |
+| Hub tip | `1f002e32dd7c317b62e0d6879eb35b32f2db34ce` |
 | fleaber_build | `3210-c1-e01-post-e373-20261214_095858` |
-| APK 3210 SHA256 | `2D63330DD326D4F3E03D9606361CD6B006C0831D93535ED7C24472F5674F5B37` · TCL+Redmi |
+| APK tip | `c21e9207` |
+| APK 3210 SHA256 | `37BAA62C96DA70EC6A3661C3C1F9CF81A99CF4C510F25EB70283D158E83639A4` · TCL+Redmi a698 |
 | ZIP | `00-fleahub-zips/321-C1-E01.zip` |
 | PR | https://github.com/mareantiga-ctrl/fleaber/pull/83 |
 
@@ -23,6 +24,7 @@ C1 FIXED_CODE baked. **Não declarar PASS** sem prova UI+BD.
 8. Notif Encomendas
 9. Registo «Confirma o email»
 10. CP Porto autofill (4000-007 → Porto) — Edge já OK
+11. **App Home Marketplace Filtros** (categoria / estado / preço máx) — parity Hub
 
 ## Gate
 NO-GO · Stripe TEST · DPD OFF · PROD

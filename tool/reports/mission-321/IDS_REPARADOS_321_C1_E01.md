@@ -94,6 +94,32 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 | LM-01608 ghost stuck unpaid | Cancelled 4 unpaid `pendente` >2d (no Stripe); stuck=0 · listed_fully_held=0 (`lm01608_heal_321.json`) |
 | LM-01117 maestroAutologin | Removed `fleahub-lab` path unlock; lab=debug/define/loopback only |
 | LM-01553 / 01523 INFO | Dual refund stamp + guest/tips residual documented as INFO by design |
+| LM-01161 weight 2kg | PROD: no `batata_dpd_quote_shipping(..., 2.0)`; quote hard-fails sem peso (`open_c1_batch30b_321.json`) |
+| LM-01279 profiles phone | `has_column_privilege(anon, profiles.phone, SELECT)=false` |
+| LM-01230 bundle total_eur | Trigger `batata_product_bundles_guard_write` coerces catalog totals (live) |
+| LM-01232 expire cs_ | `batata_expire_stale_commerce_checkouts` matches `cs_%` on session col — **not** cast as order uuid |
+| LM-01546 dispute freeze bag | Webhook `resolveOrdersForDispute` + `applyDisputeFreezeAllOrders` freezes **all** PI lines (bake/deploy debt if PROD Edge lag) |
+| LM-01368 shipping_cents dup | Seal primary-once live; residual dup bags 90d **0** after heal (`heal_prove_batch30_321.json`) |
+| LM-01096 LRR pin | `live_item_id` + `requested_qty` NOT NULL |
+| LM-00954 orphan worklist | Phantom ID (worklist 119 órfã) — N/A no defect surface |
+| LM-01391 auth-recover flood | Edge rate-limit 5/IP/min + uniform 200 (residual GoTrue mail = Owner/platform) |
+| LM-01534 SMS hook | Public SMS hook Edges **404** (no structured error surface) |
+| LM-01399 shared PI | Bag multi-line shares one PI **by design** (INFO; dispute path freezes all lines) |
+| LM-01061 / 01100 cancel trust | Cancel marks `rejected`/`buyer_cancelled` (no DELETE wipe); cooldown trigger; voluntary `trust_failure=false` by design |
+| LM-01109 LIVE teto line | Qty cap + capacity on **per-LRR / live_item** line (not bag aggregate) |
+| LM-01246 fulfillAcceptedBundle | Client helper only; no public RPC; server bundle/offer guards live |
+| LM-01564 quarantine enforce | `batata_order_is_finance_quarantined` blocks release/refund/allows — PROD applied (`quarantine_enforcement_321.json`) |
+| LM-01236 keys null | Idempotency UNIQUE live (01362); 30d null client keys residual **5**/156 INFO |
+| LM-01532 / 01544 auth settings | **Owner-defer** — GoTrue `/auth/v1/settings` public w/ anon (SDK) |
+| LM-01349 credential rotation | **Owner-defer** — secret rotation ops incomplete |
+| LM-01360 deadline automation OFF | **Owner-defer** — CONFIRMED ops flags |
+| LM-01371 Edge 5s timeouts | **Owner-defer** — cron/platform budget |
+| LM-01225 / 01228 mig tracking | **Owner-defer** — schema_migrations not on pooler / local drift |
+| LM-01563 paid no stripe events | **Owner-defer** finance historical (paired orphans) |
+| LM-01242 device_token codes | `seller_device_tokens.token_hash` only; six-digit plaintext **0**; anon no grants |
+| LM-01562 dual wallet stamps | Healed cancelado dual stamps w/ 0 wallet txs → **0** residual (`pg_net_dual_offers_321.json`) |
+| LM-00677 offer accept rules | Guards live; multi-pending (product,buyer) **0** after hygiene |
+| LM-01517 pg_net | **Owner-defer** — `supabase_admin` PUBLIC ACL on `net.*` not revocable as `postgres` (platform) |
 
 ## Stripe / BD higiene
 

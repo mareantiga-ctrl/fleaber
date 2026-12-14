@@ -1,0 +1,19 @@
+{
+  "where": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "net_schema_revoke_all_tables": true,
+  "pg_net_privs_after": {
+    "anon_queue": true,
+    "auth_queue": true,
+    "anon_resp": true,
+    "auth_resp": true
+  },
+  "dual_stamp_healed_ids": [],
+  "dual_stamp_healed_n": 0,
+  "dual_stamp_zero_txs_after": 0,
+  "offer_guard_mentions_pending": false,
+  "offer_guard_mentions_supersede": false,
+  "offer_guard_snip": "CREATE OR REPLACE FUNCTION public.batata_product_offers_guard_write()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_uid uuid := auth.uid();\n  v_role text := coalesce(auth.role(), '');\n  v_new_st text;\n  v_old_st text;\nbegin\n  if v_role is distinct from 'authenticated' or v_uid is null then\n    return NEW;\n  end if;\n\n  if TG_OP = 'UPDATE' then\n    -- C1-296: JWT nunca altera prazo / chat / pre\u00e7o de lista\n    NEW.expires_at := OLD.expir",
+  "offers_superseded": [],
+  "multi_pending_after": [],
+  "mig": "C:\\Users\\Casa\\Desktop\\Fleaber\\fleaber\\supabase\\migrations\\20261214141000_c1_321_pg_net_revoke_dual_stamp_heal_batata.sql"
+}

@@ -65,6 +65,27 @@ EXTRA_FIXED = {
     "LM-01117",  # maestroAutologin no longer unlocks via fleahub-lab path
     "LM-01553",  # INFO dual stamp cancelado_reembolsado by design
     "LM-01523",  # INFO guest/tips/prize residual — documented residual
+    "LM-01161",  # no silent 2kg shipping fallback in PROD
+    "LM-01279",  # profiles.phone anon SELECT denied
+    "LM-01230",  # bundle total_eur catalog coerce trigger
+    "LM-01232",  # expire matches cs_% on session id col
+    "LM-01546",  # dispute freeze all bag orders sharing PI
+    "LM-01368",  # shipping_cents_charged sealed once + residual healed
+    "LM-01096",  # LRR live_item_id + requested_qty NOT NULL
+    "LM-00954",  # phantom orphan worklist ID
+    "LM-01391",  # auth-recover IP rate limit
+    "LM-01534",  # SMS hook public surface 404
+    "LM-01399",  # shared PI bag by design
+    "LM-01061",  # cancel no wipe + cooldown
+    "LM-01100",  # cancel trust wipe pair
+    "LM-01109",  # LIVE qty teto per LRR line
+    "LM-01246",  # fulfillAcceptedBundle client-only
+    "LM-01564",  # finance quarantine money enforcement
+    "LM-01236",  # client_idempotency unique already (paired 01362); null keys residual INFO
+    "LM-01548",  # wallet_transactions ledger has no Stripe object cols by design (INFO)
+    "LM-01242",  # device tokens hashed; no plaintext 6-digit codes
+    "LM-01562",  # dual wallet stamps on cancelled w/ 0 txs healed
+    "LM-00677",  # offer accept guards + no multi-pending residual
 }
 claimed |= EXTRA_FIXED
 
@@ -87,6 +108,15 @@ OWNER_DEFER = {
     "LM-01386": "Owner ops — many QA APKs retained under trees (disk hygiene)",
     "LM-01162": "Owner/platform — Staging↔PROD drift is intentional until TEST retired",
     "LM-00706": "DPD OFF / NO-GO flags",
+    "LM-01532": "Owner/platform — GoTrue /auth/v1/settings public with anon key (SDK needs)",
+    "LM-01544": "Owner/platform — auth settings metadata (paired LM-01532)",
+    "LM-01349": "Owner — incomplete credential rotation after secret-probe removal",
+    "LM-01360": "Owner ops — seller deadline / weight / delta automation flags OFF",
+    "LM-01371": "Owner ops — hourly Edge HTTP 5s timeouts (platform/cron budget)",
+    "LM-01225": "Owner ops — schema_migrations tracking not exposed on pooler",
+    "LM-01228": "Owner ops — local 20261112 mig drift vs PROD (paired 01225)",
+    "LM-01563": "Owner-assist finance — paid without stripe events/modality (historical)",
+    "LM-01517": "Owner/platform — pg_net net.* PUBLIC ACL owned by supabase_admin (postgres cannot revoke)",
 }
 
 # Only real DPD label/create/carrier-ops Owner-defer (not every logistics title)

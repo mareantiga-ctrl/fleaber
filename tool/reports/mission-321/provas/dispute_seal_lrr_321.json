@@ -1,0 +1,124 @@
+{
+  "where": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "freeze_def_len": 5718,
+  "freeze_mentions_payment_intent": true,
+  "freeze_updates_one_order": false,
+  "freeze_update_snip": "UPDATE public.orders\n    SET stripe_dispute_id = trim(p_stripe_dispute_id),\n        stripe_dispute_amount_cents = p_amount_cents,\n        stripe_dispute_status = coalesce(p_status, stripe_dispute_status),\n        funds_hold_until = greatest(\n          coalesce(funds_hold_until, now()),\n          now() + interval '30 days'\n        )\n    WHERE id = v_order_id;\n\n    BEGIN\n      v_prev := public.batat",
+  "seal_exists": true,
+  "seal_primary_once": true,
+  "seal_snip": "CREATE OR REPLACE FUNCTION public.batata_commerce_seal_attempt_orders_shipping(p_attempt_id uuid)\n RETURNS void\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_att record;\n  v_ship int;\n  v_total_kg numeric;\n  v_band text;\n  v_mod text;\n  v_lines jsonb := '[]'::jsonb;\n  v_agg jsonb;\n  v_method text;\n  v_provider text;\n  v_point text;\n  r record;\n  v_line jsonb;\n  v_line_kg numeric;\n  v_line_band text;\n  v_primary uuid;\nbegin\n  select * into v_att from p",
+  "dup_ship_bags_90d": {
+    "count": 2,
+    "extra_cents": 648
+  },
+  "expire_funcs": [
+    {
+      "name": "batata_commerce_cancel_unpaid_order",
+      "head": "CREATE OR REPLACE FUNCTION public.batata_commerce_cancel_unpaid_order(p_order_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\nDECLARE\n  v_uid uui"
+    },
+    {
+      "name": "batata_expire_checkout_holds_past_ttl",
+      "head": "CREATE OR REPLACE FUNCTION public.batata_expire_checkout_holds_past_ttl(p_limit integer DEFAULT 200)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndecla"
+    },
+    {
+      "name": "batata_expire_guaranteed_reservations",
+      "head": "CREATE OR REPLACE FUNCTION public.batata_expire_guaranteed_reservations(p_now timestamp with time zone DEFAULT timezone('utc'::text, now()), p_request_id uuid DEFAULT NULL::uuid)\n RETURNS jsonb\n LANGU"
+    },
+    {
+      "name": "batata_expire_guaranteed_reservations_cron",
+      "head": "CREATE OR REPLACE FUNCTION public.batata_expire_guaranteed_reservations_cron()\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\nbegin\n  if not public.batat"
+    },
+    {
+      "name": "batata_expire_guaranteed_reservations_dry_run",
+      "head": "CREATE OR REPLACE FUNCTION public.batata_expire_guaranteed_reservations_dry_run(p_limit integer DEFAULT 50)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function"
+    },
+    {
+      "name": "batata_expire_live_reservation_requests",
+      "head": "CREATE OR REPLACE FUNCTION public.batata_expire_live_reservation_requests(p_now timestamp with time zone DEFAULT now())\n RETURNS integer\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public"
+    },
+    {
+      "name": "batata_expire_live_reservation_requests_cron",
+      "head": "CREATE OR REPLACE FUNCTION public.batata_expire_live_reservation_requests_cron()\n RETURNS integer\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\nDECLARE\n  n integer := "
+    },
+    {
+      "name": "batata_expire_reservation_holds",
+      "head": "CREATE OR REPLACE FUNCTION public.batata_expire_reservation_holds(p_now timestamp with time zone DEFAULT now())\n RETURNS integer\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $fu"
+    },
+    {
+      "name": "batata_expire_stale_commerce_checkouts",
+      "head": "CREATE OR REPLACE FUNCTION public.batata_expire_stale_commerce_checkouts(p_limit integer DEFAULT 100)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndecl"
+    }
+  ],
+  "funcs_mention_cs": [
+    "batata_bag_checkout_claim",
+    "batata_buyer_finalize_checkout",
+    "batata_buyer_may_create_session",
+    "batata_claim_checkout_session_slot",
+    "batata_expire_queue_gc_terminal_no_stripe",
+    "batata_expire_queue_mark_gc_terminal",
+    "batata_expire_stale_commerce_checkouts",
+    "batata_expire_queue_gc_order_already_pago"
+  ],
+  "lrr_cancel_len": 1293,
+  "lrr_cancel_snip": "CREATE OR REPLACE FUNCTION public.batata_lrr_guard_cancel_cooldown()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_role text := coalesce(auth.role(), '');\n  v_seller uuid;\nbegin\n  if (\n        (TG_OP = 'INSERT' and NEW.status = 'accepted')\n        or (\n          TG_OP = 'UPDATE'\n          and OLD.status is distinct from 'accepted'\n          and NEW.status = 'accepted'\n        )\n      )\n     and coalesce(NEW.request_kind, '') in ('guaranteed', 'approval_pending')\n     and NEW.buyer_id is not null then\n    v_seller := NEW.seller_id;\n ",
+  "lrr_pin_cols": [
+    {
+      "col": "live_item_id",
+      "null": "NO",
+      "type": "uuid"
+    },
+    {
+      "col": "requested_qty",
+      "null": "NO",
+      "type": "integer"
+    },
+    {
+      "col": "resolved_ref_slug",
+      "null": "YES",
+      "type": "text"
+    }
+  ],
+  "offer_funcs": [
+    {
+      "name": "batata_expire_product_offers",
+      "auth": false,
+      "anon": false
+    },
+    {
+      "name": "batata_expire_stale_product_offers",
+      "auth": true,
+      "anon": false
+    },
+    {
+      "name": "batata_fulfill_accepted_price_offer",
+      "auth": true,
+      "anon": false
+    },
+    {
+      "name": "batata_product_offer_is_consumed",
+      "auth": true,
+      "anon": false
+    },
+    {
+      "name": "batata_product_offers_ensure_chat_card_tg",
+      "auth": false,
+      "anon": false
+    },
+    {
+      "name": "batata_product_offers_guard_authority",
+      "auth": false,
+      "anon": false
+    },
+    {
+      "name": "batata_product_offers_guard_write",
+      "auth": false,
+      "anon": false
+    }
+  ],
+  "vault_names": [
+    "fleaber_service_role_key",
+    "fleaber_supabase_url",
+    "livekit_egress_cleanup_secret",
+    "ops_health_secret"
+  ]
+}

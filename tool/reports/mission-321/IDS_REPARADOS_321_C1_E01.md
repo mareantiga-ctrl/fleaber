@@ -1,0 +1,44 @@
+# IDs reparados — 321-C1-E01 (FIXED_CODE, sem PASS FIRME)
+
+Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Owner/C3.
+
+## OWNs / clusters
+
+| ID | Reparação |
+|---|---|
+| OWN-E86-OFFER-ACCEPT-MULTI-CARD | 1 cartão activo / encomenda (chat dedupe + management card) |
+| OWN-E86-HAND-CHAT-DUP-CARDS | Idem + kinds mão/receção |
+| OWN-E86-CHAT-CARDS-DUP-ALL | Idem |
+| OWN-E86-OFFER-CHAT-STALE-AFTER-PAY | Card/estado alinhado pós-pago |
+| OWN-E86-CHAT-HEADER-PRICE-LIST-NOT-OFFER | Header preço negociado |
+| OWN-E86-COOKIE-BANNER-NOT-MOUNTED | Banner cookies Hub |
+| OWN-E86-LEGAL-FOOTER-OPENS-HOME | Legal pages públicas |
+| OWN-E86-LEGAL-ANON-OPENS-CONTA-SHELL | Shell anónimo legal |
+| OWN-E86-MKT-HEART-OPENS-PDP | Heart = favorito (não PDP) |
+| OWN-E86-SEARCH-CARD-OPENS-GRAVADO | Search → PDP via product_id |
+| OWN-E86-DIRETOS-WEB-ROUTE-HOME | `/diretos-web` bridge |
+| OWN-E86-AUTO-FEEDBACK-CRON-MISSING | Cron `batata-auto-feedback-48h` |
+| OWN-E86-STOCK-HELD-AFTER-CANCELLED-OR-UNPAID | Expire unpaid + CS cleanup + stale attempt |
+| OWN-E86-NOTIF-ENCOMENDAS-NO-NAV | `bindNavContext` |
+| OWN-E86-HUB-NOVO-ANUNCIO-FOTO-GALERIA | Web gallery mime |
+| OWN-E86-GRAVADO-RESERVAR-SOLD | Hide Reservar when sold |
+| OWN-E86-MSG-LIST-SORT-ON-CANCEL | `last_message_time` bump + allowlist |
+| OWN-E86-CONJUNTO-RESERVAR-BELOW-FOLD | Sticky Ver conjunto Hub CTA |
+| OWN-E86-ANUNCIOS-REFS-COM-ERROS | Higiene draft∧listed + CHECK constraint |
+| FECHO E371 §6/§20 Encomendas dup Envio | Post-purchase sem repetir «Envio: DPD» |
+| FECHO E371 §10 Rascunhos | GUARDAR RASCUNHO |
+| LM-01088 morada | Confirmar gated on addressComplete |
+| DPD create NO-GO | Preload `dpd_create_enabled=false` → sem botão Gerar |
+
+## Stripe / BD higiene
+
+- `create-payment-intent` expire unpaid gate
+- Cancelled leftover CS null (6)
+- Stale `payment_processing` → `timed_out`
+- `products_draft_not_listed_chk` on PROD
+
+## Pendências (Owner/C3)
+
+- PASS FIRME UX retests (chat cards, conjunto, filters, legal, rascunho, encomendas)
+- Redmi USB install APK 3210
+- Sem PASS sem prova integral

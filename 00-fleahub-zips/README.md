@@ -800,3 +800,5 @@ Hist?rico Waves UC (permanente): `tool/reports/UC_WAVE_HISTORICO.md`.
 
 
 
+
+| `321-C1-E01.zip` | Mission 321 C1 E01 sticky+higiene tip 5e23f545 · SHA 29D088DC695D9CBB82927884FE3096F5364EBBBA463271B053554FF540852508 |

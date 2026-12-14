@@ -311,8 +311,8 @@ class _LoginWidgetState extends State<LoginWidget> {
                 mainAxisAlignment: MainAxisAlignment.start,
                 children: [
                   Column(
-                    mainAxisSize: MainAxisSize.max,
-                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.start,
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       FleahubAuthContextHeader(
@@ -729,9 +729,31 @@ class _LoginWidgetState extends State<LoginWidget> {
                       ),
                     ],
                   ),
+                  // OWN-E86-LEGAL: links acima do primeiro viewport (antes
+                  // estavam abaixo de Registar-se / sob a barra de sistema).
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    child: FleaberLegalLinksRow(compact: false),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Center(
+                      child: TextButton(
+                        onPressed: () => HubActions.openFleaHubLanding(context),
+                        child: Text(
+                          'Explorar FleaHub',
+                          style: GoogleFonts.inter(
+                            color: const Color(0xFF007782),
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                   Padding(
                     padding:
-                        EdgeInsetsDirectional.fromSTEB(0.0, 0.0, 0.0, 24.0),
+                        EdgeInsetsDirectional.fromSTEB(0.0, 8.0, 0.0, 24.0),
                     child: Row(
                       mainAxisSize: MainAxisSize.max,
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -795,26 +817,6 @@ class _LoginWidgetState extends State<LoginWidget> {
                         ),
                       ],
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 20),
-                    child: Center(
-                      child: TextButton(
-                        onPressed: () => HubActions.openFleaHubLanding(context),
-                        child: Text(
-                          'Explorar FleaHub',
-                          style: GoogleFonts.inter(
-                            color: const Color(0xFF007782),
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-                    child: FleaberLegalLinksRow(compact: false),
                   ),
                 ],
               ),

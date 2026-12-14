@@ -16,6 +16,7 @@ import '/utils/mux_urls.dart';
 import '/widgets/batata_cached_image.dart';
 import '/widgets/home_mux_live_card.dart';
 import '/widgets/marketplace_product_card.dart';
+import '/favorites_util.dart';
 import '/utils/profile_patch_service.dart';
 
 import '../data/hub_models.dart';
@@ -59,12 +60,16 @@ class _FleaHubLandingPageState extends State<FleaHubLandingPage> {
   Timer? _searchDebounce;
   int _bagBadge = 0;
   List<LiveReservationRequestsRow> _bagRows = const [];
+  final Set<String> _favoriteProductIds = {};
+  final Set<String> _togglingFavorites = {};
+  final Map<String, int> _favoriteCounts = {};
 
   @override
   void initState() {
     super.initState();
     _discoveryFuture = _repo.fetchDiscoveryFeed();
     _refreshBagBadge();
+    unawaited(_loadFavoriteIds());
     AppStateNotifier.instance.addListener(_onAuth);
     LiveEmbedHost.addBagChangedListener(_onBagChanged);
   }
@@ -87,7 +92,89 @@ class _FleaHubLandingPageState extends State<FleaHubLandingPage> {
 
   void _onAuth() {
     _refreshBagBadge();
+    unawaited(_loadFavoriteIds());
     if (mounted) setState(() {});
+  }
+
+  Future<void> _loadFavoriteIds() async {
+    final uid = currentUserUid.trim();
+    if (uid.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _favoriteProductIds.clear();
+          _favoriteCounts.clear();
+        });
+      }
+      return;
+    }
+    try {
+      final rows = await FavoritesTable().queryRows(
+        queryFn: (q) => q.eqOrNull('user_id', uid),
+        limit: 500,
+      );
+      if (!mounted) return;
+      setState(() {
+        _favoriteProductIds
+          ..clear()
+          ..addAll(
+            rows
+                .map((r) => r.productId.trim())
+                .where((id) => id.isNotEmpty),
+          );
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _toggleHubFavorite(HubProduct product) async {
+    final pid = product.id.trim();
+    if (pid.isEmpty) return;
+    if (currentUserUid.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Inicia sessão para guardar favoritos.')),
+      );
+      return;
+    }
+    if (product.sellerId.trim() == currentUserUid) return;
+    if (_togglingFavorites.contains(pid)) return;
+    final was = _favoriteProductIds.contains(pid);
+    final prevCount = _favoriteCounts[pid] ?? 0;
+    setState(() => _togglingFavorites.add(pid));
+    try {
+      final row = ProductsRow({
+        'id': pid,
+        'seller_id': product.sellerId,
+        'favorites_count': prevCount,
+      });
+      final result = await toggleProductFavorite(
+        userId: currentUserUid,
+        product: row,
+      );
+      if (!mounted) return;
+      if (result.didFail) {
+        setState(() {
+          if (was) {
+            _favoriteProductIds.add(pid);
+          } else {
+            _favoriteProductIds.remove(pid);
+          }
+          _favoriteCounts[pid] = prevCount;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível atualizar favorito.')),
+        );
+        return;
+      }
+      setState(() {
+        if (result.isFavorited) {
+          _favoriteProductIds.add(pid);
+        } else {
+          _favoriteProductIds.remove(pid);
+        }
+        _favoriteCounts[pid] = result.favoritesCount;
+      });
+    } finally {
+      if (mounted) setState(() => _togglingFavorites.remove(pid));
+    }
   }
 
   void _onBagChanged() {
@@ -998,17 +1085,21 @@ class _FleaHubLandingPageState extends State<FleaHubLandingPage> {
     final price = product.price;
     // C1-289.1 F-A3-288-007: Hub preços PT — vírgula + espaço antes de €.
     final priceLabel = price == null ? '—' : formatEuros(price);
+    final pid = product.id.trim();
+    final isOwn = product.sellerId.trim() == currentUserUid &&
+        currentUserUid.isNotEmpty;
+    // OWN-E86-MKT-HEART-OPENS-PDP: coração favorita; não abre a ficha.
     return MarketplaceProductCard(
       title: product.title.trim().isEmpty ? 'Artigo' : product.title.trim(),
       stateLabel: product.state,
       priceLabel: priceLabel,
       imageUrl: product.primaryImage,
-      favoritesCount: 0,
-      isFavorited: false,
-      onFavoriteTap: null,
+      favoritesCount: _favoriteCounts[pid] ?? 0,
+      isFavorited: _favoriteProductIds.contains(pid),
+      onFavoriteTap: isOwn ? null : () => unawaited(_toggleHubFavorite(product)),
       onTap: () {
-        if (product.id.isEmpty) return;
-        context.push('/productDetails?product_id=${product.id}');
+        if (pid.isEmpty) return;
+        context.push('/productDetails?product_id=$pid');
       },
     );
   }

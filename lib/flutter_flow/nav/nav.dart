@@ -457,9 +457,25 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
         FFRoute(
           name: LegalDocumentPageWidget.routeName,
           path: LegalDocumentPageWidget.routePath,
+          // OWN-E86-LEGAL-ANON-OPENS-CONTA-SHELL: docs públicos sem shell Conta.
+          requireAuth: false,
           builder: (context, params) {
             final kind = params.getParam('kind', ParamType.String);
-            if (kIsWeb) {
+            const publicKinds = {
+              'privacy',
+              'terms',
+              'cookies',
+              'refunds',
+              'faq',
+              'how',
+              'buy-safe',
+              'buy_safe',
+              'comprar',
+              'sell',
+              'vender',
+            };
+            final k = (kind ?? '').trim().toLowerCase();
+            if (kIsWeb && !publicKinds.contains(k)) {
               final t = HubAccountRoutes.legalDocumentTarget(kind);
               return HubAccountRoutes.webLegacyRedirect(
                 t.pane,

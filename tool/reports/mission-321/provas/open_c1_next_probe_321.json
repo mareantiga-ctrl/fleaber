@@ -1,0 +1,65 @@
+{
+  "where": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "cron_jobs": [
+    {
+      "name": "batata_expire_live_reservation_requests",
+      "schedule": "*/10 * * * *",
+      "active": true,
+      "command": "select public.batata_expire_live_reservation_requests_cron();"
+    },
+    {
+      "name": "batata_expire_shipping_deadlines",
+      "schedule": "*/15 * * * *",
+      "active": true,
+      "command": "select public.batata_expire_shipping_deadlines_cron();"
+    },
+    {
+      "name": "batata_expire_stale_commerce_checkouts",
+      "schedule": "*/10 * * * *",
+      "active": true,
+      "command": "select public.batata_expire_stale_commerce_checkouts(100);"
+    },
+    {
+      "name": "batata-auto-feedback-48h",
+      "schedule": "17 * * * *",
+      "active": true,
+      "command": "select public.batata_generate_auto_feedback(now());"
+    },
+    {
+      "name": "fleaber_expire_guaranteed_e82",
+      "schedule": "*/10 * * * *",
+      "active": true,
+      "command": "select public.batata_expire_guaranteed_reservations_cron();"
+    }
+  ],
+  "guest_tables": [
+    null,
+    null
+  ],
+  "guest_table_names": [
+    "commerce_guest_sessions"
+  ],
+  "pago_no_money_signals": 10,
+  "pago_no_stripe": 6,
+  "sample_exec_grants": {
+    "batata_credit_wallet_once": {
+      "anon": false,
+      "authenticated": false
+    },
+    "batata_record_buyer_refund_ledger": {
+      "anon": false,
+      "authenticated": false
+    },
+    "batata_wallet_payout_debit": {
+      "anon": false,
+      "authenticated": false
+    },
+    "batata_live_bag_claim_quote_for_checkout": {
+      "anon": false,
+      "authenticated": true
+    }
+  },
+  "concluido_48h_no_autofeedback": 0,
+  "guest_expired_unrevoked": 14,
+  "guest_purge_fn": true
+}

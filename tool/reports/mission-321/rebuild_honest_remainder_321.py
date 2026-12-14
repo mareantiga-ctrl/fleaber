@@ -47,6 +47,16 @@ EXTRA_FIXED = {
     "LM-01531",  # Caddy sensitiveProbe 404 live
     "LM-01388",  # same SPA catch-all hygiene (sensitive paths)
     "LM-01409",  # same HOST SPA mask for probe paths
+    "LM-00699",  # guest purge cron scheduled + expired=0
+    "LM-01618",  # auto-feedback cron active; concluido backlog 0
+    "LM-01552",  # INFO bag vs attempt_total = split allocation by design
+    "LM-01571",  # money write SECDEF EXECUTE not on authenticated
+    "LM-01237",  # money write RPCs revoked from authenticated (probe)
+    "LM-01419",  # Diretos bottom clearance vs Home nav
+    "LM-01422",  # Diretos search = vendedora by design; Marketplace has title search
+    "LM-01567",  # apex /register /shop /marketplace → Hub (not marketing SPA)
+    "LM-01551",  # tip client amount capped €1–€250 (prior tip Edge)
+    "LM-01424",  # TESTE-* SKUs unlisted from marketplace (36)
 }
 claimed |= EXTRA_FIXED
 
@@ -58,6 +68,10 @@ OWNER_DEFER = {
     "LM-01324": "Owner-assist finance heal historical orphan pago",
     "LM-01221": "Same as LM-01324 orphan population",
     "LM-01351": "Owner-assist finance — historical pago without money signals (no C1 money mutate)",
+    "LM-01361": "Owner-assist finance — pago without PaymentIntent (historical data)",
+    "LM-01369": "Owner-assist finance — residual pago without payment proof",
+    "LM-01537": "Owner-assist finance — pago with cents but no Stripe CS/PI",
+    "LM-01541": "Owner-assist finance — legacy pago/enviado/entregue null Stripe",
     "LM-01565": "AASA TEAMID — Owner iOS Team ID / pre-launch",
     "LM-01529": "AASA — Owner TEAMID / Apple association (paired with LM-01565)",
     "LM-00706": "DPD OFF / NO-GO flags",

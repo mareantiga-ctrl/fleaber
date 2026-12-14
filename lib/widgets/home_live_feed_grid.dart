@@ -494,7 +494,8 @@ class HomeLiveFeedGridState extends State<HomeLiveFeedGrid> {
                 ),
               ),
             ),
-          const SizedBox(height: 100),
+          // LM-01419: clear Home bottom nav (~80) so last Diretos cards are not clipped.
+          const SizedBox(height: 120),
         ],
       ),
     );

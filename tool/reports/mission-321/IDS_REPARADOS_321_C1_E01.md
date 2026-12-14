@@ -79,6 +79,14 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 | LM-01390 CORS secret headers | `buildCorsHeaders` Allow-Headers no longer lists `x-cleanup-secret` / `x-webhook-secret` — live OPTIONS (`cors_headers_hygiene_321.json`) |
 | LM-01469 lab defines JWT | Redacted anon JWT in `tool/reports/**/fleaber_prod_defines.json` + dart_defines lab |
 | LM-01531 / 01388 / 01409 SPA probes | Live Caddy `@sensitiveProbe` → 404 for `/.env` `/.git` `/Caddyfile` … (`apex_sensitive_paths_321.json`); example Caddyfile synced |
+| LM-00699 guest purge | Cron `batata-guest-sessions-purge` hourly active; expired unrevoked **0** — `guest_purge_cron_321.json` |
+| LM-01618 auto-feedback cron | `batata-auto-feedback-48h` active; concluido>48h backlog **0** — same probe |
+| LM-01552 bag vs attempt total | INFO split allocation by design (not a money bug) — documented FIXED_CODE |
+| LM-01237 / 01571 auth write grants | Money SECDEF EXECUTE not on authenticated (`authenticated_write_rpcs_321.json`); checkout_begin anon intentional for guest |
+| LM-01419 Diretos clip | Home Diretos bottom spacer 120 + pad 16 (APK rebake) |
+| LM-01422 Home search sellers | Diretos hint «Procurar vendedora…» intentional; Marketplace uses title search separately |
+| LM-01567 apex register/shop | Live `/register`→Hub registo, `/shop`→Hub, `/marketplace`→Hub — `apex_register_shop_321.json` |
+| LM-01424 TESTE SKUs | Unlisted 36 `TESTE-*` products from marketplace (`teste_sku_unlist_321.json`); still_listed=0 |
 
 ## Stripe / BD higiene
 

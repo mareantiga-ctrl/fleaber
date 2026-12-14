@@ -1378,12 +1378,13 @@ class _HomePageWidgetState extends State<HomePageWidget>
                                         16.0,
                                         4.0,
                                         16.0,
-                                        0.0,
+                                        16.0,
                                       ),
                                       // LM-01579: section titles («A decorrer
                                       // agora» / «Gravados») live inside
                                       // HomeLiveFeedGrid so GRAVADO is not
                                       // under the live-now header.
+                                      // LM-01419: bottom pad + grid spacer clear nav.
                                       child: _buildLiveFeedSection(context),
                                     ),
                                   ),

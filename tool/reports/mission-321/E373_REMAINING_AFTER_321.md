@@ -2,46 +2,42 @@
 
 Source CSV: **147** POR_REPARAR rows (unchanged until C3 remap).
 
-After FIXED_CODE claims + Owner-defer (see `provas/honest_remainder_sweep_321.json`):
-
 | Bucket | Count |
 |---|---:|
-| FIXED_CODE claimed (LM ids) | **70** |
-| **open_c1** (still executable / triage) | **56** |
-| owner_defer | **22** |
-| owner_assist_retest (PASS reval) | **2** |
+| FIXED_CODE claimed (LM ids) | **80** |
+| **open_c1** | **42** |
+| owner_defer | **26** |
+| owner_assist_retest | **2** |
 
 **NO-GO · not C3-ready · `goal_complete=false`**
 
-## Owner-defer only (this tip rule)
+## Owner-defer (allowed)
 
-| ID | Why |
+| Cluster | Why |
 |---|---|
-| LM-00683 / 00684 / 00719 | Owner Stripe TEST cancel→expire→resume |
-| LM-01381 | Platform publishable anon JWT |
-| LM-01324 / 01221 / 01351 | Finance orphan / historical pago — Owner-assist (no C1 money mutate) |
-| LM-01565 / 01529 | AASA TEAMID — Owner iOS |
-| DPD label/carrier cluster | DPD OFF / NO-GO |
+| 00683 / 00684 / 00719 | Owner Stripe TEST cancel→expire→resume |
+| 01381 | Platform publishable anon JWT |
+| 01324 / 01221 / 01351 / 01361 / 01369 / 01537 / 01541 | Finance historical pago heal — no C1 money mutate |
+| 01565 / 01529 | AASA TEAMID Owner iOS |
+| DPD label/carrier | DPD OFF / NO-GO |
 
-## FIXED_CODE this sweep (checkout / hygiene / host)
+## FIXED_CODE this tip
 
 | ID | Proof |
 |---|---|
-| LM-01339 | orders FK → commerce_checkout_attempts live PROD |
-| LM-01402 | quote claim requires attempt + CPI Edge belt; CPI redeployed |
-| LM-01248 | ops Edges: service key match only (no unsigned role decode) |
-| LM-01390 | CORS Allow-Headers hygiene live |
-| LM-01469 | lab defines JSON anon JWT redacted |
-| LM-01531 / 01388 / 01409 | Caddy sensitiveProbe 404 live (+ `/version` JSON Content-Type) |
-| prior UX tip | 01421 / 00899… / 01301 / 01260 / 01355 |
+| 00699 | guest purge cron live; expired=0 |
+| 01618 | auto-feedback cron live; backlog=0 |
+| 01552 | INFO split allocation by design |
+| 01237 / 01571 | money write RPC EXECUTE not on authenticated |
+| 01419 | Diretos bottom clearance |
+| 01422 | Diretos seller search intentional |
+| 01567 | apex register/shop → Hub |
+| 01424 | TESTE-* marketplace unlist 36 |
 
-## Bake / deploy debt
+## Still open_c1 (42) — sample
 
-- Hub rebake for 01260 on live Hub
-- APK rebake for a11y + password + live title
-- `refund-order` local ahead/behind PROD — **do not deploy** until 308.2 sync (dead parseJwtRole already unused for auth on PROD path)
+01382 Hub backup JWTs · 01330 staging creds in Hub bundle · 01349 credential rotation · 01535/01536 settle/webhook · 01546 dispute freeze · 01230/01232 checkout · 01109 LIVE pilot teto · 01608 · …
 
-## Next C1
+Full list: `provas/honest_remainder_sweep_321.json`.
 
-1. Continue open_c1 (money residuals that are code, JWT backup archives 01382, grants 01237/01571, guest purge 00699, …)
-2. **No C3** until open_c1 exhausted or Owner-deferred
+**No C3 until open_c1=0** (Owner-defer OK).

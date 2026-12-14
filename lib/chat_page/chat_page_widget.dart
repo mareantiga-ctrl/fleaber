@@ -1935,18 +1935,32 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
   Future<void> _touchChatLastMessage(String preview) async {
     final chatId = widget.chatId;
     if (chatId == null || chatId.isEmpty) return;
-    try {
-      await ChatsTable().update(
-        data: {
-          'last_message': preview,
-          'last_message_time': DateTime.now().toUtc().toIso8601String(),
-        },
-        matchingRows: (rows) => rows.eqOrNull('id', chatId),
-      );
-    } catch (e) {
-      // Allowlist / RLS residual must not fail the primary chat action
-      // (LM-01600 / LM-01605). DB cancel trigger also bumps inbox.
-      print('BATATA_CHAT_PREVIEW skip: $e');
+    // LM-01600 / OWN-MSG-LIST-SORT-ON-CANCEL: try allowlisted fallbacks if
+    // the preferred preview is rejected by batata_chat_client_notes_allowed.
+    final candidates = <String>[
+      preview.trim(),
+      'Pedido de cancelamento',
+      'Cancelamento aceite',
+      'Cancelamento recusado',
+      'Reserva cancelada',
+      'Compra cancelada',
+      'Nova mensagem',
+    ];
+    final seen = <String>{};
+    for (final p in candidates) {
+      if (p.isEmpty || !seen.add(p.toLowerCase())) continue;
+      try {
+        await ChatsTable().update(
+          data: {
+            'last_message': p,
+            'last_message_time': DateTime.now().toUtc().toIso8601String(),
+          },
+          matchingRows: (rows) => rows.eqOrNull('id', chatId),
+        );
+        return;
+      } catch (e) {
+        print('BATATA_CHAT_PREVIEW skip: $p → $e');
+      }
     }
   }
 
@@ -2874,18 +2888,7 @@ class _ChatPageWidgetState extends State<ChatPageWidget>
         'chat_id': chatId,
         'is_reservation': false,
       });
-      try {
-        await ChatsTable().update(
-          data: {
-            'last_message': 'Pedido de cancelamento',
-            'last_message_time': DateTime.now().toUtc().toIso8601String(),
-          },
-          matchingRows: (rows) => rows.eqOrNull('id', chatId),
-        );
-      } catch (previewErr) {
-        // Preview guard residual: mensagem já gravada; não falhar o cancel.
-        print('BATATA_CANCEL_NEGOCIADO preview skip: $previewErr');
-      }
+      await _touchChatLastMessage('Pedido de cancelamento');
       if (!mounted) return;
       print('BATATA_CANCEL_NEGOCIADO pedido enviado order=$orderId');
       ScaffoldMessenger.of(context).showSnackBar(

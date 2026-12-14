@@ -29,3 +29,6 @@ REVOKE trigger EXECUTE 24 fns + batata_is_admin 2026-12-14 10:36 Europe/Lisbon �
 
 UX Hub anon: legalDocument?kind=privacy = Politica de Privacidade (not home) shot 03 — 2026-12-14 10:40 Europe/Lisbon.
 
+
+Hub bake 427e3b22 fleaber_build 3210-c1-e01-post-e373-20261214_104533 — data-deletion SPA PASS (was Conta shell). Marketplace Filtros visible. 2026-12-14 10:49 Europe/Lisbon.
+

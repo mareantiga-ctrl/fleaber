@@ -40,5 +40,5 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 ## Pendências (Owner/C3)
 
 - PASS FIRME UX retests (chat cards, conjunto, filters, legal, rascunho, encomendas)
-- Redmi USB install APK 3210
+- APK 3210 instalado em TCL + Redmi a698 · ambos libertados (2026-12-14)
 - Sem PASS sem prova integral

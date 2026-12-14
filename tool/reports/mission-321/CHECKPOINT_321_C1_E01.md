@@ -23,3 +23,6 @@ LM-01223 batches 2–3: anon DML remaining=0 on public tables 2026-12-14 10:31 E
 
 FORCE RLS 94→0 2026-12-14 10:33 Europe/Lisbon — proof rt_force_rls_remaining_321.json.
 
+
+REVOKE trigger EXECUTE 24 fns + batata_is_admin 2026-12-14 10:36 Europe/Lisbon — guest_create still true.
+

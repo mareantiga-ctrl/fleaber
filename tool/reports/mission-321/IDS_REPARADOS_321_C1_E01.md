@@ -35,6 +35,7 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 | LM-00953 / OWN CP Porto | Edge pt-postal-resolve Porto OK (probe 321) |
 | LM-01179 / LM-01223 anon DML | REVOKE INSERT/UPDATE/DELETE all residual public tables for anon (3 batches; SELECT where needed) |
 | LM-01179 FORCE RLS restante | FORCE RLS on 94 public tables (missing_force 94→0; total forced 127) |
+| LM-01179 trigger EXECUTE | REVOKE EXECUTE on 24 trigger-only fns + batata_is_admin from anon/auth/PUBLIC |
 
 ## Stripe / BD higiene
 

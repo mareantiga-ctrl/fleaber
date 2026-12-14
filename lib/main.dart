@@ -20,6 +20,7 @@ import '/utils/fleaber_deep_link_service.dart';
 import '/utils/fleaber_logger.dart';
 import '/utils/fleaber_stripe_checkout_context.dart';
 import '/utils/fleaber_stripe_tip_context.dart';
+import '/utils/fleaber_notifications_inbox.dart';
 import '/utils/fleaber_user_notification_hub.dart';
 import '/utils/seller_staff_service.dart';
 import '/utils/live_publish_cleanup.dart';
@@ -107,6 +108,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _appStateNotifier = AppStateNotifier.instance;
     _router = createRouter(_appStateNotifier);
     unawaited(FleaberDeepLinkService.init(_router));
+    // OWN-E86-NOTIF-ENCOMENDAS-NO-NAV / LM-01252: Hub notification overlay
+    // closes before navigate — bind a stable root context so openDestination
+    // does not no-op when navContext() was never wired.
+    FleaberNotificationsInbox.bindNavContext(
+      () => appNavigatorKey.currentContext,
+    );
     FleaberLogger.instance.routeProvider = () {
       try {
         return getRoute();

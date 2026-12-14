@@ -5,6 +5,7 @@ import '/flutter_flow/flutter_flow_util.dart';
 import '/flutter_flow/flutter_flow_widgets.dart';
 import '/index.dart';
 import '/marketplace_feed_refresh.dart';
+import '/widgets/fleaber_legal_links_row.dart';
 import '/widgets/fleaber_primary_button.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -812,6 +813,8 @@ class _RegistoWidgetState extends State<RegistoWidget> {
                           ),
                         ].divide(SizedBox(width: 4.0)),
                       ),
+                      // OWN-E86-LEGAL: mesmos links in-app que no login.
+                      const FleaberLegalLinksRow(compact: false),
                     ].divide(SizedBox(height: 20.0)),
                   ),
                 ),

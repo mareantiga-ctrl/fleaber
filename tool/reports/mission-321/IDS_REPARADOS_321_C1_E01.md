@@ -54,3 +54,15 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 - Sem PASS sem prova integral
 
 
+
+| F-A4-301-008 robots/sitemap/health | Apex static live 200 (published OVH; bake script now ships them) |
+| MAN-GAP-LEGAL / OWN login legal | Login: FleaberLegalLinksRow first viewport (`02_login_legal_first_viewport.png`); Registo: FleaberLegalLinksRow added |
+| F-A4-301-007 apex / | Live 200 |
+| RT-A2-299-004 /g/pay | 302→200 `fleahub/g/pay` |
+| RT-A4-295-002 orphan CS | BD probe cancelled_with_cs_30d=0 · expired_open_attempts=0 (ciclo Stripe expire ainda Owner) |
+| MAN-GAP-COOKIES | Hub cookie banner mounted (anon shots) |
+
+## E373 honesty (Owner 2026-12-14)
+
+- Do **not** hand to C3 until POR_REPARAR code work exhausted (Owner-defer: DPD real labels; PASS FIRME).
+- Inventory: `tool/reports/mission-321/E373_REMAINING_AFTER_321.md` — **147** LM rows still POR_REPARAR in E373 CSV; **19/19** OWNs FIXED_CODE-claimed in IDS; **12** FAIL_ATUAL priority (several now FIXED_CODE/live).

@@ -141,6 +141,12 @@ Copy-Item (Join-Path $RepoDeploy 'index.html') (Join-Path $Stage 'index.html') -
 if (Test-Path (Join-Path $RepoDeploy 'hub.html')) {
   Copy-Item (Join-Path $RepoDeploy 'hub.html') (Join-Path $Stage 'hub.html') -Force
 }
+# F-A4-301-008: apex robots/sitemap/health (were 404 live — stage never shipped them).
+foreach ($apexStatic in @('robots.txt', 'sitemap.xml', 'health', 'health.json')) {
+  $src = Join-Path $RepoDeploy $apexStatic
+  if (-not (Test-Path $src)) { throw "APEX_STATIC_MISSING $src" }
+  Copy-Item $src (Join-Path $Stage $apexStatic) -Force
+}
 # Apex diretos-web bridge (LM-00985)
 $dwSrc = Join-Path $RepoDeploy 'diretos-web\index.html'
 if (-not (Test-Path $dwSrc)) { throw "DIRETOS_WEB_BRIDGE_MISSING $dwSrc" }
@@ -178,7 +184,8 @@ try {
   $tarArgs = @(
     'fleahub', 'version.json', 'index.html', '.well-known',
     'Caddyfile.production.example',
-    'stripe-success', 'stripe-cancel', 'diretos-web'
+    'stripe-success', 'stripe-cancel', 'diretos-web',
+    'robots.txt', 'sitemap.xml', 'health', 'health.json'
   )
   if (Test-Path 'hub.html') { $tarArgs += 'hub.html' }
   & tar -czf $Tar @tarArgs
@@ -218,12 +225,22 @@ if [ -d /tmp/ovh_stage_321_e01/.well-known ]; then
   sudo mkdir -p /var/www/fleaber-pt/current/.well-known
   sudo cp -r /tmp/ovh_stage_321_e01/.well-known/. /var/www/fleaber-pt/current/.well-known/
 fi
+# F-A4-301-008 apex static
+for f in robots.txt sitemap.xml health health.json; do
+  if [ -f /tmp/ovh_stage_321_e01/$f ]; then
+    sudo cp /tmp/ovh_stage_321_e01/$f /var/www/fleaber-pt/current/$f
+    echo "APEX_STATIC_COPIED $f"
+  fi
+done
 echo CADDY_PRESERVED_NO_RELOAD
 echo '--- probes ---'
 curl -fsS https://fleaber.pt/fleahub/version.json; echo
 curl -fsS https://fleaber.pt/fleahub/FLEABER_BUILD_STAMP.txt; echo
 curl -sS -o /dev/null -w "apex:%{http_code}\n" https://fleaber.pt/ || true
 curl -sS -o /dev/null -w "diretos-web:%{http_code}\n" https://fleaber.pt/diretos-web/ || true
+curl -sS -o /dev/null -w "robots:%{http_code}\n" https://fleaber.pt/robots.txt || true
+curl -sS -o /dev/null -w "sitemap:%{http_code}\n" https://fleaber.pt/sitemap.xml || true
+curl -sS -o /dev/null -w "health:%{http_code}\n" https://fleaber.pt/health || true
 for u in \
   https://fleaber.pt/stripe-success \
   https://fleaber.pt/stripe-cancel \

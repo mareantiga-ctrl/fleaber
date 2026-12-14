@@ -26,3 +26,6 @@ FORCE RLS 94→0 2026-12-14 10:33 Europe/Lisbon — proof rt_force_rls_remaining
 
 REVOKE trigger EXECUTE 24 fns + batata_is_admin 2026-12-14 10:36 Europe/Lisbon — guest_create still true.
 
+
+UX Hub anon: legalDocument?kind=privacy = Politica de Privacidade (not home) shot 03 — 2026-12-14 10:40 Europe/Lisbon.
+

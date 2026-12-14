@@ -11,3 +11,7 @@ See IDS_REPARADOS_321_C1_E01.md
 
 ## Pending Owner/C3
 PASS FIRME · Redmi
+
+## Handoff
+- tool/reports/mission-321/OWNER_C3_HANDOFF_321_C1_E01.md
+

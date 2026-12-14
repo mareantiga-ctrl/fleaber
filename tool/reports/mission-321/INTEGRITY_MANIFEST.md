@@ -2,10 +2,11 @@
 
 | Campo | Valor |
 |---|---|
-| Tip | pending |
+| Tip | e2f2544f4f7cd0b5c03d398c8b35741c89a2856b |
 | Hub | `1f002e32` / `3210-c1-e01-post-e373-20261214_095858` LIVE_STAMP_OK |
 | APK | 3210 `37BAA62C96DA70EC6A3661C3C1F9CF81A99CF4C510F25EB70283D158E83639A4` TCL+Redmi |
 | Fix latest | REVOKE EXECUTE 24 trigger fns + batata_is_admin; FORCE RLS 94→0; anon DML=0 |
 | Flags | Stripe TEST · DPD create OFF · NO-GO |
 | ZIP | `00-fleahub-zips/321-C1-E01.zip` SHA `3C9DA23161489A767B3D612163A1000B92727C3DB74A0BE402C5E3F8DEC9E9B3` |
 | Europe/Lisbon | 2026-12-14 10:36 |
+

@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Fleaber — redefinir palavra-passe</title>
+  <meta name="robots" content="noindex" />
+  <style>
+    :root { --bg:#0f1719; --card:#162024; --teal:#007782; --text:#e8f2f3; --muted:#9bb0b4; --err:#ff6b6b; --ok:#3ddc97; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; margin: 0; min-height: 100vh;
+      display: grid; place-items: center; background: var(--bg); color: var(--text); padding: 24px; }
+    .box { width: 100%; max-width: 26rem; background: var(--card); border-radius: 20px; padding: 1.5rem; text-align: center; }
+    h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
+    p { color: var(--muted); line-height: 1.45; margin: 0 0 1rem; }
+    .btn { display: block; width: 100%; margin-top: 10px; background: var(--teal); color: #fff;
+      text-decoration: none; padding: 14px 18px; border-radius: 14px; font-weight: 700; border: 0; cursor: pointer; font-size: 1rem; }
+    .btn.secondary { background: transparent; border: 1px solid #2a3b40; color: var(--text); }
+    input { width: 100%; padding: 14px 16px; border-radius: 14px; border: 1px solid #2a3b40;
+      background: #10181b; color: var(--text); font-size: 1rem; margin-top: 10px; }
+    .msg { margin-top: 12px; font-size: 0.95rem; }
+    .msg.err { color: var(--err); }
+    .msg.ok { color: var(--ok); }
+    .hidden { display: none !important; }
+    .hint { font-size: 0.85rem; color: var(--muted); margin-top: 14px; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>Redefinir palavra-passe</h1>
+    <p id="intro">Escolhe como queres continuar. A app Fleaber é a opção preferida se estiver instalada.</p>
+
+    <div id="chooser">
+      <a class="btn" id="openApp" href="#">Abrir na aplicação Fleaber</a>
+      <button type="button" class="btn secondary" id="stayWeb">Continuar no navegador</button>
+      <p class="hint">Se a app não abrir, usa «Continuar no navegador» para definir a nova palavra-passe aqui.</p>
+    </div>
+
+    <div id="formWrap" class="hidden">
+      <p>Define uma nova palavra-passe (mínimo 6 caracteres).</p>
+      <input id="pwd1" type="password" autocomplete="new-password" placeholder="Nova palavra-passe" />
+      <input id="pwd2" type="password" autocomplete="new-password" placeholder="Confirmar palavra-passe" />
+      <button type="button" class="btn" id="savePwd">Guardar nova palavra-passe</button>
+      <p class="msg" id="formMsg"></p>
+      <p class="hint"><a href="/fleahub/index.html#/login" style="color:#00a3ad">Ir para o login</a></p>
+    </div>
+
+    <div id="doneWrap" class="hidden">
+      <p class="msg ok">Palavra-passe actualizada. Já podes entrar na Fleaber.</p>
+      <a class="btn" href="/fleahub/index.html#/login">Ir para o login</a>
+      <a class="btn secondary" id="openAppAfter" href="#">Abrir a aplicação</a>
+    </div>
+
+    <div id="errorWrap" class="hidden">
+      <p class="msg err" id="errorMsg">Este link não é válido ou já expirou. Pede um novo e-mail de recuperação na app ou no site.</p>
+      <a class="btn" href="/fleahub/index.html#/esqueciSenha">Pedir novo link</a>
+    </div>
+  </div>
+
+  <script src="/auth-bridge-config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
+  <script>
+    (function () {
+      function paramsFromUrl() {
+        var out = {};
+        var search = new URLSearchParams(window.location.search || '');
+        search.forEach(function (v, k) { out[k] = v; });
+        var hash = (window.location.hash || '').replace(/^#/, '');
+        if (hash) {
+          var hp = new URLSearchParams(hash);
+          hp.forEach(function (v, k) { out[k] = v; });
+        }
+        return out;
+      }
+
+      // Um único query param — browsers MI/Chrome em intent:// partem `&`.
+      function b64urlJson(obj) {
+        var json = JSON.stringify(obj);
+        var b64 = btoa(unescape(encodeURIComponent(json)));
+        return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+      }
+
+      var p = paramsFromUrl();
+      p.fleaber_recovery = p.fleaber_recovery || '1';
+      if (!p.type && (p.access_token || p.refresh_token || p.token_hash || p.tokenHash || p.code)) {
+        p.type = 'recovery';
+      }
+
+      var fr = b64urlJson(p);
+      var appQ = '?fr=' + encodeURIComponent(fr);
+      // Preferir scheme custom (ACTION_VIEW com URI completa). intent:// só com 1 param.
+      var custom = 'fleaber://fleaber.com/auth-callback' + appQ;
+      var intent = 'intent://fleaber.com/auth-callback' + appQ +
+        '#Intent;scheme=fleaber;package=pt.fleaber.app;end';
+
+      document.getElementById('openApp').href = custom;
+      document.getElementById('openAppAfter').href = custom;
+      // Toque longo / fallback: também expomos intent no dataset.
+      document.getElementById('openApp').setAttribute('data-intent', intent);
+
+      function show(id) {
+        ['chooser', 'formWrap', 'doneWrap', 'errorWrap'].forEach(function (x) {
+          document.getElementById(x).classList.toggle('hidden', x !== id);
+        });
+      }
+
+      var hasSession = !!(p.access_token && p.refresh_token);
+      var hasHashToken = !!(p.token_hash || p.tokenHash);
+      var hasCode = !!p.code;
+      var isRecovery = p.type === 'recovery' || p.fleaber_recovery === '1' ||
+        hasSession || hasHashToken || hasCode;
+
+      document.getElementById('stayWeb').addEventListener('click', function () {
+        if (!isRecovery) {
+          show('errorWrap');
+          document.getElementById('errorMsg').textContent =
+            'Não encontrámos um link de recuperação válido nesta página.';
+          return;
+        }
+        show('formWrap');
+      });
+
+      document.getElementById('openApp').addEventListener('click', function (ev) {
+        // Se o scheme custom falhar em alguns MI, tentar intent:// (ainda com fr=).
+        var href = this.href;
+        if (!href || href === '#' || href.indexOf('fleaber://') !== 0) return;
+        try {
+          var fallback = this.getAttribute('data-intent');
+          if (fallback) {
+            setTimeout(function () {
+              // Só se ainda estivermos visíveis (app não abriu).
+              if (!document.hidden) {
+                window.location.href = fallback;
+              }
+            }, 800);
+          }
+        } catch (_) {}
+      });
+
+      if (!hasSession && !hasHashToken && !hasCode) {
+        document.getElementById('intro').textContent =
+          'Se abriste esta página a partir do e-mail, toca em «Abrir na aplicação». Se a app não abrir, continua no navegador.';
+      }
+
+      async function ensureClient() {
+        var cfg = window.FLEABER_AUTH || {};
+        if (!cfg.url || !cfg.anon || !window.supabase) {
+          throw new Error('Configuração de autenticação em falta.');
+        }
+        var client = window.supabase.createClient(cfg.url, cfg.anon);
+        if (hasSession) {
+          var set = await client.auth.setSession({
+            access_token: p.access_token,
+            refresh_token: p.refresh_token
+          });
+          if (set.error) throw set.error;
+        } else if (hasHashToken) {
+          var ver = await client.auth.verifyOtp({
+            token_hash: p.token_hash || p.tokenHash,
+            type: 'recovery'
+          });
+          if (ver.error) throw ver.error;
+        } else {
+          throw new Error('Sem tokens de recuperação.');
+        }
+        return client;
+      }
+
+      document.getElementById('savePwd').addEventListener('click', async function () {
+        var msg = document.getElementById('formMsg');
+        msg.className = 'msg';
+        msg.textContent = 'A guardar…';
+        var a = document.getElementById('pwd1').value || '';
+        var b = document.getElementById('pwd2').value || '';
+        if (a.length < 6) {
+          msg.className = 'msg err';
+          msg.textContent = 'A palavra-passe deve ter pelo menos 6 caracteres.';
+          return;
+        }
+        if (a !== b) {
+          msg.className = 'msg err';
+          msg.textContent = 'As palavras-passe não coincidem.';
+          return;
+        }
+        try {
+          var client = await ensureClient();
+          var upd = await client.auth.updateUser({ password: a });
+          if (upd.error) throw upd.error;
+          show('doneWrap');
+        } catch (e) {
+          msg.className = 'msg err';
+          var t = (e && e.message) ? String(e.message) : 'Não foi possível actualizar a palavra-passe.';
+          if (/expired|invalid|otp/i.test(t)) {
+            t = 'Este link expirou ou já foi usado. Pede um novo e-mail de recuperação.';
+          }
+          msg.textContent = t;
+        }
+      });
+
+      var isAndroid = /Android/i.test(navigator.userAgent || '');
+      if (isAndroid && isRecovery && (hasSession || hasHashToken || hasCode)) {
+        try {
+          var iframe = document.createElement('iframe');
+          iframe.style.display = 'none';
+          iframe.src = custom;
+          document.body.appendChild(iframe);
+          setTimeout(function () {
+            try { document.body.removeChild(iframe); } catch (_) {}
+          }, 1500);
+        } catch (_) {}
+      }
+    })();
+  </script>
+</body>
+</html>

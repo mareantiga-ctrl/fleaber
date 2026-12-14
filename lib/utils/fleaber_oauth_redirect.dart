@@ -31,11 +31,13 @@ abstract final class FleaberOAuthRedirect {
   }
 
   /// HTTPS App Link — abre a app se instalada (assetlinks); senão o browser.
+  /// Bridge estático em `website/auth-callback/index.html` (publicado na raiz).
   static const httpsAuthCallback = 'https://fleaber.pt/auth-callback';
 
   /// Redirect após o utilizador confirmar o e-mail (link Supabase).
   /// Mobile: HTTPS App Link (email clients bloqueiam fleaber://).
-  /// Web: shell Hub — nunca path 404 na raiz do site.
+  /// Web: rota Hub `/fleahub/auth-callback` (nunca `/fleahub/index.html` —
+  /// esse path cai em «Esta página não existe» com path URL strategy).
   static String emailConfirmRedirectTo() {
     if (!kIsWeb) return httpsAuthCallback;
     return _webCallbackBase();
@@ -44,7 +46,7 @@ abstract final class FleaberOAuthRedirect {
   static bool isPasswordRecoveryUri(Uri uri) {
     if (uri.queryParameters[recoveryQueryKey] == '1') return true;
     if (uri.queryParameters['type'] == 'recovery') return true;
-    if ((uri.queryParameters['token_hash'] ?? '').isNotEmpty) return true;
+    // NÃO tratar token_hash sozinho como recovery — signup/confirm também o usa.
     if (uri.fragment.contains('type=recovery')) return true;
     final frag = uri.fragment.trim();
     if (frag.isEmpty) return false;
@@ -79,20 +81,20 @@ abstract final class FleaberOAuthRedirect {
     final origin = base.origin;
     final host = base.host.toLowerCase();
 
-    // fleaber.pt (landing, hub.html, /fleahub/) — nunca /auth-callback na raiz
-    // (hosting estático → 404). Sempre voltar ao shell Flutter.
+    // fleaber.pt — rota AuthCallback no shell Hub (path strategy).
+    // Nunca /fleahub/index.html (HubNotFound «Esta página não existe»).
     if (host == 'fleaber.pt' || host == 'www.fleaber.pt') {
-      return '$origin/fleahub/index.html';
+      return '$origin/fleahub/auth-callback';
     }
 
     // Deploy fleaber.pt/fleahub/ (base-href /fleahub/)
     if (base.path.contains('/fleahub')) {
-      return '$origin/fleahub/index.html';
+      return '$origin/fleahub/auth-callback';
     }
 
     // flutter run -d chrome (dev)
     if (FleaberWebDeploy.useHashUrlOnWeb) {
-      return '$origin/index.html';
+      return '$origin/index.html#/auth-callback';
     }
     return '$origin/auth-callback';
   }

@@ -818,13 +818,25 @@ class _OAuthCallbackResolverState extends State<_OAuthCallbackResolver> {
 
     if (tokenHash.isNotEmpty) {
       try {
+        final typeRaw = (uri.queryParameters['type'] ?? '').trim().toLowerCase();
+        final otpType = switch (typeRaw) {
+          'recovery' => OtpType.recovery,
+          'signup' => OtpType.signup,
+          'invite' => OtpType.invite,
+          'magiclink' => OtpType.magiclink,
+          'email_change' => OtpType.emailChange,
+          'email' => OtpType.email,
+          _ => isRecovery ? OtpType.recovery : OtpType.signup,
+        };
         await SupaFlow.client.auth.verifyOTP(
           tokenHash: tokenHash,
-          type: OtpType.recovery,
+          type: otpType,
         );
         await authManager.refreshUser();
-        isRecovery = true;
-        FleaberPasswordRecovery.markPending();
+        if (otpType == OtpType.recovery) {
+          isRecovery = true;
+          FleaberPasswordRecovery.markPending();
+        }
       } on AuthException catch (e) {
         lastFacebookLoginFailureMessage = e.message;
       } catch (_) {}

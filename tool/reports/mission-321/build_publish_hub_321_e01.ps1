@@ -166,6 +166,23 @@ foreach ($rel in @(
   Copy-Item $src $dst -Force
 }
 
+# Auth bridges (confirm-email + password recovery App Links) — must not drop on bake.
+# Source of truth: website/; Caddy rewrites /auth-callback/* → index.html.
+foreach ($bridge in @('auth-callback', 'redefinir-senha')) {
+  $srcHtml = Join-Path $MainRepo "website\$bridge\index.html"
+  if (-not (Test-Path $srcHtml)) {
+    $srcHtml = Join-Path $RepoDeploy "$bridge\index.html"
+  }
+  if (-not (Test-Path $srcHtml)) { throw "AUTH_BRIDGE_MISSING $bridge" }
+  $dstDir = Join-Path $Stage $bridge
+  New-Item -ItemType Directory -Force -Path $dstDir | Out-Null
+  Copy-Item $srcHtml (Join-Path $dstDir 'index.html') -Force
+  # Keep deploy/ in sync for local smoke
+  $deployDir = Join-Path $RepoDeploy $bridge
+  New-Item -ItemType Directory -Force -Path $deployDir | Out-Null
+  Copy-Item $srcHtml (Join-Path $deployDir 'index.html') -Force
+}
+
 $wkSrc = Join-Path $RepoDeploy '.well-known'
 $wkDst = Join-Path $Stage '.well-known'
 New-Item -ItemType Directory -Force -Path $wkDst | Out-Null
@@ -185,6 +202,7 @@ try {
     'fleahub', 'version.json', 'index.html', '.well-known',
     'Caddyfile.production.example',
     'stripe-success', 'stripe-cancel', 'diretos-web',
+    'auth-callback', 'redefinir-senha',
     'robots.txt', 'sitemap.xml', 'health', 'health.json', 'version', 'version.json'
   )
   if (Test-Path 'hub.html') { $tarArgs += 'hub.html' }
@@ -202,7 +220,7 @@ sed -i 's/\r$//' /tmp/ovh_backup_and_publish_321_e01.sh
 rm -rf /tmp/ovh_stage_321_e01
 mkdir -p /tmp/ovh_stage_321_e01
 tar -xzf /tmp/ovh_stage_321_e01.tgz -C /tmp/ovh_stage_321_e01
-for d in stripe-success stripe-cancel fleahub/stripe-success fleahub/stripe-cancel diretos-web; do
+for d in stripe-success stripe-cancel fleahub/stripe-success fleahub/stripe-cancel diretos-web auth-callback redefinir-senha; do
   test -f /tmp/ovh_stage_321_e01/$d/index.html || { echo "FAIL missing stage bridge $d"; exit 3; }
 done
 bash /tmp/ovh_backup_and_publish_321_e01.sh __STAMP__ /tmp/ovh_stage_321_e01 | tee /tmp/ovh_publish_321_e01.log
@@ -215,6 +233,14 @@ if [ -d /tmp/ovh_stage_321_e01/diretos-web ]; then
   sudo cp -r /tmp/ovh_stage_321_e01/diretos-web/. /var/www/fleaber-pt/current/diretos-web/
   echo DIRETOS_WEB_BRIDGE_COPIED
 fi
+# Potato fix: apex auth bridges (confirm-email / recovery App Links)
+for d in auth-callback redefinir-senha; do
+  if [ -d /tmp/ovh_stage_321_e01/$d ]; then
+    sudo mkdir -p /var/www/fleaber-pt/current/$d
+    sudo cp -r /tmp/ovh_stage_321_e01/$d/. /var/www/fleaber-pt/current/$d/
+    echo "AUTH_BRIDGE_COPIED $d"
+  fi
+done
 if [ -f /tmp/ovh_stage_321_e01/hub.html ]; then
   sudo cp /tmp/ovh_stage_321_e01/hub.html /var/www/fleaber-pt/current/hub.html || true
 fi
@@ -245,13 +271,29 @@ for u in \
   https://fleaber.pt/stripe-success \
   https://fleaber.pt/stripe-cancel \
   https://fleaber.pt/fleahub/stripe-success \
-  https://fleaber.pt/fleahub/stripe-cancel
+  https://fleaber.pt/fleahub/stripe-cancel \
+  https://fleaber.pt/auth-callback \
+  https://fleaber.pt/auth-callback/ \
+  https://fleaber.pt/auth-callback/index.html \
+  https://fleaber.pt/redefinir-senha/ \
+  https://fleaber.pt/fleahub/auth-callback
 do
   code=$(curl -sS -o /dev/null -w "%{http_code}" "$u" || true)
   echo "BRIDGE $u -> $code"
-  test "$code" = "200" || { echo "STRIPE_BRIDGE_SMOKE_FAIL $u"; exit 4; }
+  case "$u" in
+    *auth-callback|*redefinir-senha*)
+      # 308 then follow for trailing-slash redir is OK if final is 200
+      final=$(curl -sS -L -o /dev/null -w "%{http_code}" "$u" || true)
+      echo "BRIDGE_FOLLOW $u -> $final"
+      test "$final" = "200" || { echo "AUTH_BRIDGE_SMOKE_FAIL $u"; exit 4; }
+      ;;
+    *)
+      test "$code" = "200" || { echo "STRIPE_BRIDGE_SMOKE_FAIL $u"; exit 4; }
+      ;;
+  esac
 done
 echo STRIPE_BRIDGE_SMOKE_PASS
+echo AUTH_BRIDGE_SMOKE_PASS
 sudo grep -q 'DE-312-13 fleahub stripe bridge' /etc/caddy/Caddyfile
 sudo grep -q 'DE-312-13 / C1-298: apex stripe bridges' /etc/caddy/Caddyfile
 echo CADDY_STRIPE_HANDLES_STILL_PRESENT

@@ -9,7 +9,7 @@ import '/utils/fleaber_radius.dart';
 import '/utils/pt_nif.dart';
 import '/widgets/fleaber_primary_button.dart';
 
-/// Secção Conta — NIF / faturação do comprador (App + Hub).
+/// Secção Conta — NIF / faturação do comprador (App + Hub). L2/L8/L9.
 class DadosFaturacaoSection extends StatefulWidget {
   const DadosFaturacaoSection({super.key, this.dense = false});
 
@@ -24,9 +24,13 @@ class _DadosFaturacaoSectionState extends State<DadosFaturacaoSection> {
   bool _loading = true;
   bool _saving = false;
   bool _wantInvoice = false;
+  bool _ivaTaxable = false;
+  String _country = 'PT';
 
   final _nif = TextEditingController();
   final _name = TextEditingController();
+
+  bool get _nifRequired => _wantInvoice || _ivaTaxable;
 
   @override
   void initState() {
@@ -51,6 +55,8 @@ class _DadosFaturacaoSectionState extends State<DadosFaturacaoSection> {
       setState(() {
         _profile = p;
         _wantInvoice = p.wantInvoice && (p.invoiceNif ?? '').isNotEmpty;
+        _ivaTaxable = p.isIvaTaxablePerson;
+        _country = p.invoiceNifCountry;
         _loading = false;
       });
     } catch (e) {
@@ -63,9 +69,11 @@ class _DadosFaturacaoSectionState extends State<DadosFaturacaoSection> {
   }
 
   Future<void> _save() async {
-    final nifErr = _wantInvoice
-        ? PtNif.validationMessage(_nif.text, required: true)
-        : PtNif.validationMessage(_nif.text, required: false);
+    final nifErr = PtNif.validationMessage(
+      _nif.text,
+      required: _nifRequired,
+      country: _country,
+    );
     if (nifErr != null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(nifErr)));
       return;
@@ -74,10 +82,12 @@ class _DadosFaturacaoSectionState extends State<DadosFaturacaoSection> {
     try {
       final next = BuyerBillingProfile(
         userId: currentUserUid,
-        invoiceNif: _wantInvoice ? _nif.text : null,
-        invoiceName: _wantInvoice ? _name.text : _name.text,
+        invoiceNif: _nifRequired ? _nif.text : null,
+        invoiceName: _nifRequired ? _name.text : _name.text,
         wantInvoice: _wantInvoice,
-        preferConsumidorFinal: !_wantInvoice,
+        preferConsumidorFinal: !_nifRequired,
+        invoiceNifCountry: _country,
+        isIvaTaxablePerson: _ivaTaxable,
       );
       final saved = await BuyerBillingService.saveOwn(next);
       if (!mounted) return;
@@ -86,7 +96,12 @@ class _DadosFaturacaoSectionState extends State<DadosFaturacaoSection> {
         _saving = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Dados de faturação guardados.')),
+        const SnackBar(
+          content: Text(
+            'Dados de faturação guardados. Encomendas antigas mantêm o NIF '
+            'histórico (não são alteradas).',
+          ),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
@@ -120,10 +135,10 @@ class _DadosFaturacaoSectionState extends State<DadosFaturacaoSection> {
         ),
         SizedBox(height: dense ? 6 : 8),
         Text(
-          'Opcional. Se quiseres fatura com NIF nas compras, preenche aqui '
-          'ou no checkout. Sem NIF tratamos a compra como consumidor final '
-          '(regras fiscais finais pendentes de confirmação Master). '
-          'O NIF não é mostrado a outros utilizadores.',
+          'Consumidor final: NIF opcional. Se pedires fatura ou fores sujeito '
+          'passivo de IVA, o NIF é obrigatório. Podes alterar o NIF do perfil '
+          'sem mudar documentos/encomendas antigas (~10 anos de retenção fiscal). '
+          'O NIF nunca é público.',
           style: GoogleFonts.inter(
             fontSize: FleaHubSiteLayout.typeSecondary,
             color: FleaberColors.muted,
@@ -149,12 +164,52 @@ class _DadosFaturacaoSectionState extends State<DadosFaturacaoSection> {
               ? null
               : (v) => setState(() => _wantInvoice = v),
         ),
-        if (_wantInvoice) ...[
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          title: Text(
+            'Sou sujeito passivo de IVA',
+            style: GoogleFonts.inter(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            'Obriga NIF nas compras (L2).',
+            style: GoogleFonts.inter(fontSize: 12, color: FleaberColors.muted),
+          ),
+          value: _ivaTaxable,
+          activeThumbColor: FleaberColors.teal,
+          onChanged: _saving
+              ? null
+              : (v) => setState(() => _ivaTaxable = v),
+        ),
+        if (_nifRequired) ...[
+          DropdownButtonFormField<String>(
+            value: _country,
+            decoration: InputDecoration(
+              labelText: 'País do contribuinte',
+              border: OutlineInputBorder(borderRadius: FleaberRadius.circularMd),
+              isDense: true,
+            ),
+            items: const [
+              DropdownMenuItem(value: 'PT', child: Text('Portugal (NIF)')),
+              DropdownMenuItem(value: 'ES', child: Text('Espanha')),
+              DropdownMenuItem(value: 'FR', child: Text('França')),
+              DropdownMenuItem(value: 'DE', child: Text('Alemanha')),
+              DropdownMenuItem(value: 'OTHER', child: Text('Outro país')),
+            ],
+            onChanged: _saving
+                ? null
+                : (v) {
+                    if (v == null) return;
+                    setState(() => _country = v);
+                  },
+          ),
+          const SizedBox(height: 10),
           TextField(
             controller: _nif,
-            keyboardType: TextInputType.number,
+            keyboardType: _country == 'PT'
+                ? TextInputType.number
+                : TextInputType.text,
             decoration: InputDecoration(
-              labelText: 'NIF / NIPC',
+              labelText: _country == 'PT' ? 'NIF / NIPC' : 'Nº contribuinte',
               border: OutlineInputBorder(borderRadius: FleaberRadius.circularMd),
               isDense: true,
             ),
@@ -187,7 +242,7 @@ class _DadosFaturacaoSectionState extends State<DadosFaturacaoSection> {
         if (_profile != null && (_profile!.invoiceNif ?? '').isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(
-            'Guardado: NIF ${_profile!.invoiceNif}'
+            'Guardado: ${_profile!.invoiceNifCountry} ${_profile!.invoiceNif}'
             '${(_profile!.invoiceName ?? '').isNotEmpty ? ' · ${_profile!.invoiceName}' : ''}',
             style: GoogleFonts.inter(fontSize: 11, color: FleaberColors.muted),
           ),

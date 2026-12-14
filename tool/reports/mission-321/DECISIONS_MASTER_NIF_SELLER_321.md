@@ -1,10 +1,12 @@
 # DECISIONS_MASTER — NIF / faturação / seller types / DAC7
 
-**Europe/Lisbon:** 2026-12-14 ~15:05  
-**Audience:** Master (legal + commercial) + Owner  
-**C1 stance:** Implement product/data plumbing **without** inventing fiscal law. Real Moloni emit stays **blocked**. Flag open questions **early**.
+**Europe/Lisbon:** 2026-12-14 ~15:40  
+**Audience:** Master + Owner + C3  
+**Status:** L1–L10 **LOCKED** (Owner/Master answers). Implement in App/Hub + BD. Real Moloni emit **blocked**. Stripe TEST · DPD OFF · NO-GO.
 
-**Track A intact:** `OWNER_DECISIONS_321_POST.md` + ZIP `321-C1-E01.1-owner-decisions-20261214_144826.zip` (SHA `BA4067AE…`) — Stripe defer, DPD OFF, orphans leave, platform/iOS as decided.
+**Track A intact:** `OWNER_DECISIONS_321_POST.md` + ZIP owner-decisions — Stripe defer, DPD OFF, orphans leave.
+
+**Confirm-email 404:** apex `/auth-callback` bridge restored + Hub `/fleahub/auth-callback` (git `b18da1d1`+).
 
 ---
 
@@ -12,75 +14,70 @@
 
 | # | Decision |
 |---|---|
-| O1 | Buyer NIF at checkout = **optional**; support **consumidor final** |
-| O2 | Conta must hold buyer billing data |
-| O3 | Moloni path prepared; **no real fiscal documents** this round |
-| O4 | Seller must choose **Particular \| Profissional before first sale** |
-| O5 | Type visible; rules differ by type; DAC7 relevance flagged |
-| O6 | App ↔ Hub parity; Stripe TEST; DPD OFF; NO-GO |
+| O1–O6 | Buyer Conta NIF, Moloni simulate-only, seller gate before sale, App↔Hub, Stripe TEST, DPD OFF, NO-GO |
 
 ---
 
-## OPEN — Master legal / commercial (need answers before PASS FIRME / launch)
+## L1–L10 — LOCKED ANSWERS
 
-### L1 — Who is the issuer of the sales invoice?
-- **A)** Seller’s own Moloni company (multi-empresa)  
-- **B)** Platform (Mare Antiga) as marketplace issuer  
-- **C)** Mixed by seller_kind  
-**Impact:** `moloni_companies.seller_id` wiring, buyer NIF destination, NC flows.  
-**C1 interim:** store buyer fiscal snapshot; simulate jobs only.
+### L1 — Invoice issuer = **MIXED**
+- **Mare Antiga / Fleaber Moloni:** invoices for **platform own services** + **DPD postage** (contract in Mare Antiga name).
+- **Pro seller:** invoices **goods via OWN system**; optional attach to order. **Do NOT force Moloni on sellers.**
+- **Particular:** occasional personal goods — usually **no** commercial invoice from platform.
 
-### L2 — Consumidor final (PT)
-When buyer skips NIF:
-- Is «consumidor final» always allowed for C2C Particular?  
-- For B2C Profissional verified, is NIF **recommended** or **mandatory** above €X?  
-**C1 interim:** optional NIF + explicit «Sem NIF (consumidor final)» checkbox; no legal claim beyond UI copy.
+### L2 — Consumidor final
+- Buyer NIF **optional** for consumidor final **always**.
+- NIF **required** when consumer **asks for invoice** OR buyer is **IVA taxable person**.
 
-### L3 — DAC7 / platform reporting
-- Is Fleaber an **DAC7 reporting platform** for PT/EU from day-1 launch?  
-- Thresholds (transactions / €) and seller_kind mapping?  
-- Must Particular ack a DAC7 notice before first sale?  
-**C1 interim:** `dac7_notice_ack_at` + version string; notice text = **placeholder pending counsel** (not legal advice).
+### L3 — DAC7
+- Count from **day 1**.
+- Report sellers with **≥30 ops OR >€2000** / calendar year; annual report by **31 Jan**.
+- Info **ack before first sale**.
+- Thresholds **≠ tax exemption**.
 
-### L4 — Particular vs Profissional legal definition
-- Self-declaration sufficient, or KYC/docs always for Pro?  
-- Current code: Pro → verification queue → badge only if verified; sales suspended until verified.  
-**Confirm:** keep 119.7 (badge=verified only)? Owner UI says type visible — Particular = no badge OK?
+### L4 — Status declaration + Pro KYC
+- **Mandatory** status declaration; **no preselect**.
+- Pros: KYC/ID + commercial before sell — **reuse Stripe KYC** when possible.
+- **Verified Pro badge only after validation.**
 
-### L5 — Grandfather existing sellers
-Sellers with live listings and no explicit kind:
-- **C1 default:** backfill `seller_kind=particular` (or `professional` if already trader).  
-**Master confirm** or force re-ack at next login?
+### L5 — Existing sellers
+- **NO auto status.**
+- Declare on **next Conta entry**; must regularize **before new sales**.
+- Keep access to **existing orders**.
 
-### L6 — Protection fee (Seguro Fleaber) on fiscal docs
-Already `protection_treatment=platform_own_document` + accountant pending.  
-**Confirm** before any real emit.
+### L6 — Mare Antiga auto Moloni → buyer
+- Separate lines **Proteção Fleaber** + **DPD postage** when applicable (ex. 20+1.65+3.50).
+- Hand-delivery / seller-own ship → **only Proteção**.
+- Credit notes on refunds needing fiscal correction; **no duplicate docs**.
+- DPD contract in **Mare Antiga** name.
 
-### L7 — IVA regime
-`fiscal_regime=pending_accountant` on companies.  
-**No** C1 choice of margin scheme / normal IVA without accountant GO.
+### L7 — IVA
+- Implement **now**: **23%** included in Proteção+portes national PT continental; **parametrizable**.
+- **Do NOT raise** displayed buyer prices to add IVA.
+- Accounting split: own / IVA / portes / seller money.
+- Real emit blocked until fiscal config validated — **does not block development**.
 
-### L8 — Cross-border buyers / non-PT NIF
-Support only PT NIF check digit for now?  
-**C1 interim:** PT 9-digit validator; foreign → free text + flag `invoice_nif_country`.
+### L8 — Foreign tax ID
+- Alphanumeric + country; **PT-specific** validation for PT.
 
-### L9 — Data retention / RGPD
-Buyer NIF on orders + profiles — retention period aligned with fiscal law (typically multi-year).  
-**Need** retention policy text for privacy notice update (not this code round).
+### L9 — Retention / RGPD
+- Keep invoice fiscal data **~10 civil years** PT.
+- Allow remove/change **profile** NIF **without** altering historical docs.
+- Privacy policy update; **no public exposure**.
 
-### L10 — Commercial: fees by seller type
-Different commission / Seguro / payout rules for Particular vs Pro?  
-**C1:** no fee matrix change until Master+Owner say so (BATATA).
+### L10 — Commercial terms
+- **Same** Particular/Pro: **0 commission**, **0 subscription**, same Proteção, same payout.
+- Differentiate **only** if law/Stripe/KYC require.
 
 ---
 
-## C1 implementation binding (until Master replies)
+## C1 implementation binding
 
-1. Ship schema + UI for buyer billing + seller_kind gate + DAC7 ack stub.  
+1. Schema + UI for L1–L10 (this round).  
 2. Never call Moloni live emit (`mode=simulate` / `emitted_real_blocked`).  
-3. Do not weaken RLS / NIF privacy (buyer+seller NIF never public).  
-4. Do not change Stripe/DPD/orphan decisions from Track A.  
-5. `goal_complete=false` until Owner ack; FIXED_CODE ≠ PASS FIRME.
+3. Do not weaken RLS / NIF privacy.  
+4. Do not change Stripe/DPD/orphan Track A.  
+5. `goal_complete=false` until Owner ack UX; FIXED_CODE ≠ PASS FIRME.
 
 ---
 
@@ -88,13 +85,13 @@ Different commission / Seguro / payout rules for Particular vs Pro?
 
 | ID | Topic | State |
 |---|---|---|
-| L1 | Invoice issuer | **OPEN Master** |
-| L2 | Consumidor final rules | **OPEN Master** |
-| L3 | DAC7 scope | **OPEN Master** |
-| L4 | Pro verification bar | **OPEN** (default keep 119.7) |
-| L5 | Grandfather | **C1 proposes backfill** — confirm |
-| L6 | Protection fee doc | **OPEN accountant** |
-| L7 | IVA regime | **blocked accountant** |
-| L8 | Non-PT NIF | **C1 PT-first** |
-| L9 | Retention | **OPEN Master** |
-| L10 | Fees by type | **no change** |
+| L1 | Invoice issuer | **LOCKED MIXED** |
+| L2 | Consumidor final | **LOCKED** |
+| L3 | DAC7 | **LOCKED** (v1 notice) |
+| L4 | Pro verification | **LOCKED** |
+| L5 | Grandfather | **LOCKED** (reset auto-kind) |
+| L6 | Protection lines | **LOCKED** (simulate) |
+| L7 | IVA 23% included | **LOCKED** (param; emit blocked) |
+| L8 | Non-PT NIF | **LOCKED** |
+| L9 | Retention 10y | **LOCKED** |
+| L10 | Fees equal | **LOCKED** (no fee change) |

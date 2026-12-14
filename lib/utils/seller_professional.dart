@@ -197,11 +197,8 @@ class SellerTradeProfile {
     if (rawDac7 != null && rawDac7.isNotEmpty) {
       dac7At = DateTime.tryParse(rawDac7);
     }
-    var kind = SellerKind.parse(m['seller_kind']?.toString());
-    // Legacy rows: trader without seller_kind column → professional.
-    if (kind == SellerKind.undeclared && m['is_trader'] == true) {
-      kind = SellerKind.professional;
-    }
+    // L5: never auto-map is_trader → professional; undeclared until declared.
+    final kind = SellerKind.parse(m['seller_kind']?.toString());
     return SellerTradeProfile(
       userId: (m['user_id'] ?? '').toString(),
       isTrader: m['is_trader'] == true,
@@ -254,11 +251,10 @@ class SellerTradeProfile {
         status != SellerVerificationStatus.verified) {
       status = SellerVerificationStatus.incomplete;
     }
-    final kind = isTrader
-        ? SellerKind.professional
-        : (sellerKind == SellerKind.undeclared
-            ? SellerKind.particular
-            : sellerKind);
+    // L5: saving trader fields must not auto-declare seller_kind.
+    final kind = sellerKind == SellerKind.undeclared
+        ? (isTrader ? SellerKind.professional : SellerKind.undeclared)
+        : sellerKind;
     return {
       'user_id': userId,
       'is_trader': isTrader,
@@ -429,11 +425,11 @@ abstract final class SellerProfessionalService {
     return SellerTradeProfile.fromMap(Map<String, dynamic>.from(row));
   }
 
-  /// Declara Particular ou Profissional (+ ack DAC7 stub) antes da 1.ª venda.
+  /// Declara Particular ou Profissional (+ ack DAC7 L3) antes da 1.ª venda.
   static Future<SellerTradeProfile> declareSellerKind({
     required String kind,
     bool dac7Ack = false,
-    String dac7Version = 'dac7-notice-v0-pending-counsel',
+    String dac7Version = 'dac7-notice-v1-owner-2026-12-14',
   }) async {
     final row = await SupaFlow.client.rpc(
       'seller_trade_declare_kind',

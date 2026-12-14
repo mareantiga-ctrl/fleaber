@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '/auth/supabase_auth/auth_util.dart';
+import '/utils/fiscal_platform_policy.dart';
 import '/utils/fleaber_colors.dart';
 import '/utils/fleaber_radius.dart';
 import '/utils/seller_professional.dart';
 import '/widgets/fleaber_primary_button.dart';
 
-/// Obrigatório antes da 1.ª venda: Particular ou Profissional (+ ack DAC7 stub).
+/// L4/L5: obrigatório antes da 1.ª venda — sem pré-selecção; DAC7 ack (L3).
 class SellerKindGateSheet extends StatefulWidget {
   const SellerKindGateSheet({super.key});
 
@@ -60,6 +61,7 @@ class _SellerKindGateSheetState extends State<SellerKindGateSheet> {
       await SellerProfessionalService.declareSellerKind(
         kind: _kind!,
         dac7Ack: true,
+        dac7Version: FiscalPlatformPolicy.dac7NoticeVersion,
       );
       if (!mounted) return;
       Navigator.of(context).pop(true);
@@ -148,9 +150,12 @@ class _SellerKindGateSheetState extends State<SellerKindGateSheet> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Indica se vendes como particular ou como profissional. '
-            'Podes alterar depois em Conta → Dados profissionais '
-            '(profissionais passam por verificação).',
+            'Escolhe o teu estatuto (nada vem pré-seleccionado). '
+            'Vendedores já existentes: declara na próxima entrada em Conta '
+            'antes de novas vendas; as encomendas antigas continuam acessíveis. '
+            'Profissionais: KYC/ID + dados comerciais (reutilizamos Stripe KYC '
+            'quando possível); distintivo só após validação. '
+            'Comissão e Proteção são iguais para Particular e Pro.',
             style: GoogleFonts.inter(
               fontSize: 13,
               height: 1.4,
@@ -162,17 +167,17 @@ class _SellerKindGateSheetState extends State<SellerKindGateSheet> {
             value: 'particular',
             title: 'Particular',
             subtitle:
-                'Vendes ocasionalmente, fora de actividade comercial. '
-                'Sem distintivo «Profissional».',
+                'Vendas ocasionais de bens pessoais — em regra sem fatura '
+                'comercial pela Fleaber. Sem distintivo «Profissional».',
           ),
           const SizedBox(height: 10),
           _choice(
             value: 'professional',
             title: 'Profissional',
             subtitle:
-                'Vendes no âmbito de uma actividade comercial. '
-                'Precisas de preencher NIF e dados e aguardar verificação '
-                'antes de novas vendas.',
+                'Actividade comercial. Precisas de verificação (KYC) antes '
+                'de vender. Faturas dos teus bens: o teu sistema (opcional '
+                'anexar à encomenda). A Fleaber não obriga Moloni ao vendedor.',
           ),
           const SizedBox(height: 14),
           CheckboxListTile(
@@ -183,10 +188,7 @@ class _SellerKindGateSheetState extends State<SellerKindGateSheet> {
                 ? null
                 : (v) => setState(() => _dac7Ack = v == true),
             title: Text(
-              'Li o aviso: a Fleaber pode ter de reportar actividade de '
-              'vendedores nas plataformas digitais (DAC7 / regras fiscais), '
-              'conforme a lei e limiares aplicáveis. O texto definitivo '
-              'será confirmado com aconselhamento jurídico.',
+              FiscalPlatformPolicy.dac7NoticePt,
               style: GoogleFonts.inter(
                 fontSize: 12,
                 height: 1.35,

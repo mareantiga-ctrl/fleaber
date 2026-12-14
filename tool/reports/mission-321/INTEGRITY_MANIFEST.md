@@ -5,19 +5,15 @@
 | Missão | 321 C1 pós-E373 |
 | Baseline | tip `34db5c3` (320 + Owner 25 photos) |
 | Branch | `cursor/mission-321-c1-e01-8900` |
-| Commit bake | `92f992ec441a1901b5df5cfc4988c5cfe58262d0` |
-| Hub stamp | `321-C1-E01` · fleaber_build `3210-c1-e01-post-e373-20261214_091108` |
-| APK | 3210 · SHA256 `FBEF0E627F8FD47D259BCB6D48B6FC7DE48B71AB7D8578DB974AA051DCB3DF31` |
+| Commit bake / tip | `6233fe38` (registo) · docs `6251cccb`+ |
+| Hub stamp | `321-C1-E01` · fleaber_build `3210-c1-e01-post-e373-20261214_093404` · LIVE_STAMP_OK |
+| APK | 3210 · SHA256 `F9A34A0ED6EC16AD24BC2039552915936F5B9CE691F4AAEBB270689FF626161E` · TCL+Redmi |
 | PROD ref | `bpmpkzwnrbmuqnhgdscf` |
-| Migrações PROD | `20261214090000_c1_321_hub_live_items_product_id_batata.sql` · `20261214091000_c1_321_auto_feedback_cron_batata.sql` (CredMan OK) |
-| Edge | `create-payment-intent` deployed PROD (expire unpaid gate) |
+| Migrações PROD | draft CHECK · auto-feedback cron · hub_live_items product_id |
+| Edge | `create-payment-intent` expire unpaid (PROD) |
 | Flags | Stripe TEST · DPD comercial OFF · ship_by OFF · NO-GO |
-| Caddy | PRESERVED_NO_RELOAD · Stripe bridges smoked 200 |
-| Apex | `/diretos-web` bridge 200 |
-| Devices | TCL 3210 installed · Redmi offline |
+| Caddy | PRESERVED_NO_RELOAD · Stripe bridges 200 |
+| Devices | TCL JRK7 + Redmi a698 · versionCode 3210 · freed |
+| UX autónomo | Hub legal/cookies/Filtros/heart screenshots (não PASS FIRME) |
 | ZIP | `00-fleahub-zips/321-C1-E01.zip` |
-
-
-
-
-
+| Europe/Lisbon | 2026-12-14 ~09:55 |

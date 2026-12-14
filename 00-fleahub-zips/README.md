@@ -1,4 +1,7 @@
-﻿- `321-C1-E01.3-l1-l10-confirm-email-20261214_153431.zip` — C1 321 L1–L10 Owner answers + confirm-email 404 fix; Hub+APK 3210; SHA 6A1B45E30A14D6610CC758357A7546F8A70BE0B2BDAD10CD57A6926AEA4D27C7
+﻿- `321-C1-E01.1-owner-cumul-qa-20261214_172313.zip` + refreshed `321-C1-E01.zip` — QA allowlist regularize (ex-mareta). SHA 9FF1F8C5D294764472D8D9F5605C2D4AB81A405B28AB220622BDB0FB3429F5AA
+- `321-C1-E01.1-owner-cumul-all-20261214_153901.zip` — Owner cumulativo ALL since Track A decisions (NIF/L1–L10/confirm-email/Hub+APK/matrices). SHA 20E2E8A6CB5F67E7DCFC5E3B714A6E7F5699B7F1E9F2BB51082C43CF07F01A2A
+- `321-C1-E01.zip` — refreshed same payload 20261214_153901. SHA 20E2E8A6CB5F67E7DCFC5E3B714A6E7F5699B7F1E9F2BB51082C43CF07F01A2A
+- `321-C1-E01.3-l1-l10-confirm-email-20261214_153431.zip` — C1 321 L1–L10 Owner answers + confirm-email 404 fix; Hub+APK 3210; SHA 6A1B45E30A14D6610CC758357A7546F8A70BE0B2BDAD10CD57A6926AEA4D27C7
 - `321-C1-E01.1-nif-seller-bake-20261214_151650.zip` — NIF/seller Hub+APK bake tip `73ddab2f` APK `36F41676…` both phones; UX Conta blocked SIM PIN; Track A BA4067AE intact; no real fiscal.
 - `321-C1-E01.1-nif-seller-types-20261214_145902.zip` — NIF/faturação + seller Particular|Profissional (Track B); Track A BA4067AE intact; mig PROD; no real Moloni; bake pending.
 - 321-C1-E01.1-owner-decisions-20261214_144826.zip — Mission 321 Owner+Master decisions applied (Stripe/DPD/orphans/iOS defer; platform accepts; APK hygiene; pg_net needs admin) · open_c1=0 · no auto-C3 · SHA256 BA4067AE8677DAC101042CC4B8F514FD84479111E66AD50C663D4755DF3471B2 · Europe/Lisbon 20261214_144826
@@ -843,6 +846,8 @@ Hist?rico Waves UC (permanente): `tool/reports/UC_WAVE_HISTORICO.md`.
 | `321-C1-E01.zip` | Hub UX autonomous shots · SHA 79E3A6295F8A359D78C7C77C3B97160F0AC240EACC625A579039A014208D9CDB |
 
 | `321-C1-E01.zip` | legal SPA links · SHA 49AFDDE4F29E9F0168957EF84DC95556B7722AD039F753FF8799B8B591C37E50 |
+
+
 
 
 

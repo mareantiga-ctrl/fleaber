@@ -23,6 +23,7 @@ import '/utils/fleaber_stripe_tip_context.dart';
 import '/utils/fleaber_user_notification_hub.dart';
 import '/utils/seller_staff_service.dart';
 import '/utils/live_publish_cleanup.dart';
+import '/widgets/fleaber_cookie_consent_banner.dart';
 import 'flutter_flow/flutter_flow_util.dart';
 
 void main() {
@@ -197,6 +198,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       ),
       themeMode: ThemeMode.light,
       routerConfig: _router,
+      // OWN-E86-COOKIE-BANNER-NOT-MOUNTED: montar banner web na shell (App+Hub).
+      builder: (context, child) {
+        return FleaberCookieConsentBanner(
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
     );
   }
 }

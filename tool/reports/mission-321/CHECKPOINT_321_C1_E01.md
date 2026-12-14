@@ -1,17 +1,10 @@
-﻿# Checkpoint — 321-C1-E01 (C1) DPD create gated + IDs list
+﻿# Checkpoint — 321-C1-E01 (C1) version.json no-BOM
 
-**UTC:** 2026-12-14T09:16:00Z · Europe/Lisbon
-**Tip:** 92f992ec441a1901b5df5cfc4988c5cfe58262d0
-**Hub:** fleaber_build 3210-c1-e01-post-e373-20261214_091108
+**UTC:** 2026-12-14T09:22:00Z · Europe/Lisbon
+**Tip:** 00c52f4511bfb61665a209fe037a3e304037782c
+**Hub:** fleaber_build 3210-c1-e01-post-e373-20261214_091959 · LIVE_STAMP_OK (UTF-8 no BOM)
 **APK:** SHA256 FBEF0E627F8FD47D259BCB6D48B6FC7DE48B71AB7D8578DB974AA051DCB3DF31 · TCL · Redmi offline
-**NO-GO** · Stripe TEST · DPD create OFF (preloaded)
-
-## FIXED_CODE
-See IDS_REPARADOS_321_C1_E01.md
-
-## Pending Owner/C3
-PASS FIRME · Redmi
+**NO-GO**
 
 ## Handoff
-- tool/reports/mission-321/OWNER_C3_HANDOFF_321_C1_E01.md
-
+OWNER_C3_HANDOFF_321_C1_E01.md · IDS_REPARADOS_321_C1_E01.md

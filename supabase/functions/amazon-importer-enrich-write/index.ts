@@ -3,9 +3,10 @@
  * Body JSON tipado; sem SQL concatenado com texto do manifesto.
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { buildCorsHeaders } from "../_shared/cors.ts";
 
-const cors = {
-  "Access-Control-Allow-Origin": "*",
+let cors: Record<string, string> = {
+  "Access-Control-Allow-Origin": "https://fleaber.pt",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type",
 };
@@ -25,6 +26,7 @@ type PhotoIn = {
 };
 
 Deno.serve(async (req) => {
+  cors = buildCorsHeaders(req);
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: cors });
   }

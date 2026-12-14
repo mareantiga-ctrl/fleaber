@@ -65,6 +65,8 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 | LM-01325 payment_processing | Open attempts now 0 — transient audit noise closed |
 | LM-01218 anomalous ledger | Residual = QA `pi_qa*`/`pi_test_*` seeds only (`dinheiro_cluster2_321.json`) |
 | LM-00798 commission vs protection | Liquidate prefers `attempt.protection_fee_cents` — migration applied PROD (`commission_liquidate_apply_321.json`); historical once-recorded not rewritten |
+| LM-01376 / LM-01530 / LM-01343 auth EXECUTE | Risk-rank REVOKE 101 (96 trigger + service money/ops); auth SECDEF EXECUTE 321→220; anon 27; `batata_is_admin` kept — `auth_execute_revoke_apply_321.json` |
+| LM-01462 CORS `*` | Allowlist via `buildCorsHeaders`; foreign Origin ≠ `*`; 16 Edges redeployed PROD; live OPTIONS `cors_live_321.json`. Residual `*` = ops/webhook/cron only |
 
 ## Stripe / BD higiene
 

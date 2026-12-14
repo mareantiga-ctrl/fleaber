@@ -1,13 +1,13 @@
-# INTEGRITY_MANIFEST — Mission 321-C1-E01
+﻿# INTEGRITY_MANIFEST — Mission 321-C1-E01
 
 | Campo | Valor |
 |---|---|
 | Missão | 321 C1 pós-E373 |
 | Baseline | tip `34db5c3` (320 + Owner 25 photos) |
 | Branch | `cursor/mission-321-c1-e01-8900` |
-| Commit bake | `d3589630e2e9fd0ac7a71808dfaff656ab8d054a` |
-| Hub stamp | `321-C1-E01` · fleaber_build `3210-c1-e01-post-e373-20261214_081355` |
-| APK | 3210 · SHA256 `7DE3B52A04934D7076B675770A457D877338E2829FD208871CF53FA67BF825E8` |
+| Commit bake | `1191cbdf5c1f2a73f91d59f4a57a5a6c7f93a2e6` |
+| Hub stamp | `321-C1-E01` · fleaber_build `3210-c1-e01-post-e373-20261214_082908` |
+| APK | 3210 · SHA256 `0B4F5A5B18BDD77188F59407EE28335DB6B0C056D56BD6F0D6D1907AA5AB8D35` |
 | PROD ref | `bpmpkzwnrbmuqnhgdscf` |
 | Migrações PROD | `20261214090000_c1_321_hub_live_items_product_id_batata.sql` · `20261214091000_c1_321_auto_feedback_cron_batata.sql` (CredMan OK) |
 | Edge | `create-payment-intent` deployed PROD (expire unpaid gate) |
@@ -16,3 +16,4 @@
 | Apex | `/diretos-web` bridge 200 |
 | Devices | TCL 3210 installed · Redmi offline |
 | ZIP | `00-fleahub-zips/321-C1-E01.zip` |
+

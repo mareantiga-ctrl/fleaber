@@ -1,42 +1,24 @@
-# Checkpoint — 321-C1-E01 (C1)
+﻿# Checkpoint — 321-C1-E01 (C1) refresh
 
-**UTC:** 2026-12-14T08:25:00Z (Europe/Lisbon ≈ same)  
-**Branch tip:** `d3589630`  
-**Hub:** `321-C1-E01` live on fleaber.pt/fleahub/ · build_number `3210`  
-**APK:** `3210` SHA256 `7DE3B52A04934D7076B675770A457D877338E2829FD208871CF53FA67BF825E8`  
-**Install:** TCL JRK7AINR9DIJEQ8P OK · Redmi a698f0de **offline** (pending Owner USB)  
-**PROD:** bpmpkzwnrbmuqnhgdscf · Stripe TEST · DPD OFF · NO-GO
+**UTC:** 2026-12-14T08:40:00Z · Europe/Lisbon
+**Tip:** 1191cbdf5c1f2a73f91d59f4a57a5a6c7f93a2e6
+**Hub:** 321-C1-E01 live · fleaber_build 3210-c1-e01-post-e373-20261214_082908 · git 1191cbdf
+**APK:** 3210 SHA256 0B4F5A5B18BDD77188F59407EE28335DB6B0C056D56BD6F0D6D1907AA5AB8D35 · TCL OK · Redmi offline
+**PROD:** CS leftovers cleared (6) · cron auto-feedback active · view product_id OK
+**NO-GO** · Stripe TEST · DPD OFF
 
-## FIXED_CODE / applied (não PASS FIRME sem prova Owner/C3)
+## New FIXED_CODE since first bake
+- OWN-NOTIF-ENCOMENDAS: bindNavContext(appNavigatorKey) + overlay fallback
+- OWN Hub gallery web: accept image/* / empty-ext blobs
+- Cancelled orders CS null cleanup (stock-held path)
 
-| Cluster | IDs | Estado |
-|---|---|---|
-| Chat 1 card + preço negociado | OWN multi-card, stale-after-pay, Avaliar×2, header | FIXED_CODE |
-| Morada Confirmar | LM-01088 | FIXED_CODE |
-| Cookie + legal Hub | OWN cookie/legal footer/anon | FIXED_CODE |
-| Heart favoritos Hub | OWN-MKT-HEART | FIXED_CODE (landing+perfil) |
-| Gravado sold Reservar | OWN-GRAVADO-RESERVAR-SOLD | FIXED_CODE |
-| Cancel inbox sort | LM-01600 | FIXED_CODE (retry allowlist) |
-| Stripe expire unpaid | LM-00683+ · OWN stock-held | FIXED_CODE + Edge PROD |
-| Filtros Marketplace Hub | LM-00806 / 00906 | FIXED_CODE |
-| Search → PDP | OWN-SEARCH-CARD · LM-01183/01255 | FIXED_CODE + view product_id PROD |
-| Diretos-web route | OWN-DIRETOS-WEB · LM-00985 | FIXED_CODE + apex bridge HTTP 200 |
-| Auto-feedback cron | LM-01618 | FIXED_CODE + cron active PROD |
+## Autonomous proofs
+- tool/reports/mission-321/provas/bd_rt_autonomous_321.json
+- tool/reports/mission-321/provas/clear_cancelled_cs_leftovers_321.json
+- tool/reports/mission-321/provas/tcl_3210_home.png (Home Diretos Gravados OK)
+- Hub version + diretos-web 200 + Stripe bridges 200
 
-## Pendências (Owner / C3)
-
-- Instalar APK 3210 no Redmi quando USB online
-- Retestes UX/gestuais Owner-assist (chat cards, Stripe cancel, filtros, search PDP, heart)
-- OWN ANUNCIOS-REFS-COM-ERROS (higiene vs estado — Master aberto)
-- OWN HUB-NOVO-ANUNCIO-FOTO-GALERIA (web picker — reteste)
-- OWN NOTIF-ENCOMENDAS-NO-NAV (routing code OK — reteste Hub)
-- OWN CONJUNTO-RESERVAR-BELOW-FOLD (footer sticky presente — reteste)
-- Sem PASS FIRME neste ZIP
-
-## Provas autónomas
-
-- Hub version.json stamp `321-C1-E01` · diretos-web:200 · Stripe bridges:200
-- PROD view cols product_id/checkout_product_id
-- PROD cron `batata-auto-feedback-48h` active `17 * * * *`
-- Edge `create-payment-intent` deployed
-- APK install log TCL
+## Pending Owner/C3
+- Redmi USB install
+- PASS FIRME UX retests (no PASS without Owner proof)
+- OWN ANUNCIOS-REFS higiene · CONJUNTO sticky reteste

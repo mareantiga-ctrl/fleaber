@@ -6,10 +6,10 @@ C1 FIXED_CODE baked. **Não declarar PASS** sem prova UI+BD.
 | Artefacto | Valor |
 |---|---|
 | Hub stamp | `321-C1-E01` |
-| Hub tip | `bae10cbf` |
+| Hub tip | `bae10cbf` (heart widget) · tip branch latest post-APK rebuild |
 | fleaber_build | `3210-c1-e01-post-e373-20261214_110259` |
-| APK 3210 SHA256 | `37BAA62C96DA70EC6A3661C3C1F9CF81A99CF4C510F25EB70283D158E83639A4` · TCL+Redmi a698 |
-| ZIP | `00-fleahub-zips/321-C1-E01.zip` SHA `1A77D79C3628703622AAB6A092A3D5C6E599C533A868DBB86A6CA7238E0814B6` |
+| APK 3210 SHA256 | `7EC07BC69B6E846FB4D3258B14E1652ADF39230238A6400C689BCAAAB2348201` · TCL+Redmi a698 · rebuild com heart fix |
+| ZIP | `00-fleahub-zips/321-C1-E01.zip` SHA `BF65AD6BA42760E39287936B8D8909D19725DA2258FF2E1BD45EC35ADD47D024` |
 | PR | https://github.com/mareantiga-ctrl/fleaber/pull/83 |
 
 ## Retestes prioritários
@@ -17,15 +17,17 @@ C1 FIXED_CODE baked. **Não declarar PASS** sem prova UI+BD.
 2. Encomendas Envio DPD uma vez · sem Gerar etiqueta
 3. Ver conjunto sticky CTA
 4. Guardar rascunho
-5. Heart marketplace (não PDP) — **Hub FIXED_CODE + prova anon** (snackbar «Inicia sessão…»); PASS FIRME Owner se logado
-6. Search → PDP
-7. Legal + cookies (privacy/terms/cookies/data-deletion SPA — Hub anon shots OK)
+5. Heart marketplace (não PDP) — Hub anon OK; **App APK rebuild instalado** — confirmar Owner
+6. Search → PDP (código FIXED; UX Owner)
+7. Legal + cookies
 8. App Home Marketplace Filtros
 9. Notif Encomendas / Registo email / CP Porto
-10. Hub Filtros sheet («Filtrar Marketplace») — prova `21_marketplace_filtros_sheet.png`
+10. Hub Filtros sheet OK
 
 ## Gate
 NO-GO · Stripe TEST · DPD OFF · PROD
+
+
 
 
 

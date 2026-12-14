@@ -45,9 +45,12 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 - Stale `payment_processing` → `timed_out`
 - `products_draft_not_listed_chk` on PROD
 
+- APK 3210 rebuild heart-fix instalado TCL+Redmi · SHA `7EC07BC69B6E846FB4D3258B14E1652ADF39230238A6400C689BCAAAB2348201` (2026-12-14 11:16 Europe/Lisbon)
+
 ## Pendências (Owner/C3)
 
 - PASS FIRME UX retests (chat cards, conjunto, filters, legal, rascunho, encomendas)
 - APK 3210 instalado em TCL + Redmi a698 · ambos libertados (2026-12-14)
 - Sem PASS sem prova integral
+
 

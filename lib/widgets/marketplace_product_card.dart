@@ -138,20 +138,14 @@ class MarketplaceProductCard extends StatelessWidget {
         stateText.isNotEmpty &&
         !_isSeedTechMeta(stateText);
 
-    final image = AspectRatio(
-      aspectRatio: imageAspectRatio,
-      child: ColoredBox(
-        color: const Color(0xFFE8EDF2),
-        child: imageUrl != null && imageUrl!.isNotEmpty
-            ? BatataCachedNetworkImage(
-                imageUrl: imageUrl!,
-                fit: BoxFit.cover,
-                alignment: Alignment.center,
-                errorWidget: _emptyPhotoPlaceholder,
-              )
-            : _emptyPhotoPlaceholder,
-      ),
-    );
+    final photo = imageUrl != null && imageUrl!.isNotEmpty
+        ? BatataCachedNetworkImage(
+            imageUrl: imageUrl!,
+            fit: BoxFit.cover,
+            alignment: Alignment.center,
+            errorWidget: _emptyPhotoPlaceholder,
+          )
+        : _emptyPhotoPlaceholder;
 
     final meta = Padding(
       padding: const EdgeInsets.all(8.0),
@@ -197,37 +191,51 @@ class MarketplaceProductCard extends StatelessWidget {
       ),
     );
 
-    // Coração como irmão (Stack), não filho do InkWell do card — evita
-    // OWN-E86-MKT-HEART-OPENS-PDP no Flutter web.
+    // OWN-E86-MKT-HEART-OPENS-PDP: foto e meta têm InkWell próprios; o
+    // coração é irmão da zona clicável da foto (não descendente), para o
+    // Flutter web não roubar o tap para productDetails.
     final core = Material(
       color: Colors.white,
       borderRadius: FleaberRadius.circularMd,
       clipBehavior: Clip.antiAlias,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final cardW = width ?? constraints.maxWidth;
-          final imageH = cardW.isFinite && cardW > 0
-              ? cardW / imageAspectRatio
-              : 0.0;
-          return Stack(
-            children: [
-              InkWell(
-                onTap: onTap,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [image, meta],
-                ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AspectRatio(
+            aspectRatio: imageAspectRatio,
+            child: ColoredBox(
+              color: const Color(0xFFE8EDF2),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Positioned.fill(
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        onTap: onTap,
+                        child: photo,
+                      ),
+                    ),
+                  ),
+                  if (onFavoriteTap != null)
+                    Positioned(
+                      right: 8.0,
+                      bottom: 8.0,
+                      child: _favoriteChip(),
+                    ),
+                ],
               ),
-              if (onFavoriteTap != null && imageH > 0)
-                Positioned(
-                  right: 8.0,
-                  top: imageH - 8.0 - 32.0,
-                  child: _favoriteChip(),
-                ),
-            ],
-          );
-        },
+            ),
+          ),
+          Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onTap,
+              child: meta,
+            ),
+          ),
+        ],
       ),
     );
     if (width != null) {

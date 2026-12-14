@@ -111,7 +111,12 @@ if (Test-Path $ensureStatic) {
   & $ensureStatic -HubDeploy $HubDeploy -RepoDeployRoot $RepoDeploy
 }
 
-Set-Content (Join-Path $HubDeploy 'FLEABER_BUILD_STAMP.txt') $FullStamp -Encoding utf8
+# UTF-8 *without* BOM — PowerShell Set-Content -Encoding utf8 writes EF BB BF and
+# breaks LIVE_VERSION stamp compare (ï»¿{...}).
+function Write-Utf8NoBom([string]$Path, [string]$Text) {
+  [System.IO.File]::WriteAllText($Path, $Text, [System.Text.UTF8Encoding]::new($false))
+}
+Write-Utf8NoBom (Join-Path $HubDeploy 'FLEABER_BUILD_STAMP.txt') ($FullStamp + "`n")
 $ver = @{
   app_name = 'fleaber'; version = '1.0.0'; build_number = $BuildNumber
   package_name = 'fleaber'; fleaber_build = $FullStamp
@@ -119,7 +124,7 @@ $ver = @{
   feature = 'post-e373-c1-e01'
   at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
 } | ConvertTo-Json -Compress
-Set-Content (Join-Path $HubDeploy 'version.json') $ver -Encoding utf8
+Write-Utf8NoBom (Join-Path $HubDeploy 'version.json') $ver
 
 New-Item -ItemType Directory -Force -Path (Join-Path $RepoDeploy 'fleahub') | Out-Null
 Copy-Item (Join-Path $HubDeploy 'FLEABER_BUILD_STAMP.txt') (Join-Path $RepoDeploy 'fleahub\FLEABER_BUILD_STAMP.txt') -Force
@@ -129,8 +134,8 @@ $apex = @{
   service = 'fleaber-pt'; host = 'ovh'; stamp = $Stamp
   status = 'ok'; fleaber_build = $BuildNumber; mission = '321'; git_sha = $gitSha
 } | ConvertTo-Json -Compress
-Set-Content (Join-Path $Stage 'version.json') $apex -Encoding utf8
-Set-Content (Join-Path $RepoDeploy 'version.json') $apex -Encoding utf8
+Write-Utf8NoBom (Join-Path $Stage 'version.json') $apex
+Write-Utf8NoBom (Join-Path $RepoDeploy 'version.json') $apex
 
 Copy-Item (Join-Path $RepoDeploy 'index.html') (Join-Path $Stage 'index.html') -Force
 if (Test-Path (Join-Path $RepoDeploy 'hub.html')) {
@@ -257,9 +262,13 @@ published_at_utc=$((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
 no_go_comercial=true
 "@ | Set-Content (Join-Path $Evidence 'hub_321_e01_publish_meta.txt') -Encoding utf8
 
-$live = Invoke-RestMethod 'https://fleaber.pt/fleahub/version.json'
+$liveRaw = (Invoke-WebRequest -Uri 'https://fleaber.pt/fleahub/version.json' -UseBasicParsing).Content
+$liveRaw = $liveRaw.TrimStart([char]0xFEFF).Trim()
+$live = $liveRaw | ConvertFrom-Json
 Write-Host "LIVE_VERSION $($live | ConvertTo-Json -Compress)"
-if ($live.stamp -ne $Stamp -and $live.build_number -ne $BuildNumber) {
-  Write-Warning "Live stamp mismatch — check publish log"
+if ($live.stamp -ne $Stamp -or $live.fleaber_build -ne $FullStamp) {
+  Write-Warning "Live stamp mismatch — check publish log (stamp=$($live.stamp) build=$($live.fleaber_build))"
+} else {
+  Write-Host 'LIVE_STAMP_OK'
 }
 Write-Host 'HUB 321-C1-E01 PUBLISH DONE'

@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Tip | pending commit |
+| Tip | `5b89c5d50f17c26acae2c1d07e25bad84df0e388` |
 | Hub | `1f002e32` / `3210-c1-e01-post-e373-20261214_095858` LIVE_STAMP_OK |
 | APK | 3210 `37BAA62C96DA70EC6A3661C3C1F9CF81A99CF4C510F25EB70283D158E83639A4` TCL+Redmi |
 | Fix latest | LM-01179/01223 REVOKE anon DML products+chats+chat_messages |

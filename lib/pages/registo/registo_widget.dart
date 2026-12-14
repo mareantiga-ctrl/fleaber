@@ -5,6 +5,7 @@ import '/flutter_flow/flutter_flow_util.dart';
 import '/flutter_flow/flutter_flow_widgets.dart';
 import '/index.dart';
 import '/marketplace_feed_refresh.dart';
+import '/widgets/fleaber_legal_links_row.dart';
 import '/widgets/fleaber_primary_button.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -574,25 +575,56 @@ class _RegistoWidgetState extends State<RegistoWidget> {
                                   final password =
                                       _model.txtSenhaTextController.text;
 
-                                  final user =
-                                      await authManager.createAccountWithEmail(
+                                  // LM-00056 / OWN Hub registo: distinguir
+                                  // confirmação de email (diálogo OK→Entrar) de
+                                  // falha real (não parece snackbar de erro).
+                                  final createResult =
+                                      await authManager.createEmailAccount(
                                     context,
-                                    email,
-                                    password,
+                                    email: email,
+                                    password: password,
+                                    fullName: _model.txtNomeTextController.text
+                                        .trim(),
+                                    phone: _model.txtTelefoneTextController.text
+                                        .trim(),
                                   );
-                                  if (user == null) {
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                            'Não foi possível concluir o registo. '
-                                            'Se o email pedir confirmação, verifica a caixa de entrada; '
-                                            'caso contrário, tenta Entrar.',
-                                          ),
+                                  if (createResult.status ==
+                                      EmailAccountCreateStatus
+                                          .pendingEmailConfirmation) {
+                                    if (!context.mounted) return;
+                                    await showDialog<void>(
+                                      context: context,
+                                      barrierDismissible: false,
+                                      builder: (ctx) => AlertDialog(
+                                        title: const Text('Confirma o email'),
+                                        content: const Text(
+                                          'Enviámos um link de confirmação. '
+                                          'Abre o email e depois entra na tua conta.',
                                         ),
-                                      );
-                                    }
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.of(ctx).pop(),
+                                            child: const Text('OK'),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                    if (!context.mounted) return;
+                                    AppStateNotifier.instance
+                                        .clearRedirectLocation();
+                                    context.goNamedAuth(
+                                      LoginWidget.routeName,
+                                      context.mounted,
+                                      ignoreRedirect: true,
+                                    );
+                                    return;
+                                  }
+                                  if (createResult.status !=
+                                          EmailAccountCreateStatus.signedIn ||
+                                      createResult.user == null) {
+                                    // createEmailAccount already showed SnackBar
+                                    // for hard failures.
                                     return;
                                   }
 
@@ -781,6 +813,8 @@ class _RegistoWidgetState extends State<RegistoWidget> {
                           ),
                         ].divide(SizedBox(width: 4.0)),
                       ),
+                      // OWN-E86-LEGAL: mesmos links in-app que no login.
+                      const FleaberLegalLinksRow(compact: false),
                     ].divide(SizedBox(height: 20.0)),
                   ),
                 ),

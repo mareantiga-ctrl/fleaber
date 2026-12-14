@@ -1,0 +1,94 @@
+{
+  "where": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "ts": "2026-12-14T10:25:45.295510+00:00",
+  "holds_constraints": [
+    {
+      "name": "commerce_checkout_holds_active_unreleased_chk",
+      "def": "CHECK (((status IS DISTINCT FROM 'active'::text) OR (released_at IS NULL)))"
+    },
+    {
+      "name": "commerce_checkout_holds_attempt_id_fkey",
+      "def": "FOREIGN KEY (attempt_id) REFERENCES commerce_checkout_attempts(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "commerce_checkout_holds_guest_fk",
+      "def": "FOREIGN KEY (guest_session_id) REFERENCES commerce_guest_sessions(id)"
+    },
+    {
+      "name": "commerce_checkout_holds_identity_chk",
+      "def": "CHECK ((((buyer_id IS NOT NULL) AND (guest_session_id IS NULL)) OR ((buyer_id IS NULL) AND (guest_session_id IS NOT NULL))))"
+    },
+    {
+      "name": "commerce_checkout_holds_pkey",
+      "def": "PRIMARY KEY (id)"
+    },
+    {
+      "name": "commerce_checkout_holds_quantity_check",
+      "def": "CHECK ((quantity > 0))"
+    },
+    {
+      "name": "commerce_checkout_holds_status_check",
+      "def": "CHECK ((status = ANY (ARRAY['active'::text, 'consumed'::text, 'released'::text])))"
+    }
+  ],
+  "holds_indexes": [
+    {
+      "name": "commerce_checkout_holds_pkey",
+      "def": "CREATE UNIQUE INDEX commerce_checkout_holds_pkey ON public.commerce_checkout_holds USING btree (id)"
+    }
+  ],
+  "priv_products": {
+    "select": true,
+    "insert": true,
+    "update": true,
+    "delete": true,
+    "truncate": false,
+    "rls": true,
+    "force_rls": true
+  },
+  "priv_orders": {
+    "select": true,
+    "insert": false,
+    "update": false,
+    "delete": false,
+    "truncate": false,
+    "rls": true,
+    "force_rls": true
+  },
+  "priv_chats": {
+    "select": true,
+    "insert": true,
+    "update": true,
+    "delete": true,
+    "truncate": false,
+    "rls": true,
+    "force_rls": true
+  },
+  "priv_chat_messages": {
+    "select": true,
+    "insert": true,
+    "update": true,
+    "delete": true,
+    "truncate": false,
+    "rls": true,
+    "force_rls": true
+  },
+  "priv_commerce_checkout_attempts": {
+    "select": false,
+    "insert": false,
+    "update": false,
+    "delete": false,
+    "truncate": false,
+    "rls": true,
+    "force_rls": true
+  },
+  "priv_commerce_checkout_holds": {
+    "select": false,
+    "insert": false,
+    "update": false,
+    "delete": false,
+    "truncate": false,
+    "rls": true,
+    "force_rls": true
+  }
+}

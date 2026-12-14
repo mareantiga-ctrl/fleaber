@@ -12,7 +12,9 @@ class FleaberLegalLinksRow extends StatelessWidget {
     super.key,
     this.compact = true,
     this.center = true,
-    this.openExternalOnWeb = true,
+    /// OWN-E86-LEGAL-*: no Hub/web abrir sempre a página legal in-app
+    /// (pública, sem shell Conta). `.html` estático caía em home/404.
+    this.openExternalOnWeb = false,
   });
 
   final bool compact;

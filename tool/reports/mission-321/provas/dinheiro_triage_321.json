@@ -1,0 +1,279 @@
+{
+  "where": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "stripe_checkout_events_cols": [
+    {
+      "name": "id",
+      "type": "uuid"
+    },
+    {
+      "name": "created_at",
+      "type": "timestamp with time zone"
+    },
+    {
+      "name": "session_id",
+      "type": "text"
+    },
+    {
+      "name": "order_id",
+      "type": "uuid"
+    },
+    {
+      "name": "product_id",
+      "type": "uuid"
+    },
+    {
+      "name": "live_id",
+      "type": "uuid"
+    },
+    {
+      "name": "buyer_id",
+      "type": "uuid"
+    },
+    {
+      "name": "event",
+      "type": "text"
+    },
+    {
+      "name": "detail",
+      "type": "jsonb"
+    }
+  ],
+  "stripe_checkout_events_indexes": [
+    {
+      "name": "stripe_checkout_events_created_idx",
+      "def": "CREATE INDEX stripe_checkout_events_created_idx ON public.stripe_checkout_events USING btree (created_at DESC)"
+    },
+    {
+      "name": "stripe_checkout_events_pkey",
+      "def": "CREATE UNIQUE INDEX stripe_checkout_events_pkey ON public.stripe_checkout_events USING btree (id)"
+    },
+    {
+      "name": "stripe_checkout_events_session_idx",
+      "def": "CREATE INDEX stripe_checkout_events_session_idx ON public.stripe_checkout_events USING btree (session_id)"
+    }
+  ],
+  "has_event_id_col": false,
+  "events_30d": {
+    "checkout_request": 227,
+    "checkout_session_created": 132,
+    "tip_checkout_error": 108,
+    "webhook.checkout.session.settled": 104,
+    "sec_settle_idempotent_already_paid": 86,
+    "chat_multi_edge_v5": 82,
+    "checkout_error": 73,
+    "checkout_session_reused": 27,
+    "checkout.paid": 23,
+    "tip_checkout_request": 12,
+    "refund_created": 7,
+    "sec_fase2_oversell_refund_quote_fail": 7,
+    "checkout_session_cleared_expired_bag": 6,
+    "sec_p001_settle_order_quote_mismatch": 4,
+    "sec_fase1_client_amount_ignored": 4,
+    "checkout.pending": 4,
+    "sec_p001_settle_order_quote_failed": 3,
+    "guest_settle_skip_chat": 3,
+    "chat_multi_bag_v5": 2,
+    "expire_checkout_session_ok": 2
+  },
+  "pago_with_refund_id_not_reembols_90d": 0,
+  "wallet_tables": [
+    false,
+    false,
+    false
+  ],
+  "dinheiro_lms": [
+    {
+      "id": "LM-01323",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "P1 \u00b7 S2H pago sem morada",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01324",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "P2 \u00b7 Orphan pago payment_method=stripe sem pi_/cs_",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01556",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "Orphan payment_succeeded / holds consumed / order missing",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-00798",
+      "modulo": "Stripe e dinheiro",
+      "func": "Platform commission on liquidate vs protection_fee on pay",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01052",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "Quote drift 24h session \u2192 settle throw sem auto-refund",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01057",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "Pagamento-em-curso: notes forj\u00e1veis + s\u00f3 1.\u00aa tag Stripe",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01218",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "Estados financeiros/operacionais an\u00f3malos no ledger",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01221",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "Encomendas pago sem IDs Stripe",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01234",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "Tips STRIPE_SECRET_KEY cru",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01235",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "Refund soft-fail / mismatch sem refund",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01239",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "Livemode soft-fail; sem event.id ledger",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01244",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "Probe substring+prefix Stripe",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01249",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "Tip client-chosen capped",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01325",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "Attempt `payment_processing` durante a auditoria \u2014 pode ser QA concorrente",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01350",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "`sec_fase1_settle_amount_mismatch` throws without refund",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01351",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "Four historical `pago` rows without money signals",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01361",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "P2 \u2014 `pago` without PaymentIntent (CONFIRMED data)",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01368",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "P1 \u2014 Bag multi-line duplicates `shipping_cents_charged`",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01369",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "P1 \u2014 Residual `pago` without payment proof + stock held",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01399",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "HIGH \u2014 Multiple `pago` rows share one PaymentIntent",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01523",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "INFO \u2014 Guest / tips / prize / delta residual",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01535",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "Webhook ledger does not complete / replay-safe settle",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01536",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "Settle quote recompute can disagree with Stripe paid total",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01537",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "`pago` with captured cents but no Stripe CS/PI",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01541",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "Legacy `pago`/`enviado`/`entregue` with null payment_method and null Stripe",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01546",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "CRITICAL \u2014 Dispute freeze binds one order on shared bag PaymentIntent",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01548",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "HIGH \u2014 Stripe-like / synthetic liquidations without verifiable Stripe objects",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01551",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "LOW \u2014 Client tip amount chooses charge (capped)",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01553",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "INFO \u2014 Refund+release both stamped on `cancelado_reembolsado`",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01562",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "Dual wallet_release+refund stamps, zero txs",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01563",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "Paid without stripe events / modality / drift",
+      "bucket_hint": null
+    },
+    {
+      "id": "LM-01344",
+      "modulo": "Dinheiro \u00b7 Stripe/carteira/reembolso",
+      "func": "`stripe_checkout_events` has no Stripe `event_id` column/unique; idempotency appears to rely on `bat",
+      "bucket_hint": null
+    }
+  ],
+  "dinheiro_n": 32
+}

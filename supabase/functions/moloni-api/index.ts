@@ -19,9 +19,10 @@
  * Reference sequence (ZIP 173.1, format approved): FLB###### starting FLB000001
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { buildCorsHeaders } from "../_shared/cors.ts";
 
-const cors = {
-  "Access-Control-Allow-Origin": "*",
+let cors: Record<string, string> = {
+  "Access-Control-Allow-Origin": "https://fleaber.pt",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type",
 };
@@ -332,6 +333,7 @@ async function allocateRefsAtomic(count: number): Promise<string[]> {
 }
 
 Deno.serve(async (req) => {
+  cors = buildCorsHeaders(req);
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: cors });
   }

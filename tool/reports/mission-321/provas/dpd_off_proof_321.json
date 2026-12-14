@@ -1,0 +1,232 @@
+{
+  "where": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "dpd_ish_cols": [
+    {
+      "schema": "public",
+      "table": "ops_env_audit",
+      "col": "dpd_mode"
+    },
+    {
+      "schema": "public",
+      "table": "ops_env_sessions",
+      "col": "dpd_mode"
+    },
+    {
+      "schema": "public",
+      "table": "orders",
+      "col": "dpd_accept_at"
+    },
+    {
+      "schema": "public",
+      "table": "orders",
+      "col": "dpd_created_at"
+    },
+    {
+      "schema": "public",
+      "table": "orders",
+      "col": "dpd_delivered_at"
+    },
+    {
+      "schema": "public",
+      "table": "orders",
+      "col": "dpd_expedition_id"
+    },
+    {
+      "schema": "public",
+      "table": "orders",
+      "col": "dpd_label_url"
+    },
+    {
+      "schema": "public",
+      "table": "orders",
+      "col": "dpd_last_error"
+    },
+    {
+      "schema": "public",
+      "table": "orders",
+      "col": "dpd_phase"
+    },
+    {
+      "schema": "public",
+      "table": "orders",
+      "col": "dpd_pickup_at"
+    },
+    {
+      "schema": "public",
+      "table": "orders",
+      "col": "dpd_service"
+    },
+    {
+      "schema": "public",
+      "table": "orders",
+      "col": "dpd_tracking_code"
+    },
+    {
+      "schema": "public",
+      "table": "orders",
+      "col": "dpd_transit_at"
+    },
+    {
+      "schema": "public",
+      "table": "orders",
+      "col": "ops_dpd_mode"
+    },
+    {
+      "schema": "public",
+      "table": "orders_commercial_kpi",
+      "col": "dpd_accept_at"
+    },
+    {
+      "schema": "public",
+      "table": "orders_commercial_kpi",
+      "col": "dpd_created_at"
+    },
+    {
+      "schema": "public",
+      "table": "orders_commercial_kpi",
+      "col": "dpd_delivered_at"
+    },
+    {
+      "schema": "public",
+      "table": "orders_commercial_kpi",
+      "col": "dpd_expedition_id"
+    },
+    {
+      "schema": "public",
+      "table": "orders_commercial_kpi",
+      "col": "dpd_label_url"
+    },
+    {
+      "schema": "public",
+      "table": "orders_commercial_kpi",
+      "col": "dpd_last_error"
+    },
+    {
+      "schema": "public",
+      "table": "orders_commercial_kpi",
+      "col": "dpd_phase"
+    },
+    {
+      "schema": "public",
+      "table": "orders_commercial_kpi",
+      "col": "dpd_pickup_at"
+    },
+    {
+      "schema": "public",
+      "table": "orders_commercial_kpi",
+      "col": "dpd_service"
+    },
+    {
+      "schema": "public",
+      "table": "orders_commercial_kpi",
+      "col": "dpd_tracking_code"
+    },
+    {
+      "schema": "public",
+      "table": "orders_commercial_kpi",
+      "col": "dpd_transit_at"
+    },
+    {
+      "schema": "public",
+      "table": "orders_commercial_kpi",
+      "col": "ops_dpd_mode"
+    }
+  ],
+  "flag_tables": [
+    "batata_uc_feature_flags",
+    "fleaber_feature_flags",
+    "seller_reservation_settings"
+  ],
+  "sample_fleaber_feature_flags": [
+    {
+      "key": "dpd_create_enabled",
+      "enabled": false,
+      "payload": {},
+      "updated_at": "2026-11-03 13:26:40.214805+00:00",
+      "note": "Espelho UI \u2014 create real = secret DPD_QA_CREATE_ENABLED"
+    },
+    {
+      "key": "dpd_return_labels_enabled",
+      "enabled": false,
+      "payload": {},
+      "updated_at": "2026-11-03 13:26:40.214805+00:00",
+      "note": "Devolu\u00e7\u00f5es DPD API \u2014 pendente Rui"
+    },
+    {
+      "key": "dpd_tracking_sync_enabled",
+      "enabled": false,
+      "payload": {},
+      "updated_at": "2026-11-03 13:48:55.444437+00:00",
+      "note": "Auto sync estados DPD \u2014 OFF at\u00e9 GO"
+    }
+  ],
+  "dpd_create_funcs": [
+    {
+      "name": "batata_orders_stamp_shipped_at_on_enviado",
+      "has_flag": false,
+      "mentions_false": false
+    },
+    {
+      "name": "batata_order_ops_env_locked",
+      "has_flag": false,
+      "mentions_false": false
+    },
+    {
+      "name": "batata_orders_stamp_dpd_labeled",
+      "has_flag": false,
+      "mentions_false": false
+    },
+    {
+      "name": "batata_order_blocks_dpd_create",
+      "has_flag": false,
+      "mentions_false": true
+    },
+    {
+      "name": "batata_admin_dpd_expeditions",
+      "has_flag": false,
+      "mentions_false": true
+    }
+  ],
+  "dart_dpd_create_hits": [
+    {
+      "file": "lib\\widgets\\order_post_purchase_panel.dart",
+      "line": 38,
+      "text": "bool _dpdCreateDisabled = false;"
+    },
+    {
+      "file": "lib\\widgets\\order_post_purchase_panel.dart",
+      "line": 55,
+      "text": ".eq('key', 'dpd_create_enabled')"
+    },
+    {
+      "file": "lib\\widgets\\order_post_purchase_panel.dart",
+      "line": 59,
+      "text": "setState(() => _dpdCreateDisabled = !enabled);"
+    },
+    {
+      "file": "lib\\widgets\\order_post_purchase_panel.dart",
+      "line": 63,
+      "text": "setState(() => _dpdCreateDisabled = true);"
+    },
+    {
+      "file": "lib\\widgets\\order_post_purchase_panel.dart",
+      "line": 166,
+      "text": "if (oid.isEmpty || _dpdBusy || _dpdCreateDisabled) return;"
+    },
+    {
+      "file": "lib\\widgets\\order_post_purchase_panel.dart",
+      "line": 172,
+      "text": "setState(() => _dpdCreateDisabled = true);"
+    },
+    {
+      "file": "lib\\widgets\\order_post_purchase_panel.dart",
+      "line": 396,
+      "text": "if (view.canGenerateDpdLabel && !_dpdCreateDisabled) ...["
+    },
+    {
+      "file": "lib\\widgets\\order_post_purchase_panel.dart",
+      "line": 405,
+      "text": "if (view.canGenerateDpdLabel && _dpdCreateDisabled) ...["
+    }
+  ]
+}

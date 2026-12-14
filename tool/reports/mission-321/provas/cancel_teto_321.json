@@ -1,0 +1,50 @@
+{
+  "where": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "cancel": {
+    "len": 5757,
+    "trust_hits": 4,
+    "confidence_hits": 0,
+    "wipe": false,
+    "status_cancel": true,
+    "snip": "CREATE OR REPLACE FUNCTION public.batata_commerce_cancel_guaranteed_reservation(p_request_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_req public.live_reservation_requests%rowtype;\n  v_uid uuid := auth.uid();\n  v_kind text;\n  v_pay jsonb;\n  v_avail_after int;\n  v_reserved_after int;\n  v_event jsonb;\n  v_label text;\n  v_body text;\n  v_snap jsonb;\n  v_seller uuid;\nbegin\n\n  -- 278.4 S1-008: allow nested recompact/recompute without buyer mutate grant\n  perform set_config('batata.allow_internal_live_ops', '1', true);\n  if v_uid is null then\n    return jsonb_build_object('ok', false, 'error', 'not_authenticated');\n  end if;\n  if p_request_id is null then\n    return jsonb_build_object('ok', false, 'error', 'missing_request_id');\n  end if;\n\n  perform set_config('batata.commerce_engine', '1', true);\n\n  select * into v_req\n  from public.live_reservation_requests\n  where id = p_request_id\n  for update;\n\n  if v_req.id is null then\n    return jsonb_build_object('ok', false, 'error', 'request_not_found');\n  end if;\n\n  if v_req.status in ('rejected', 'expired', 'converted')\n     and (\n       coalesce(v_req.expiry_reason, '') = "
+  },
+  "claim_funcs": [
+    "batata_bag_checkout_claim",
+    "batata_live_bag_claim_quote_for_checkout"
+  ],
+  "body_batata_bag_checkout_claim": {
+    "len": 10670,
+    "mentions_pilot": false,
+    "mentions_teto": false,
+    "mentions_max_qty": false,
+    "per_item": false,
+    "snip_qty": null
+  },
+  "body_batata_live_bag_claim_quote_for_checkout": {
+    "len": 4356,
+    "mentions_pilot": false,
+    "mentions_teto": false,
+    "mentions_max_qty": false,
+    "per_item": false,
+    "snip_qty": null
+  },
+  "quarantine_by_reason": [
+    {
+      "reason": "A2-281-F03_double_pago_live_item",
+      "n": 11
+    },
+    {
+      "reason": "A2-281-F05_pago_no_pi_cs",
+      "n": 6
+    },
+    {
+      "reason": "A2-281-F06_pago_amount_null",
+      "n": 4
+    },
+    {
+      "reason": "A2-283-F02_enviado_sem_shipped_at",
+      "n": 3
+    }
+  ],
+  "money_funcs_check_quarantine": []
+}

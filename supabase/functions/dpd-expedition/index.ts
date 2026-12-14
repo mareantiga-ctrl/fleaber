@@ -31,8 +31,10 @@ import {
   normalizeDpdMode,
 } from "../_shared/ops_env.ts";
 
-const cors = {
-  "Access-Control-Allow-Origin": "*",
+import { buildCorsHeaders } from "../_shared/cors.ts";
+
+let cors: Record<string, string> = {
+  "Access-Control-Allow-Origin": "https://fleaber.pt",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type",
 };
@@ -193,6 +195,7 @@ async function existingLabelResponse(
 }
 
 Deno.serve(async (req) => {
+  cors = buildCorsHeaders(req);
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: cors });
   }

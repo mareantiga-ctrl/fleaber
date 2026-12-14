@@ -20,27 +20,25 @@ function json(body: unknown, status = 200) {
   });
 }
 
-function jwtRole(authHeader: string): string | null {
-  try {
-    const token = authHeader.replace(/^Bearer\s+/i, "").trim();
-    const part = token.split(".")[1] ?? "";
-    const normalized = part.replace(/-/g, "+").replace(/_/g, "/");
-    const pad = normalized.length % 4 === 0
-      ? ""
-      : "=".repeat(4 - (normalized.length % 4));
-    const claims = JSON.parse(atob(normalized + pad)) as { role?: string };
-    return String(claims.role ?? "") || null;
-  } catch {
-    return null;
-  }
+function timingSafeEqualStr(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const aa = enc.encode(a);
+  const bb = enc.encode(b);
+  if (aa.length !== bb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < aa.length; i++) diff |= aa[i]! ^ bb[i]!;
+  return diff === 0;
 }
 
+/** LM-01248: service_role only via exact key match — never unsigned JWT role decode. */
 function authorized(req: Request): boolean {
   const authHeader = req.headers.get("Authorization") ?? "";
-  if (jwtRole(authHeader) === "service_role") return true;
+  const bearer = authHeader.replace(/^Bearer\s+/i, "").trim();
+  const serviceKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "").trim();
+  if (serviceKey.length > 0 && timingSafeEqualStr(bearer, serviceKey)) return true;
   const secret = (Deno.env.get("OPS_HEALTH_SECRET") ?? "").trim();
   const hdr = (req.headers.get("x-ops-health-secret") ?? "").trim();
-  return secret.length > 0 && hdr === secret;
+  return secret.length > 0 && timingSafeEqualStr(hdr, secret);
 }
 
 Deno.serve(async (req) => {

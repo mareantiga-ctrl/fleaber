@@ -455,14 +455,18 @@ class _NotificationPanelCardState extends State<_NotificationPanelCard> {
                     return InkWell(
                       onTap: () async {
                         // Fechar sheet/overlay dispose o context do painel.
-                        // Navegar sempre pelo root navigator (Mission 257).
+                        // Navegar sempre pelo root navigator (Mission 257 /
+                        // OWN-E86-NOTIF-ENCOMENDAS-NO-NAV).
                         final row = n;
                         final openBag = widget.onOpenBag;
+                        // Capture before close; fall back to bound root key.
+                        final panelCtx = context;
                         widget.onClose();
                         await Future<void>.delayed(Duration.zero);
                         final navCtx =
-                            FleaberNotificationsInbox.navContext();
-                        if (navCtx == null) return;
+                            FleaberNotificationsInbox.navContext() ??
+                                (panelCtx.mounted ? panelCtx : null);
+                        if (navCtx == null || !navCtx.mounted) return;
                         await FleaberNotificationsInbox.openDestination(
                           navCtx,
                           row,

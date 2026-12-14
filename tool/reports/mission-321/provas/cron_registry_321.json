@@ -1,0 +1,176 @@
+{
+  "where": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "tables": [
+    "batata_cron_install_status"
+  ],
+  "batata_cron_install_status": {
+    "cols": [
+      "job_name",
+      "desired_schedule",
+      "desired_command",
+      "install_ok",
+      "install_detail",
+      "cron_jobid",
+      "verified_at",
+      "verify_ok",
+      "verify_detail",
+      "updated_at"
+    ],
+    "rows": [
+      {
+        "job_name": "batata_expire_stale_commerce_checkouts",
+        "desired_schedule": "*/10 * * * *",
+        "desired_command": "select public.batata_expire_stale_commerce_checkouts(100);",
+        "install_ok": "True",
+        "install_detail": "scheduled",
+        "cron_jobid": "7",
+        "verified_at": "2026-11-12 19:00:01.988262+00:00",
+        "verify_ok": "True",
+        "verify_detail": "present_in_cron_job",
+        "updated_at": "2026-11-12 19:00:01.988262+00:00"
+      },
+      {
+        "job_name": "reconcile_stale_checkouts",
+        "desired_schedule": "*/5 * * * *",
+        "desired_command": "select public.batata_invoke_reconcile_stale_checkouts()",
+        "install_ok": "True",
+        "install_detail": "scheduled",
+        "cron_jobid": "10",
+        "verified_at": "2026-11-12 19:00:01.988262+00:00",
+        "verify_ok": "True",
+        "verify_detail": "present_in_cron_job",
+        "updated_at": "2026-11-12 19:00:01.988262+00:00"
+      },
+      {
+        "job_name": "reconcile_pending_payouts",
+        "desired_schedule": "*/5 * * * *",
+        "desired_command": "select public.batata_invoke_reconcile_pending_payouts()",
+        "install_ok": "True",
+        "install_detail": "scheduled",
+        "cron_jobid": "11",
+        "verified_at": "2026-11-12 19:00:01.988262+00:00",
+        "verify_ok": "True",
+        "verify_detail": "present_in_cron_job",
+        "updated_at": "2026-11-12 19:00:01.988262+00:00"
+      },
+      {
+        "job_name": "batata_invoke_reconcile_stale_checkouts",
+        "desired_schedule": "*/5 * * * *",
+        "desired_command": "select public.batata_invoke_reconcile_stale_checkouts();",
+        "install_ok": "True",
+        "install_detail": "scheduled",
+        "cron_jobid": "8",
+        "verified_at": "2026-11-12 12:55:14.507688+00:00",
+        "verify_ok": "False",
+        "verify_detail": "job_not_in_cron_job",
+        "updated_at": "2026-11-12 12:55:14.507688+00:00"
+      },
+      {
+        "job_name": "batata_invoke_reconcile_pending_payouts",
+        "desired_schedule": "*/5 * * * *",
+        "desired_command": "select public.batata_invoke_reconcile_pending_payouts();",
+        "install_ok": "True",
+        "install_detail": "scheduled",
+        "cron_jobid": "9",
+        "verified_at": "2026-11-12 12:55:14.507688+00:00",
+        "verify_ok": "False",
+        "verify_detail": "job_not_in_cron_job",
+        "updated_at": "2026-11-12 12:55:14.507688+00:00"
+      }
+    ]
+  },
+  "cron_jobs": [
+    {
+      "id": 1,
+      "name": "fleaber_expire_guaranteed_e82",
+      "sched": "*/10 * * * *",
+      "cmd": "select public.batata_expire_guaranteed_reservations_cron();",
+      "active": true
+    },
+    {
+      "id": 2,
+      "name": "batata-livekit-egress-cleanup",
+      "sched": "0 * * * *",
+      "cmd": " select public.batata_invoke_livekit_egress_cleanup(); ",
+      "active": true
+    },
+    {
+      "id": 3,
+      "name": "batata-ops-health",
+      "sched": "15 * * * *",
+      "cmd": " select public.batata_invoke_ops_health(); ",
+      "active": true
+    },
+    {
+      "id": 7,
+      "name": "batata_expire_stale_commerce_checkouts",
+      "sched": "*/10 * * * *",
+      "cmd": "select public.batata_expire_stale_commerce_checkouts(100);",
+      "active": true
+    },
+    {
+      "id": 10,
+      "name": "reconcile_stale_checkouts",
+      "sched": "*/5 * * * *",
+      "cmd": "select public.batata_invoke_reconcile_stale_checkouts()",
+      "active": true
+    },
+    {
+      "id": 11,
+      "name": "reconcile_pending_payouts",
+      "sched": "*/5 * * * *",
+      "cmd": "select public.batata_invoke_reconcile_pending_payouts()",
+      "active": true
+    },
+    {
+      "id": 12,
+      "name": "batata_expire_live_reservation_requests",
+      "sched": "*/10 * * * *",
+      "cmd": "select public.batata_expire_live_reservation_requests_cron();",
+      "active": true
+    },
+    {
+      "id": 13,
+      "name": "batata_sms_hook_keepwarm",
+      "sched": "*/3 * * * *",
+      "cmd": "select public.batata_invoke_sms_hook_keepwarm();",
+      "active": true
+    },
+    {
+      "id": 14,
+      "name": "batata_bundle_touch_expiry",
+      "sched": "*/10 * * * *",
+      "cmd": "select public.batata_bundle_touch_expiry_cron();",
+      "active": true
+    },
+    {
+      "id": 15,
+      "name": "batata_amazon_import_watchdog",
+      "sched": "15 * * * *",
+      "cmd": "select public.batata_amazon_import_watchdog();",
+      "active": true
+    },
+    {
+      "id": 16,
+      "name": "batata_expire_shipping_deadlines",
+      "sched": "*/15 * * * *",
+      "cmd": "select public.batata_expire_shipping_deadlines_cron();",
+      "active": true
+    },
+    {
+      "id": 17,
+      "name": "batata_auto_conclude_delivery",
+      "sched": "*/15 * * * *",
+      "cmd": "select public.batata_auto_conclude_delivery_cron(50);",
+      "active": true
+    },
+    {
+      "id": 18,
+      "name": "batata-auto-feedback-48h",
+      "sched": "17 * * * *",
+      "cmd": "select public.batata_generate_auto_feedback(now());",
+      "active": true
+    }
+  ],
+  "stale_missing_fns": []
+}

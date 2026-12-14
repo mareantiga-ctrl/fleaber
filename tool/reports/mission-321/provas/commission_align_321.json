@@ -1,0 +1,408 @@
+{
+  "where": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "commission_amount_def": "CREATE OR REPLACE FUNCTION public.batata_order_commission_amount(p_total numeric)\n RETURNS numeric\n LANGUAGE plpgsql\n STABLE\nAS $function$\r\n\r\ndeclare\r\n\r\n  v_total numeric := greatest(coalesce(p_total, 0), 0);\r\n\r\n  v_protected_amount numeric;\r\n\r\nbegin\r\n\r\n  if v_total <= 0 then\r\n\r\n    return 0::numeric(12, 2);\r\n\r\n  end if;\r\n\r\n\r\n\r\n  -- total = protected_amount + 0.65 + protected_amount * 0.05\r\n\r\n  v_protected_amount := greatest((v_total - 0.65) / 1.05, 0);\r\n\r\n  return least(round(0.65 + (v_protected_amount * 0.05), 2), v_total)::numeric(12, 2);\r\n\r\nend;\r\n\r\n$function$\n",
+  "protection_fee_def": "CREATE OR REPLACE FUNCTION public.batata_commerce_protection_fee_cents(p_items_cents integer, p_shipping_cents integer)\n RETURNS integer\n LANGUAGE sql\n IMMUTABLE\nAS $function$\r\n  select greatest(\r\n    0,\r\n    round(65 + 0.05 * (greatest(coalesce(p_items_cents, 0), 0)\r\n                       + greatest(coalesce(p_shipping_cents, 0), 0)))::int\r\n  );\r\n$function$\n",
+  "recent_commissions": [
+    {
+      "order_id": "e75a5834-da00-4c84-a1c2-a735ded9e1e1",
+      "status": "concluido",
+      "amount_paid_cents": 118,
+      "order_amount": 1.18,
+      "commission_calc": 0.68,
+      "commission_recorded": 0.68,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "0ed46650-ffd5-48d2-bffa-ec1f960817fc",
+      "status": "cancelado_reembolsado",
+      "amount_paid_cents": 636,
+      "order_amount": 6.36,
+      "commission_calc": 0.92,
+      "commission_recorded": 0.92,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "59a18a2c-265e-4b49-984e-f08671e3f16d",
+      "status": "cancelado_reembolsado",
+      "amount_paid_cents": 636,
+      "order_amount": 6.36,
+      "commission_calc": 0.92,
+      "commission_recorded": 0.92,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "c5a83f37-a94a-492a-bff3-10f1f8cc2f6c",
+      "status": "pago",
+      "amount_paid_cents": 1191,
+      "order_amount": 11.91,
+      "commission_calc": 1.19,
+      "commission_recorded": 1.19,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "75e312b9-25ea-4b3f-907d-6efd48949471",
+      "status": "cancelado_reembolsado",
+      "amount_paid_cents": 445,
+      "order_amount": 4.45,
+      "commission_calc": 0.83,
+      "commission_recorded": 0.83,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "75d0ec09-75a9-41de-b226-7e645e095c3b",
+      "status": "cancelado_reembolsado",
+      "amount_paid_cents": 446,
+      "order_amount": 4.46,
+      "commission_calc": 0.83,
+      "commission_recorded": 0.83,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "fd6d8fde-fb4f-43eb-84d2-b07f668eae31",
+      "status": "cancelado_reembolsado",
+      "amount_paid_cents": 741,
+      "order_amount": 7.41,
+      "commission_calc": 0.97,
+      "commission_recorded": 0.97,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "b80abbab-ad86-462b-a314-3ad1b430ca8f",
+      "status": "entregue",
+      "amount_paid_cents": 433,
+      "order_amount": 4.33,
+      "commission_calc": 0.83,
+      "commission_recorded": 0.83,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "d22eb35a-56c7-4441-b5c3-c4e66be65a5b",
+      "status": "pago",
+      "amount_paid_cents": 590,
+      "order_amount": 5.9,
+      "commission_calc": 0.9,
+      "commission_recorded": 0.9,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "65a3bde8-222c-4440-b845-6dedffed9686",
+      "status": "enviado",
+      "amount_paid_cents": 328,
+      "order_amount": 3.28,
+      "commission_calc": 0.78,
+      "commission_recorded": 0.78,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "9ef9e09c-5a18-4e06-a84d-a2e0eb54a580",
+      "status": "concluido",
+      "amount_paid_cents": 1004,
+      "order_amount": 10.04,
+      "commission_calc": 1.1,
+      "commission_recorded": 1.1,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "83f36d59-870d-406c-924c-f90adb537cd5",
+      "status": "concluido",
+      "amount_paid_cents": 715,
+      "order_amount": 7.15,
+      "commission_calc": 0.96,
+      "commission_recorded": 0.96,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "bde6974c-be3b-44e6-854b-00713cb7e927",
+      "status": "concluido",
+      "amount_paid_cents": 958,
+      "order_amount": 9.58,
+      "commission_calc": 1.08,
+      "commission_recorded": 1.08,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "0b76fb11-3621-4642-9262-2e93e00ef460",
+      "status": "concluido",
+      "amount_paid_cents": 538,
+      "order_amount": 5.38,
+      "commission_calc": 0.88,
+      "commission_recorded": 0.88,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "36992d66-8788-4f18-8f1b-a49c8a88fcdb",
+      "status": "concluido",
+      "amount_paid_cents": 328,
+      "order_amount": 3.28,
+      "commission_calc": 0.78,
+      "commission_recorded": 0.78,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "a564fef8-2bd8-4cea-aaa1-dd480f072c33",
+      "status": "concluido",
+      "amount_paid_cents": 275,
+      "order_amount": 2.75,
+      "commission_calc": 0.75,
+      "commission_recorded": 0.75,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "4182f2f4-b5c9-44b2-b1fb-70cf1c4023a4",
+      "status": "concluido",
+      "amount_paid_cents": 538,
+      "order_amount": 5.38,
+      "commission_calc": 0.88,
+      "commission_recorded": 0.88,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "f429e6aa-e624-45ff-8540-ddda976c0ddd",
+      "status": "concluido",
+      "amount_paid_cents": 396,
+      "order_amount": 3.96,
+      "commission_calc": 0.81,
+      "commission_recorded": 0.81,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "b724e82a-ca0f-4620-8a30-88152df1a215",
+      "status": "concluido",
+      "amount_paid_cents": 538,
+      "order_amount": 5.38,
+      "commission_calc": 0.88,
+      "commission_recorded": 0.88,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "3663321b-8d1c-45a5-8a8a-b22173cb945d",
+      "status": "concluido",
+      "amount_paid_cents": 223,
+      "order_amount": 2.23,
+      "commission_calc": 0.73,
+      "commission_recorded": 0.73,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "68046e9f-cc17-4a5a-9e8e-2ad28bfa4af5",
+      "status": "concluido",
+      "amount_paid_cents": 223,
+      "order_amount": 2.23,
+      "commission_calc": 0.73,
+      "commission_recorded": 0.73,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "a95d1251-fb10-4de9-853e-08128146e053",
+      "status": "concluido",
+      "amount_paid_cents": 328,
+      "order_amount": 3.28,
+      "commission_calc": 0.78,
+      "commission_recorded": 0.78,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "378197f2-7b03-437a-8fb2-9bd0dcbf1117",
+      "status": "concluido",
+      "amount_paid_cents": 328,
+      "order_amount": 3.28,
+      "commission_calc": 0.78,
+      "commission_recorded": 0.78,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "7676f5e3-cc22-44f1-8f26-90487dd2d636",
+      "status": "concluido",
+      "amount_paid_cents": 328,
+      "order_amount": 3.28,
+      "commission_calc": 0.78,
+      "commission_recorded": 0.78,
+      "source": "protection_fee"
+    },
+    {
+      "order_id": "ec01c9aa-6930-4a47-adc8-a61606ce261a",
+      "status": "cancelado_reembolsado",
+      "amount_paid_cents": 328,
+      "order_amount": 3.28,
+      "commission_calc": 0.78,
+      "commission_recorded": 0.78,
+      "source": "protection_fee"
+    }
+  ],
+  "calc_vs_recorded_mismatches": 0,
+  "order_protection_cols": [],
+  "attempt_protection_cols": [
+    "protection_fee_cents"
+  ],
+  "attempt_vs_commission": [
+    {
+      "attempt": "9379aa52-51a0-4cec-8691-d5eb0bf0f7fa",
+      "protection_fee_cents": 68,
+      "total_cents": 118,
+      "order_id": "e75a5834-da00-4c84-a1c2-a735ded9e1e1",
+      "commission_eur": 0.68,
+      "source": "protection_fee"
+    },
+    {
+      "attempt": "f663844a-82af-462a-aa73-ad8fff6683dc",
+      "protection_fee_cents": 87,
+      "total_cents": 536,
+      "order_id": "0ed46650-ffd5-48d2-bffa-ec1f960817fc",
+      "commission_eur": 0.92,
+      "source": "protection_fee",
+      "prot_vs_comm_mismatch": true
+    },
+    {
+      "attempt": "c253d243-e9b7-4115-a94a-b95f3dc70528",
+      "protection_fee_cents": 87,
+      "total_cents": 536,
+      "order_id": "59a18a2c-265e-4b49-984e-f08671e3f16d",
+      "commission_eur": 0.92,
+      "source": "protection_fee",
+      "prot_vs_comm_mismatch": true
+    },
+    {
+      "attempt": "433620f4-bf63-4b17-9b18-a1094a8444b3",
+      "protection_fee_cents": 92,
+      "total_cents": 641,
+      "order_id": "c5a83f37-a94a-492a-bff3-10f1f8cc2f6c",
+      "commission_eur": 1.19,
+      "source": "protection_fee",
+      "prot_vs_comm_mismatch": true
+    },
+    {
+      "attempt": "b11b3587-7b9c-4da0-8a03-c4dedde3ee27",
+      "protection_fee_cents": 92,
+      "total_cents": 641,
+      "order_id": "75e312b9-25ea-4b3f-907d-6efd48949471",
+      "commission_eur": 0.83,
+      "source": "protection_fee",
+      "prot_vs_comm_mismatch": true
+    },
+    {
+      "attempt": "b11b3587-7b9c-4da0-8a03-c4dedde3ee27",
+      "protection_fee_cents": 92,
+      "total_cents": 641,
+      "order_id": "75d0ec09-75a9-41de-b226-7e645e095c3b",
+      "commission_eur": 0.83,
+      "source": "protection_fee",
+      "prot_vs_comm_mismatch": true
+    },
+    {
+      "attempt": "d13c42fb-c02d-4885-99eb-a99aa6499cbd",
+      "protection_fee_cents": 92,
+      "total_cents": 641,
+      "order_id": "fd6d8fde-fb4f-43eb-84d2-b07f668eae31",
+      "commission_eur": 0.97,
+      "source": "protection_fee",
+      "prot_vs_comm_mismatch": true
+    },
+    {
+      "attempt": "3df797df-0b4e-4d7f-9e7f-c45e07493cee",
+      "protection_fee_cents": 83,
+      "total_cents": 433,
+      "order_id": "b80abbab-ad86-462b-a314-3ad1b430ca8f",
+      "commission_eur": 0.83,
+      "source": "protection_fee"
+    },
+    {
+      "attempt": "5be8e6b0-9a72-4a4d-8e89-8d223b759529",
+      "protection_fee_cents": 90,
+      "total_cents": 590,
+      "order_id": "d22eb35a-56c7-4441-b5c3-c4e66be65a5b",
+      "commission_eur": 0.9,
+      "source": "protection_fee"
+    },
+    {
+      "attempt": "24e0ce33-a218-4f0a-a1a9-2bb488ae5ac9",
+      "protection_fee_cents": 78,
+      "total_cents": 328,
+      "order_id": "65a3bde8-222c-4440-b845-6dedffed9686",
+      "commission_eur": 0.78,
+      "source": "protection_fee"
+    },
+    {
+      "attempt": "283640b9-83e4-477b-91a2-ca880a2a9cf8",
+      "protection_fee_cents": 105,
+      "total_cents": 904,
+      "order_id": "9ef9e09c-5a18-4e06-a84d-a2e0eb54a580",
+      "commission_eur": 1.1,
+      "source": "protection_fee",
+      "prot_vs_comm_mismatch": true
+    },
+    {
+      "attempt": "0cdaf919-5eea-47a6-b32c-4857d7493b57",
+      "protection_fee_cents": 91,
+      "total_cents": 615,
+      "order_id": "83f36d59-870d-406c-924c-f90adb537cd5",
+      "commission_eur": 0.96,
+      "source": "protection_fee",
+      "prot_vs_comm_mismatch": true
+    },
+    {
+      "attempt": "749ec5ce-bb5f-4641-9cc3-679e968217c9",
+      "protection_fee_cents": 108,
+      "total_cents": 958,
+      "order_id": "bde6974c-be3b-44e6-854b-00713cb7e927",
+      "commission_eur": 1.08,
+      "source": "protection_fee"
+    },
+    {
+      "attempt": "1646f5c0-a308-4f13-8f40-9e021ccab69c",
+      "protection_fee_cents": 78,
+      "total_cents": 328,
+      "order_id": "36992d66-8788-4f18-8f1b-a49c8a88fcdb",
+      "commission_eur": 0.78,
+      "source": "protection_fee"
+    },
+    {
+      "attempt": "ba9fb496-bbd3-4801-9699-18d99a9434a0",
+      "protection_fee_cents": 75,
+      "total_cents": 275,
+      "order_id": "a564fef8-2bd8-4cea-aaa1-dd480f072c33",
+      "commission_eur": 0.75,
+      "source": "protection_fee"
+    },
+    {
+      "attempt": "f69a25e6-8814-4e9d-bd89-5d84c4f274e1",
+      "protection_fee_cents": 88,
+      "total_cents": 538,
+      "order_id": "4182f2f4-b5c9-44b2-b1fb-70cf1c4023a4",
+      "commission_eur": 0.88,
+      "source": "protection_fee"
+    },
+    {
+      "attempt": "ad4b5ed6-69e4-4c47-ae65-a1e24f266a1c",
+      "protection_fee_cents": 88,
+      "total_cents": 538,
+      "order_id": "0b76fb11-3621-4642-9262-2e93e00ef460",
+      "commission_eur": 0.88,
+      "source": "protection_fee"
+    },
+    {
+      "attempt": "430feea6-bbba-423b-be15-d9e080b27d72",
+      "protection_fee_cents": 88,
+      "total_cents": 538,
+      "order_id": "b724e82a-ca0f-4620-8a30-88152df1a215",
+      "commission_eur": 0.88,
+      "source": "protection_fee"
+    },
+    {
+      "attempt": "f3cb3c09-08fa-485c-a01b-ac2bbf8b27a9",
+      "protection_fee_cents": 81,
+      "total_cents": 396,
+      "order_id": "f429e6aa-e624-45ff-8540-ddda976c0ddd",
+      "commission_eur": 0.81,
+      "source": "protection_fee"
+    },
+    {
+      "attempt": "07b373ed-565c-406f-b1a3-4892c0bcf0c1",
+      "protection_fee_cents": 73,
+      "total_cents": 223,
+      "order_id": "3663321b-8d1c-45a5-8a8a-b22173cb945d",
+      "commission_eur": 0.73,
+      "source": "protection_fee"
+    }
+  ],
+  "protection_cents_vs_commission_eur_mismatches": 8
+}

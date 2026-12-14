@@ -26,7 +26,10 @@ import '/utils/fleaber_radius.dart';
 const _kTeal = Color(0xFF007782);
 const _kBatataText = Color(0xFF101518);
 const _kBatataSubText = Color(0xFF57636C);
-const _kMaxPhotos = 10;
+/// Default listing photo cap for everyone. Owner Gmail overrides via
+/// `profiles.max_listing_photos` (PROD) — do not raise this global default.
+const _kDefaultMaxPhotos = 10;
+const _kHardMaxPhotos = 50;
 
 const _kCategories = <String>[
   'Roupa e Acessórios',
@@ -107,6 +110,8 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
   int _quantity = 1;
   List<String> _existingImageUrls = const [];
   String? _editingProductId;
+  /// Resolved from `profiles.max_listing_photos` when set; else default 10.
+  int _maxPhotos = _kDefaultMaxPhotos;
   /// G14 / LM-00033 — escalão DPD obrigatório no marketplace (não activa DPD comercial).
   FleaberDpdWeightBand? _shippingWeightBand;
 
@@ -254,7 +259,7 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
   }
 
   Future<void> _pickPhotosFromGallery() async {
-    final remaining = _kMaxPhotos - _photos.length;
+    final remaining = _maxPhotos - _photos.length;
     if (remaining <= 0) return;
 
     try {
@@ -266,7 +271,7 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
 
       final added = <_PhotoSlot>[];
       for (final x in files) {
-        if (added.length + _photos.length >= _kMaxPhotos) break;
+        if (added.length + _photos.length >= _maxPhotos) break;
         final bytes = await x.readAsBytes();
         final name = x.name.isNotEmpty ? x.name : 'foto.jpg';
         added.add(_PhotoSlot(bytes, name));
@@ -306,7 +311,7 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
   }
 
   Future<void> _pickPhotoFromCamera() async {
-    if (_photos.length >= _kMaxPhotos) return;
+    if (_photos.length >= _maxPhotos) return;
     try {
       final photo = await FleaberGalleryPicker.pickCameraImage(
         imageQuality: 82,
@@ -545,6 +550,7 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
             'gender': _isRoupaCategory ? _gender : null,
             'list_on_marketplace': _listOnMarketplace,
             'available_for_live': _availableForLive,
+            'is_draft': false,
             'quantity': _quantity < 1 ? 1 : _quantity,
             ..._shippingWeightFields(),
           },
@@ -577,6 +583,7 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
         'gender': _isRoupaCategory ? _gender : null,
         'list_on_marketplace': _listOnMarketplace,
         'available_for_live': _availableForLive,
+        'is_draft': false,
         'quantity': _quantity < 1 ? 1 : _quantity,
         ..._shippingWeightFields(),
       });
@@ -617,6 +624,88 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
     }
   }
 
+  /// Goal 321 / FECHO E371 — rascunho explícito (não publica; nunca listado).
+  /// CHECK products_draft_not_listed_chk: is_draft ⇒ list_on_marketplace=false.
+  Future<void> _saveDraft() async {
+    if (_saving) return;
+    if (currentUserUid.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Inicia sessão para guardar o rascunho.')),
+      );
+      return;
+    }
+
+    final titleRaw = _model.titleTextController?.text.trim() ?? '';
+    final titleOut = titleRaw.isEmpty ? 'Rascunho' : titleRaw;
+    final priceRaw = _model.priceTextController?.text.trim() ?? '';
+    final priceParsed = _parsePricePt(priceRaw);
+    final priceVal = (priceParsed != null && priceParsed >= 1) ? priceParsed : 1.0;
+    final description = _model.descriptionTextController?.text.trim() ?? '';
+    final refInput = _model.refTextController?.text.trim() ?? '';
+    final refStored =
+        refInput.isEmpty ? null : _normalizeRefForStorage(refInput);
+
+    setState(() => _saving = true);
+    try {
+      final newUrls = _photos.isNotEmpty ? await _uploadPhotos() : <String>[];
+      final imageUrls = newUrls.isNotEmpty
+          ? newUrls
+          : (_existingImageUrls.isNotEmpty ? _existingImageUrls : newUrls);
+
+      final payload = <String, dynamic>{
+        'title': titleOut,
+        'price': priceVal,
+        'image_urls': imageUrls,
+        'ref_code': refStored,
+        'category': _category,
+        'state': _condition,
+        'description': description.isEmpty ? null : description,
+        'clothing_size': _isRoupaCategory ? _clothingSize : null,
+        'gender': _isRoupaCategory ? _gender : null,
+        // Draft must not be marketplace-listed (PROD constraint + higiene).
+        'list_on_marketplace': false,
+        'available_for_live': _availableForLive,
+        'is_draft': true,
+        'quantity': _quantity < 1 ? 1 : _quantity,
+        ..._shippingWeightFields(),
+      };
+
+      final editId = _editingProductId?.trim() ?? '';
+      if (editId.isNotEmpty) {
+        await ProductsTable().update(
+          data: payload,
+          matchingRows: (q) => q.eqOrNull('id', editId),
+        );
+      } else {
+        final created = await ProductsTable().insert({
+          'seller_id': currentUserUid,
+          ...payload,
+        });
+        _editingProductId = created.id;
+      }
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Rascunho guardado. Continua em Perfil → Os meus anúncios → Rascunhos.',
+          ),
+        ),
+      );
+      context.safePop();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Não foi possível guardar o rascunho. Tenta outra vez.'),
+        ),
+      );
+      debugPrint('SellerProductForm draft save failed: $e');
+    } finally {
+      if (mounted) safeSetState(() => _saving = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -632,10 +721,31 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
     _quantityController = TextEditingController(text: '1');
     _shippingWeightKgController = TextEditingController();
     _editingProductId = widget.editProductId?.trim();
+    unawaited(_loadMaxPhotosCap());
     if (_editingProductId != null && _editingProductId!.isNotEmpty) {
       unawaited(_loadExistingProduct(_editingProductId!));
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => safeSetState(() {}));
+  }
+
+  Future<void> _loadMaxPhotosCap() async {
+    final uid = currentUserUid;
+    if (uid.isEmpty) return;
+    try {
+      final rows = await ProfilesTable().queryRows(
+        queryFn: (q) => q.eqOrNull('id', uid),
+        limit: 1,
+      );
+      if (rows.isEmpty || !mounted) return;
+      final raw = rows.first.maxListingPhotos;
+      if (raw == null) return;
+      final capped = raw.clamp(1, _kHardMaxPhotos).toInt();
+      if (capped != _maxPhotos) {
+        safeSetState(() => _maxPhotos = capped);
+      }
+    } catch (e) {
+      debugPrint('SellerProductForm max photos load failed: $e');
+    }
   }
 
   Future<void> _loadExistingProduct(String productId) async {
@@ -817,7 +927,7 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
                           },
                         ),
                       ),
-                    if (_photos.length < _kMaxPhotos)
+                    if (_photos.length < _maxPhotos)
                       _AddPhotoTile(onTap: _saving ? null : _pickPhotos),
                   ],
                 ),
@@ -1125,6 +1235,28 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
                   label: 'PROSSEGUIR',
                   onPressed: _saving ? null : _goToNextStep,
                 ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: OutlinedButton(
+                    onPressed: _saving ? null : _saveDraft,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: FleaberColors.teal,
+                      side: const BorderSide(color: FleaberColors.teal),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    child: Text(
+                      'GUARDAR RASCUNHO',
+                      style: GoogleFonts.inter(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                  ),
+                ),
               ] else ...[
                 if (_usesTwoSteps)
                   Padding(
@@ -1148,6 +1280,28 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
                   loading: _saving,
                   letterSpacing: 0.4,
                   onPressed: _saving ? null : _submit,
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: OutlinedButton(
+                    onPressed: _saving ? null : _saveDraft,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: FleaberColors.teal,
+                      side: const BorderSide(color: FleaberColors.teal),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    child: Text(
+                      'GUARDAR RASCUNHO',
+                      style: GoogleFonts.inter(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ],

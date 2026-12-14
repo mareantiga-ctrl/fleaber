@@ -60,9 +60,13 @@ class LoginResponsiveShell extends StatelessWidget {
           builder: (context, constraints) {
             final w = constraints.maxWidth;
             final split = w >= splitBreakpoint;
-            // Espaço de scroll acima do teclado (altura real via FlutterView).
+            // Espaço de scroll: teclado + cookies + inset do sistema (barra nav).
+            // Sem padding.bottom, Termos/Privacidade/Cookies ficavam por baixo
+            // da barra de navegação (OWN-E86-LEGAL login/registo).
+            final systemBottom = MediaQuery.paddingOf(context).bottom;
             final bottomPad = 28.0 +
                 cookieBottomPad +
+                systemBottom +
                 FleaberKeyboardInset.scrollBottomExtra(context);
 
             if (split) {

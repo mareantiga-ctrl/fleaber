@@ -1,0 +1,47 @@
+{
+  "where": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "defs": [
+    {
+      "sig": "batata_commerce_checkout_begin(jsonb,text,text,jsonb,uuid,text,boolean,text)",
+      "has_auth_uid": false,
+      "has_auth_role": true,
+      "has_guest": true,
+      "has_service": true,
+      "raises": true,
+      "snippet": [
+        "CREATE OR REPLACE FUNCTION public.batata_commerce_checkout_begin(p_lines jsonb, p_shipping_method text, p_payment_rail text, p_delivery jsonb DEFAULT '{}'::jsonb, p_live_id uuid DEFAULT NULL::uuid, p_client_idempotency_key text DEFAULT NULL::text, p_confirm_remainder boolean DEFAULT false, p_guest_token text DEFAULT NULL::text)",
+        "v_buyer uuid;",
+        "v_guest uuid;",
+        "v_actor := public.batata_commerce_resolve_checkout_actor(p_guest_token);",
+        "v_buyer := nullif(v_actor->>'buyer_id', '')::uuid;",
+        "v_guest := nullif(v_actor->>'guest_session_id', '')::uuid;",
+        "if v_buyer is null and v_guest is null then",
+        "v_req_id, v_buyer, v_guest",
+        "|| coalesce(v_buyer::text, '')",
+        "|| coalesce(v_guest::text, '')",
+        "if v_buyer is not null then",
+        "where buyer_id = v_buyer",
+        "where guest_session_id = v_guest",
+        "p_lines, p_shipping_method, null::uuid, p_guest_token, p_delivery",
+        "if coalesce(auth.role(), '') is distinct from 'service_role'",
+        "v_lines, v_buyer, v_guest, p_shipping_method",
+        "raise exception 'invalid_quantity';",
+        "v_req_id, v_buyer, v_guest",
+        "where o.buyer_id is not distinct from v_buyer",
+        "v_pid, v_buyer, nullif(v_line->>'live_item_id', '')::uuid, v_req_id",
+        "v_pid, v_qty, v_buyer, case when v_mode = 'guest' then null else v_req_id end, v_excl_orders",
+        "p_lines, p_shipping_method, v_seller, p_guest_token, p_delivery",
+        "buyer_id, guest_session_id, seller_id, payment_rail, status,",
+        "v_buyer, v_guest, v_seller, v_rail, 'payment_started_valid',",
+        "if v_buyer is not null then"
+      ]
+    }
+  ],
+  "anon_rpc": {
+    "status": 200,
+    "body": {
+      "ok": false,
+      "error": "identity_required"
+    }
+  }
+}

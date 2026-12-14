@@ -787,11 +787,26 @@ class _ProductDetailsPageWidgetState extends State<ProductDetailsPageWidget>
                                   ? 'Confirmar reserva'
                                   : 'Confirmar compra'),
                           primaryLoading: checkoutProcessing,
-                          primaryEnabled: !checkoutProcessing,
+                          // LM-01088: Confirmar desactivado com morada incompleta
+                          // (exceto entrega em mão).
+                          primaryEnabled: !checkoutProcessing &&
+                              (selectedShipping == shippingHand ||
+                                  addressComplete),
                           footerNote: isDirect
                               ? 'Pagamento directo não inclui a Protecção Fleaber.'
                               : 'Seguro Fleaber: 0,65 € + 5% sobre artigos e portes.',
                           onPrimary: () async {
+                            if (selectedShipping != shippingHand &&
+                                !addressComplete) {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Completa a morada de entrega antes de confirmar.',
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
                             if (total <= 0 || total.isNaN) {
                               ScaffoldMessenger.of(ctx).showSnackBar(
                                 const SnackBar(

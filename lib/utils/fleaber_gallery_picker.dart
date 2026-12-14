@@ -55,6 +55,14 @@ class FleaberGalleryPicker {
   static bool isAllowedImageFile(XFile file) {
     final name = file.name.trim().toLowerCase();
     final path = file.path.trim().toLowerCase();
+    final mime = (file.mimeType ?? '').trim().toLowerCase();
+    // OWN-E86-HUB-NOVO-ANUNCIO-FOTO-GALERIA: web XFiles often lack extensions
+    // (blob: / empty name) but expose image/* mime — accept those.
+    if (mime.startsWith('image/')) return true;
+    if (kIsWeb && name.isEmpty && path.isEmpty) {
+      // Last-resort web pick: image_picker already filtered to images.
+      return true;
+    }
     for (final ext in _allowedImageExtensions) {
       if (name.endsWith(ext) || path.endsWith(ext)) return true;
     }

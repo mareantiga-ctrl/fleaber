@@ -1,0 +1,85 @@
+{
+  "where": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "steps": [
+    "no_stale_or_no_pk_delete"
+  ],
+  "cols": [
+    "job_name",
+    "desired_schedule",
+    "desired_command",
+    "install_ok",
+    "install_detail",
+    "cron_jobid",
+    "verified_at",
+    "verify_ok",
+    "verify_detail",
+    "updated_at"
+  ],
+  "before": [
+    {
+      "job_name": "batata_expire_stale_commerce_checkouts",
+      "desired_schedule": "*/10 * * * *",
+      "desired_command": "select public.batata_expire_stale_commerce_checkouts(100);",
+      "install_ok": "True",
+      "install_detail": "scheduled",
+      "cron_jobid": "7",
+      "verified_at": "2026-11-12 19:00:01.988262+00:00",
+      "verify_ok": "True",
+      "verify_detail": "present_in_cron_job",
+      "updated_at": "2026-11-12 19:00:01.988262+00:00"
+    },
+    {
+      "job_name": "reconcile_stale_checkouts",
+      "desired_schedule": "*/5 * * * *",
+      "desired_command": "select public.batata_invoke_reconcile_stale_checkouts()",
+      "install_ok": "True",
+      "install_detail": "scheduled",
+      "cron_jobid": "10",
+      "verified_at": "2026-11-12 19:00:01.988262+00:00",
+      "verify_ok": "True",
+      "verify_detail": "present_in_cron_job",
+      "updated_at": "2026-11-12 19:00:01.988262+00:00"
+    },
+    {
+      "job_name": "reconcile_pending_payouts",
+      "desired_schedule": "*/5 * * * *",
+      "desired_command": "select public.batata_invoke_reconcile_pending_payouts()",
+      "install_ok": "True",
+      "install_detail": "scheduled",
+      "cron_jobid": "11",
+      "verified_at": "2026-11-12 19:00:01.988262+00:00",
+      "verify_ok": "True",
+      "verify_detail": "present_in_cron_job",
+      "updated_at": "2026-11-12 19:00:01.988262+00:00"
+    },
+    {
+      "job_name": "batata_invoke_reconcile_stale_checkouts",
+      "desired_schedule": "*/5 * * * *",
+      "desired_command": "select public.batata_invoke_reconcile_stale_checkouts();",
+      "install_ok": "True",
+      "install_detail": "scheduled",
+      "cron_jobid": "8",
+      "verified_at": "2026-11-12 12:55:14.507688+00:00",
+      "verify_ok": "False",
+      "verify_detail": "job_not_in_cron_job",
+      "updated_at": "2026-11-12 12:55:14.507688+00:00"
+    },
+    {
+      "job_name": "batata_invoke_reconcile_pending_payouts",
+      "desired_schedule": "*/5 * * * *",
+      "desired_command": "select public.batata_invoke_reconcile_pending_payouts();",
+      "install_ok": "True",
+      "install_detail": "scheduled",
+      "cron_jobid": "9",
+      "verified_at": "2026-11-12 12:55:14.507688+00:00",
+      "verify_ok": "False",
+      "verify_detail": "job_not_in_cron_job",
+      "updated_at": "2026-11-12 12:55:14.507688+00:00"
+    }
+  ],
+  "name_cols": [
+    "job_name"
+  ],
+  "stale": [],
+  "after_count": 5
+}

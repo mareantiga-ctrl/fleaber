@@ -17,17 +17,14 @@ function json(body: unknown, status = 200) {
   });
 }
 
-function jwtRole(authHeader: string): string | null {
-  try {
-    const token = authHeader.replace(/^Bearer\s+/i, "").trim();
-    const part = token.split(".")[1] ?? "";
-    const normalized = part.replace(/-/g, "+").replace(/_/g, "/");
-    const pad = normalized.length % 4 === 0 ? "" : "=".repeat(4 - (normalized.length % 4));
-    const claims = JSON.parse(atob(normalized + pad)) as { role?: string };
-    return String(claims.role ?? "") || null;
-  } catch {
-    return null;
-  }
+function timingSafeEqualStr(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const aa = enc.encode(a);
+  const bb = enc.encode(b);
+  if (aa.length !== bb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < aa.length; i++) diff |= aa[i]! ^ bb[i]!;
+  return diff === 0;
 }
 
 Deno.serve(async (req) => {
@@ -35,8 +32,12 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "method" }, 405);
 
+  // LM-01248: exact service key only — never unsigned JWT role decode.
   const authHeader = req.headers.get("Authorization") ?? "";
-  if (jwtRole(authHeader) !== "service_role") {
+  const bearer = authHeader.replace(/^Bearer\s+/i, "").trim();
+  const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  if (!supabaseUrl || !serviceKey || !timingSafeEqualStr(bearer, serviceKey)) {
     return json({ error: "service_role_required", step: "auth" }, 401);
   }
 
@@ -47,12 +48,6 @@ Deno.serve(async (req) => {
       fingerprint: resolved.fingerprint,
       step: "stripe_secret",
     }, 503);
-  }
-
-  const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-  if (!supabaseUrl || !serviceKey) {
-    return json({ error: "supabase_env_missing" }, 500);
   }
   const sb = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
   const stripe = new Stripe(resolved.key, { apiVersion: "2024-06-20", httpClient: Stripe.createFetchHttpClient() });

@@ -789,10 +789,10 @@ class _ContaDefinicoesWidgetState extends State<ContaDefinicoesWidget> {
       );
       return;
     }
-    if (newPwd.length < 6) {
+    if (newPwd.length < 8) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('A nova palavra-passe deve ter pelo menos 6 caracteres.'),
+          content: Text('A nova palavra-passe deve ter pelo menos 8 caracteres.'),
         ),
       );
       return;

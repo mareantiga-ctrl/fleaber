@@ -1131,32 +1131,55 @@ class HubLiveItemHero extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: FleaberPrimaryButton(
-                  label: 'Reservar',
-                  height: 44,
-                  onPressed: vacationMode ? null : onReserve,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
+          // OWN-E86-GRAVADO-RESERVAR-SOLD: sem Reservar se esgotado/vendido.
+          Builder(builder: (context) {
+            final soldOut = fomo != null && fomo!.availableQty <= 0;
+            if (soldOut) {
+              return SizedBox(
+                width: double.infinity,
+                height: 44,
                 child: OutlinedButton(
-                  onPressed: vacationMode ? null : onBuyNow,
+                  onPressed: null,
                   style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 44),
-                    foregroundColor: Colors.white,
-                    side: const BorderSide(color: HubTheme.teal),
+                    foregroundColor: HubTheme.textMuted,
+                    side: BorderSide(
+                      color: HubTheme.textMuted.withValues(alpha: 0.4),
+                    ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
                   ),
-                  child: const Text('Comprar Já'),
+                  child: const Text('Esgotado'),
                 ),
-              ),
-            ],
-          ),
+              );
+            }
+            return Row(
+              children: [
+                Expanded(
+                  child: FleaberPrimaryButton(
+                    label: 'Reservar',
+                    height: 44,
+                    onPressed: vacationMode ? null : onReserve,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: vacationMode ? null : onBuyNow,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: HubTheme.teal),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    child: const Text('Comprar Já'),
+                  ),
+                ),
+              ],
+            );
+          }),
         ],
       ),
     );

@@ -327,18 +327,31 @@ class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
                 itemCount: itemCount,
               ));
 
+    // Hub: avoid FleaHubSiteScaffold (SliverToBoxAdapter = unbounded) so the
+    // summary/CTA column can stay pinned — OWN-E86-CONJUNTO-RESERVAR-BELOW-FOLD.
     final page = _useHubChrome
-        ? FleaHubSiteScaffold(
-            body: _loading
-                ? const Padding(
-                    padding: EdgeInsets.all(48),
-                    child: Center(
-                      child: CircularProgressIndicator(
-                        color: FleaberColors.teal,
-                      ),
-                    ),
-                  )
-                : body,
+        ? Scaffold(
+            backgroundColor: FleaberColors.bgTint,
+            body: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const FleaHubSiteTopBar(),
+                  if (FleaHubSiteLayout.showsLeftRail(context))
+                    const FleaHubTopBarBleed(),
+                  Expanded(
+                    child: _loading
+                        ? const Center(
+                            child: CircularProgressIndicator(
+                              color: FleaberColors.teal,
+                            ),
+                          )
+                        : body,
+                  ),
+                  const FleaHubSiteFooter(),
+                ],
+              ),
+            ),
           )
         : Scaffold(
             backgroundColor: Colors.white,
@@ -462,12 +475,14 @@ class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
       ),
     );
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(pad.left, 12, pad.right, 24),
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1100),
+    // OWN-E86-CONJUNTO-RESERVAR-BELOW-FOLD: keep Pedir conjunto visible —
+    // left column scrolls; right summary+CTA stays pinned (no full-page scroll).
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1100),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(pad.left, 12, pad.right, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -489,29 +504,34 @@ class _VerConjuntoPageWidgetState extends State<VerConjuntoPageWidget> {
                 ),
                 const SizedBox(height: 12),
               ],
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 58,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          '$itemCount artigos',
-                          style: GoogleFonts.inter(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 16,
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      flex: 58,
+                      child: ListView(
+                        children: [
+                          Text(
+                            '$itemCount artigos',
+                            style: GoogleFonts.inter(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 12),
-                        ..._productRows(),
-                      ],
+                          const SizedBox(height: 12),
+                          ..._productRows(),
+                          const SizedBox(height: 12),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 24),
-                  SizedBox(width: 320, child: summary),
-                ],
+                    const SizedBox(width: 24),
+                    SizedBox(
+                      width: 320,
+                      child: SingleChildScrollView(child: summary),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),

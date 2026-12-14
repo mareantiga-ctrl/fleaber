@@ -1,0 +1,188 @@
+CREATE OR REPLACE FUNCTION public.batata_lrr_payment_in_progress(p_request_id uuid, p_now timestamp with time zone DEFAULT timezone('utc'::text, now()))
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_req public.live_reservation_requests%rowtype;
+  v_order_id uuid;
+  v_ord public.orders%rowtype;
+  v_stripe_ceiling interval := interval '30 minutes';
+  v_mbway_ceiling interval := interval '15 minutes';
+  v_ceiling interval;
+  v_method text;
+  v_started timestamptz;
+  v_hold_until timestamptz;
+  v_status text;
+  v_att public.commerce_checkout_attempts%rowtype;
+begin
+  select * into v_req from public.live_reservation_requests where id = p_request_id;
+  if v_req.id is null then
+    return jsonb_build_object('ok', false, 'in_progress', false, 'error', 'not_found');
+  end if;
+
+  -- 1) hold técnico activo ligado a este LRR
+  select a.* into v_att
+  from public.commerce_checkout_holds h
+  join public.commerce_checkout_attempts a on a.id = h.attempt_id
+  where h.reservation_request_id = p_request_id
+    and h.status = 'active'
+    and a.status in ('payment_started_valid', 'payment_processing')
+    and a.expires_at > p_now
+  order by a.created_at desc
+  limit 1;
+
+  if v_att.id is not null then
+    return jsonb_build_object(
+      'ok', true,
+      'in_progress', true,
+      'reason', 'commerce_checkout_attempt_active',
+      'checkout_attempt_id', v_att.id,
+      'protect', true,
+      'no_trust_failure', true,
+      'hold_until', v_att.expires_at
+    );
+  end if;
+
+  -- 2) C7-F-006: tag notes checkout_attempt só se attempt REAL do mesmo buyer
+  begin
+    if v_req.notes ilike '%checkout_attempt:%' then
+      select a.* into v_att
+      from public.commerce_checkout_attempts a
+      where v_req.notes ilike ('%checkout_attempt:' || a.id::text || '%')
+        and a.buyer_id = v_req.buyer_id
+        and a.status in ('payment_started_valid', 'payment_processing', 'payment_succeeded')
+        and exists (
+          select 1 from public.commerce_checkout_holds h
+          where h.attempt_id = a.id
+            and h.reservation_request_id = p_request_id
+        )
+      order by a.created_at desc
+      limit 1;
+      if v_att.id is not null and v_att.status = 'payment_succeeded' then
+        return jsonb_build_object(
+          'ok', true,
+          'in_progress', true,
+          'reason', 'already_paid_or_fulfilled',
+          'checkout_attempt_id', v_att.id,
+          'protect', true,
+          'no_trust_failure', true
+        );
+      end if;
+      if v_att.id is not null and v_att.expires_at > p_now
+         and v_att.status in ('payment_started_valid', 'payment_processing') then
+        return jsonb_build_object(
+          'ok', true,
+          'in_progress', true,
+          'reason', 'commerce_checkout_attempt_active',
+          'checkout_attempt_id', v_att.id,
+          'protect', true,
+          'no_trust_failure', true,
+          'hold_until', v_att.expires_at
+        );
+      end if;
+    end if;
+  exception when others then
+    null;
+  end;
+
+  -- 3) stripe_checkout tag: só se order existe E (hold/attempt ligado OU product/live_item match)
+  begin
+    v_order_id := substring(coalesce(v_req.notes, '') from 'stripe_checkout:([0-9a-fA-F-]{36})')::uuid;
+  exception when others then
+    v_order_id := null;
+  end;
+
+  if v_order_id is not null then
+    select * into v_ord
+    from public.orders o
+    where o.id = v_order_id
+      and o.buyer_id = v_req.buyer_id
+      and (
+        o.live_item_id = v_req.live_item_id
+        or o.checkout_attempt_id is not null
+        or exists (
+          select 1 from public.commerce_checkout_holds h
+          where h.reservation_request_id = p_request_id
+            and h.attempt_id is not null
+            and h.attempt_id = o.checkout_attempt_id
+        )
+      );
+  end if;
+
+  if v_ord.id is null and v_req.buyer_id is not null then
+    select * into v_ord
+    from public.orders o
+    where o.buyer_id = v_req.buyer_id
+      and (
+        o.live_item_id = v_req.live_item_id
+        or (
+          o.live_id = v_req.live_id
+          and o.product_id is not null
+          and exists (
+            select 1 from public.live_items li
+            where li.id = v_req.live_item_id
+              and coalesce(li.product_id, li.checkout_product_id) = o.product_id
+          )
+        )
+      )
+      and lower(trim(coalesce(o.status, ''))) in (
+        'reserva_pendente', 'aguarda_pagamento', 'aguarda_confirmacao', 'pendente',
+        'pago', 'enviado', 'entregue', 'concluido',
+        'reservado'
+      )
+    order by o.created_at desc nulls last
+    limit 1;
+  end if;
+
+  if v_ord.id is null then
+    if v_req.notes ilike '%stripe_checkout:%' or v_req.notes ilike '%checkout_attempt:%' then
+      return jsonb_build_object(
+        'ok', true,
+        'in_progress', false,
+        'reason', 'forged_or_stale_checkout_tag'
+      );
+    end if;
+    return jsonb_build_object('ok', true, 'in_progress', false, 'reason', 'no_payment_signal');
+  end if;
+
+  v_status := lower(trim(coalesce(v_ord.status, '')));
+
+  if public.batata_order_status_is_sold_fulfilled(v_ord.status)
+     or v_status in ('pago', 'enviado', 'entregue', 'concluido') then
+    return jsonb_build_object(
+      'ok', true,
+      'in_progress', true,
+      'reason', 'already_paid_or_fulfilled',
+      'order_id', v_ord.id,
+      'protect', true,
+      'no_trust_failure', true
+    );
+  end if;
+
+  if v_status in ('reserva_pendente', 'aguarda_pagamento', 'aguarda_confirmacao', 'pendente', 'reservado') then
+    v_method := lower(trim(coalesce(v_ord.payment_method, '')));
+    v_started := v_ord.created_at; -- ZIP208 C7-F-022: orders.updated_at inexistente
+    if v_method like '%mb%way%' or v_method like '%mbway%' then
+      v_ceiling := v_mbway_ceiling;
+    else
+      v_ceiling := v_stripe_ceiling;
+    end if;
+    v_hold_until := v_started + v_ceiling;
+    if v_hold_until > p_now then
+      return jsonb_build_object(
+        'ok', true,
+        'in_progress', true,
+        'reason', 'order_awaiting_payment',
+        'order_id', v_ord.id,
+        'protect', true,
+        'no_trust_failure', true,
+        'hold_until', v_hold_until
+      );
+    end if;
+  end if;
+
+  return jsonb_build_object('ok', true, 'in_progress', false, 'reason', 'order_not_blocking');
+end;
+$function$

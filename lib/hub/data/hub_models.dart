@@ -213,6 +213,7 @@ class HubLiveItem {
     this.isActive = false,
     this.status,
     this.itemKind,
+    this.productId,
   });
 
   final String id;
@@ -226,8 +227,20 @@ class HubLiveItem {
   final bool isActive;
   final String? status;
   final String? itemKind;
+  /// Marketplace product linked to this live item (OWN SEARCH-CARD → PDP).
+  final String? productId;
+
+  /// Effective product id for PDP navigation (product_id || checkout_product_id).
+  String get effectiveProductId {
+    final a = (productId ?? '').trim();
+    return a;
+  }
 
   factory HubLiveItem.fromMap(Map<String, dynamic> map) {
+    final pid = (map['product_id'] ?? map['checkout_product_id'])
+            ?.toString()
+            .trim() ??
+        '';
     return HubLiveItem(
       id: map['id']?.toString() ?? '',
       liveId: map['live_id']?.toString() ?? '',
@@ -240,6 +253,7 @@ class HubLiveItem {
       isActive: map['is_active'] == true,
       status: map['status']?.toString(),
       itemKind: map['item_kind']?.toString(),
+      productId: pid.isEmpty ? null : pid,
     );
   }
 }

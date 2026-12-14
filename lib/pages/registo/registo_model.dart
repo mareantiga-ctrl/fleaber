@@ -50,8 +50,9 @@ class RegistoModel extends FlutterFlowModel<RegistoWidget> {
       return 'A senha é obrigatória.';
     }
 
-    if (val.length < 6) {
-      return 'A senha deve ter pelo menos 6 caracteres.';
+    // LM-01355: client min 8 (was 6) — stronger than bare GoTrue default.
+    if (val.length < 8) {
+      return 'A senha deve ter pelo menos 8 caracteres.';
     }
 
     return null;

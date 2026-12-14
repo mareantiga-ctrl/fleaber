@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -40,6 +42,26 @@ class _OrderPostPurchasePanelState extends State<OrderPostPurchasePanel> {
   void initState() {
     super.initState();
     _loadAdj();
+    // NO-GO / DPD comercial OFF — hide «Gerar etiqueta» until flag is on
+    // (do not wait for a failed create call).
+    unawaited(_loadDpdCreateFlag());
+  }
+
+  Future<void> _loadDpdCreateFlag() async {
+    try {
+      final row = await SupaFlow.client
+          .from('fleaber_feature_flags')
+          .select('enabled')
+          .eq('key', 'dpd_create_enabled')
+          .maybeSingle();
+      final enabled = row != null && row['enabled'] == true;
+      if (!mounted) return;
+      setState(() => _dpdCreateDisabled = !enabled);
+    } catch (_) {
+      // Fail closed under NO-GO: never offer live label create.
+      if (!mounted) return;
+      setState(() => _dpdCreateDisabled = true);
+    }
   }
 
   @override

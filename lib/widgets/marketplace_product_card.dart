@@ -87,6 +87,50 @@ class MarketplaceProductCard extends StatelessWidget {
     ),
   );
 
+  Widget _favoriteChip() {
+    // OWN-E86-MKT-HEART-OPENS-PDP: GestureDetector opaco ganha a arena no web.
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onFavoriteTap,
+      child: Container(
+        constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+        alignment: Alignment.center,
+        padding: EdgeInsets.symmetric(
+          horizontal: favoritesCount > 0 ? 8.0 : 7.0,
+          vertical: 6.0,
+        ),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.48),
+          borderRadius: FleaberRadius.circularLg,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isFavorited
+                  ? Icons.favorite_rounded
+                  : Icons.favorite_border_rounded,
+              size: 15.0,
+              color: isFavorited ? const Color(0xFFFF4D67) : Colors.white,
+            ),
+            if (favoritesCount > 0) ...[
+              const SizedBox(width: 5.0),
+              Text(
+                '$favoritesCount',
+                style: GoogleFonts.inter(
+                  color: Colors.white,
+                  fontSize: 12.0,
+                  fontWeight: FontWeight.w600,
+                  height: 1.0,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final stateText = stateLabel?.trim();
@@ -94,132 +138,104 @@ class MarketplaceProductCard extends StatelessWidget {
         stateText.isNotEmpty &&
         !_isSeedTechMeta(stateText);
 
+    final photo = imageUrl != null && imageUrl!.isNotEmpty
+        ? BatataCachedNetworkImage(
+            imageUrl: imageUrl!,
+            fit: BoxFit.cover,
+            alignment: Alignment.center,
+            errorWidget: _emptyPhotoPlaceholder,
+          )
+        : _emptyPhotoPlaceholder;
+
+    final meta = Padding(
+      padding: const EdgeInsets.all(8.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: FleaberTypography.cardTitle(),
+          ),
+          if (showProfessionalBadge) ...[
+            const SizedBox(height: 5.0),
+            ProfessionalSellerBadge(
+              compact: true,
+              verified: professionalVerified,
+            ),
+          ],
+          if (hasState) ...[
+            const SizedBox(height: 5.0),
+            Text(
+              stateText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: FleaberTypography.cardMeta(
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+          SizedBox(height: hasState || showProfessionalBadge ? 5.0 : 6.0),
+          Text(
+            priceLabel,
+            style: GoogleFonts.inter(
+              color: const Color(0xFF101518),
+              fontSize: 15.0,
+              fontWeight: FontWeight.w700,
+              height: 1.1,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    // OWN-E86-MKT-HEART-OPENS-PDP: foto e meta têm InkWell próprios; o
+    // coração é irmão da zona clicável da foto (não descendente), para o
+    // Flutter web não roubar o tap para productDetails.
     final core = Material(
       color: Colors.white,
       borderRadius: FleaberRadius.circularMd,
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AspectRatio(
-              aspectRatio: imageAspectRatio,
-              child: ColoredBox(
-                color: const Color(0xFFE8EDF2),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Positioned.fill(
-                      child: imageUrl != null && imageUrl!.isNotEmpty
-                          ? BatataCachedNetworkImage(
-                              imageUrl: imageUrl!,
-                              fit: BoxFit.cover,
-                              alignment: Alignment.center,
-                              errorWidget: _emptyPhotoPlaceholder,
-                            )
-                          : _emptyPhotoPlaceholder,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AspectRatio(
+            aspectRatio: imageAspectRatio,
+            child: ColoredBox(
+              color: const Color(0xFFE8EDF2),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Positioned.fill(
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        onTap: onTap,
+                        child: photo,
+                      ),
                     ),
+                  ),
+                  if (onFavoriteTap != null)
                     Positioned(
                       right: 8.0,
                       bottom: 8.0,
-                      child: IgnorePointer(
-                        ignoring: onFavoriteTap == null,
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            onTap: onFavoriteTap,
-                            borderRadius: FleaberRadius.circularLg,
-                            child: Container(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: favoritesCount > 0 ? 8.0 : 7.0,
-                                vertical: 6.0,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.48),
-                                borderRadius: FleaberRadius.circularLg,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    isFavorited
-                                        ? Icons.favorite_rounded
-                                        : Icons.favorite_border_rounded,
-                                    size: 15.0,
-                                    color: isFavorited
-                                        ? const Color(0xFFFF4D67)
-                                        : Colors.white,
-                                  ),
-                                  if (favoritesCount > 0) ...[
-                                    const SizedBox(width: 5.0),
-                                    Text(
-                                      '$favoritesCount',
-                                      style: GoogleFonts.inter(
-                                        color: Colors.white,
-                                        fontSize: 12.0,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.0,
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                      child: _favoriteChip(),
                     ),
-                  ],
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: FleaberTypography.cardTitle(),
-                  ),
-                  if (showProfessionalBadge) ...[
-                    const SizedBox(height: 5.0),
-                    ProfessionalSellerBadge(
-                      compact: true,
-                      verified: professionalVerified,
-                    ),
-                  ],
-                  if (hasState) ...[
-                    const SizedBox(height: 5.0),
-                    Text(
-                      stateText,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: FleaberTypography.cardMeta(
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                  SizedBox(height: hasState || showProfessionalBadge ? 5.0 : 6.0),
-                  Text(
-                    priceLabel,
-                    style: GoogleFonts.inter(
-                      color: const Color(0xFF101518),
-                      fontSize: 15.0,
-                      fontWeight: FontWeight.w700,
-                      height: 1.1,
-                    ),
-                  ),
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+          Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onTap,
+              child: meta,
+            ),
+          ),
+        ],
       ),
     );
     if (width != null) {

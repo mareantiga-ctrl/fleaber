@@ -43,6 +43,14 @@ fleaber.pt, www.fleaber.pt {
 		file_server
 	}
 
+	# LM-01531 / 01388 / 01409 — never SPA soft-200 for probe paths
+	@sensitiveProbe {
+		path /.env /.env.* /.git /.git/* /Caddyfile /.htaccess /wp-config.php /composer.json /package.json
+	}
+	handle @sensitiveProbe {
+		respond "Not Found" 404
+	}
+
 	# Mission 270 — real ops/meta (must not SPA-mask)
 	handle /health {
 		header Content-Type text/plain
@@ -50,6 +58,12 @@ fleaber.pt, www.fleaber.pt {
 	}
 	handle /version.json {
 		header Content-Type application/json
+		file_server
+	}
+	# LM-01421 — /version must not SPA soft-404; serve same JSON as version.json
+	handle /version {
+		header Content-Type application/json
+		rewrite * /version.json
 		file_server
 	}
 	handle /manifest.json {

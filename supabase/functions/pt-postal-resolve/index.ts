@@ -7,8 +7,10 @@
  * (ex. 2600-660 → ["Castanheira do Ribatejo","Quinta das Areias"]).
  * Devolver a lista juntada por vírgulas = autofill incompleto.
  */
-const cors = {
-  "Access-Control-Allow-Origin": "*",
+import { buildCorsHeaders } from "../_shared/cors.ts";
+
+let cors: Record<string, string> = {
+  "Access-Control-Allow-Origin": "https://fleaber.pt",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type",
 };
@@ -74,6 +76,7 @@ function pickLocality(data: Record<string, unknown>): string {
 }
 
 Deno.serve(async (req) => {
+  cors = buildCorsHeaders(req);
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: cors });
   }

@@ -1,0 +1,133 @@
+{
+  "where": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "dup_bags_before": [],
+  "dup_bags_healed": [],
+  "dup_bags_after": 0,
+  "expire_stale": {
+    "casts_cs_as_uuid": false,
+    "uses_session_col": true,
+    "looks_up_by_session": true,
+    "snip_cs": "       and (\n            trim(coalesce(o.stripe_checkout_session_id, '')) like 'cs_%'\n            or trim(coalesce(o.stripe_payment_intent_id, '')) like 'pi_%'\n          )\n      );\n\n    if v_has_stripe then\n      if nullif(trim(coalesce(r.stripe_checkout_session_id, '')), '') is "
+  },
+  "bundle_total_eur_funcs": [
+    {
+      "name": "batata_product_bundles_guard_write",
+      "mentions": true
+    },
+    {
+      "name": "batata_bundle_apply_total_to_attempt",
+      "mentions": true
+    },
+    {
+      "name": "batata_bundle_seller_confirm_quote",
+      "mentions": true
+    }
+  ],
+  "bundle_triggers": [
+    {
+      "name": "trg_batata_product_bundles_guard_write",
+      "def": "CREATE TRIGGER trg_batata_product_bundles_guard_write BEFORE INSERT OR UPDATE ON public.product_bundles FOR EACH ROW EXECUTE FUNCTION batata_product_bundles_guard_write()"
+    },
+    {
+      "name": "batata_product_offers_notify",
+      "def": "CREATE TRIGGER batata_product_offers_notify AFTER INSERT ON public.product_offers FOR EACH ROW EXECUTE FUNCTION batata_notify_price_offer()"
+    },
+    {
+      "name": "batata_product_offers_outcome_notify_tg",
+      "def": "CREATE TRIGGER batata_product_offers_outcome_notify_tg AFTER UPDATE OF status ON public.product_offers FOR EACH ROW EXECUTE FUNCTION batata_notify_price_offer_outcome()"
+    },
+    {
+      "name": "trg_batata_product_offers_ensure_chat_card",
+      "def": "CREATE TRIGGER trg_batata_product_offers_ensure_chat_card AFTER INSERT OR UPDATE OF status, chat_id ON public.product_offers FOR EACH ROW EXECUTE FUNCTION batata_product_offers_ensure_chat_card_tg()"
+    },
+    {
+      "name": "trg_batata_product_offers_guard_authority",
+      "def": "CREATE TRIGGER trg_batata_product_offers_guard_authority BEFORE INSERT OR UPDATE ON public.product_offers FOR EACH ROW EXECUTE FUNCTION batata_product_offers_guard_authority()"
+    },
+    {
+      "name": "trg_batata_product_offers_guard_write",
+      "def": "CREATE TRIGGER trg_batata_product_offers_guard_write BEFORE UPDATE ON public.product_offers FOR EACH ROW EXECUTE FUNCTION batata_product_offers_guard_write()"
+    }
+  ],
+  "lrr_triggers": [
+    {
+      "name": "batata_live_announce_pending_reservation_tg",
+      "def": "CREATE TRIGGER batata_live_announce_pending_reservation_tg AFTER INSERT ON public.live_reservation_requests FOR EACH ROW EXECUTE FUNCTION batata_live_announce_pending_reservation()"
+    },
+    {
+      "name": "batata_live_reservation_after_insert_queue_tg",
+      "def": "CREATE TRIGGER batata_live_reservation_after_insert_queue_tg AFTER INSERT ON public.live_reservation_requests FOR EACH ROW EXECUTE FUNCTION batata_live_reservation_after_insert_que"
+    },
+    {
+      "name": "batata_live_reservation_assign_queue_tg",
+      "def": "CREATE TRIGGER batata_live_reservation_assign_queue_tg BEFORE INSERT ON public.live_reservation_requests FOR EACH ROW EXECUTE FUNCTION batata_live_reservation_assign_queue()"
+    },
+    {
+      "name": "batata_live_reservation_force_pending_manual_tg",
+      "def": "CREATE TRIGGER batata_live_reservation_force_pending_manual_tg BEFORE INSERT ON public.live_reservation_requests FOR EACH ROW EXECUTE FUNCTION batata_live_reservation_force_pending"
+    },
+    {
+      "name": "batata_live_reservation_touch_tg",
+      "def": "CREATE TRIGGER batata_live_reservation_touch_tg BEFORE UPDATE ON public.live_reservation_requests FOR EACH ROW EXECUTE FUNCTION batata_live_reservation_touch()"
+    },
+    {
+      "name": "batata_log_reservation_request_tg",
+      "def": "CREATE TRIGGER batata_log_reservation_request_tg AFTER INSERT OR UPDATE OF status, requested_qty ON public.live_reservation_requests FOR EACH ROW EXECUTE FUNCTION batata_log_reserv"
+    },
+    {
+      "name": "trg_batata_live_reservation_guard_authority",
+      "def": "CREATE TRIGGER trg_batata_live_reservation_guard_authority BEFORE INSERT OR UPDATE ON public.live_reservation_requests FOR EACH ROW EXECUTE FUNCTION batata_live_reservation_guard_a"
+    },
+    {
+      "name": "trg_batata_live_reservation_item_sellable",
+      "def": "CREATE TRIGGER trg_batata_live_reservation_item_sellable BEFORE INSERT OR UPDATE OF status, live_item_id ON public.live_reservation_requests FOR EACH ROW WHEN (((new.status IS DIST"
+    },
+    {
+      "name": "trg_batata_live_reservation_qty_cap",
+      "def": "CREATE TRIGGER trg_batata_live_reservation_qty_cap BEFORE INSERT OR UPDATE OF requested_qty ON public.live_reservation_requests FOR EACH ROW EXECUTE FUNCTION batata_live_reservatio"
+    },
+    {
+      "name": "trg_batata_live_reservation_recompute_after_update",
+      "def": "CREATE TRIGGER trg_batata_live_reservation_recompute_after_update AFTER UPDATE OF status ON public.live_reservation_requests FOR EACH ROW EXECUTE FUNCTION batata_live_reservation_r"
+    },
+    {
+      "name": "trg_batata_live_reservation_requests_live_active",
+      "def": "CREATE TRIGGER trg_batata_live_reservation_requests_live_active BEFORE INSERT ON public.live_reservation_requests FOR EACH ROW EXECUTE FUNCTION batata_live_reservation_requests_gua"
+    },
+    {
+      "name": "trg_batata_lrr_guard_cancel_cooldown",
+      "def": "CREATE TRIGGER trg_batata_lrr_guard_cancel_cooldown BEFORE INSERT OR UPDATE OF status ON public.live_reservation_requests FOR EACH ROW EXECUTE FUNCTION batata_lrr_guard_cancel_cool"
+    },
+    {
+      "name": "trg_batata_lrr_guard_idempotency_key",
+      "def": "CREATE TRIGGER trg_batata_lrr_guard_idempotency_key BEFORE INSERT ON public.live_reservation_requests FOR EACH ROW EXECUTE FUNCTION batata_lrr_guard_idempotency_key()"
+    },
+    {
+      "name": "trg_batata_lrr_guard_notes_client",
+      "def": "CREATE TRIGGER trg_batata_lrr_guard_notes_client BEFORE INSERT OR UPDATE OF notes ON public.live_reservation_requests FOR EACH ROW EXECUTE FUNCTION batata_lrr_guard_notes_client()"
+    }
+  ],
+  "runtime_flag_cols": [],
+  "live_flags_err": "relation \"public.app_runtime_flags\" does not exist\nLINE 2:                     select * from public.app_runtime_flags\n                                          ",
+  "mig_20261112_applied": [],
+  "schema_migrations_table": null,
+  "quarantine_regs": [
+    null,
+    null,
+    "batata_finance_quarantine"
+  ],
+  "profiles_phone_priv": {
+    "anon_sel": false,
+    "auth_sel": true
+  },
+  "http": {
+    "auth_settings": {
+      "status": 200,
+      "body": "{\"external\":{\"anonymous_users\":false,\"apple\":false,\"azure\":false,\"bitbucket\":false,\"discord\":false,\"facebook\":true,\"snapchat\":false,\"figma\":false,\"fly\":false,\"github\":false,\"gitlab\":false,\"google\":false,\"keycloak\":false,\"kakao\":false,\"linkedin\":false,\"linkedin_oidc\":false,\"notion\":false,\"spotify\":false,\"slack\":false,\"slack_oidc\":false,\"workos\":false,\"twitch\":false,\"twitter\":false,\"email\":true,\"phone\":true,\"zoom\":false},\"disable_signup\":false,\"mailer_autoconfirm\":false,\"phone_autoconfirm\":false,\"sms_provider\":\"twilio\",\"saml_enabled\":false,\"saml_private_key_next_configured\":true,\"passkeys_enabled\":false}"
+    },
+    "auth_recover_flood_shape": {
+      "status": 200,
+      "body": "{\"ok\":true,\"message\":\"Se o e-mail existir na Fleaber, envi\u00e1mos instru\u00e7\u00f5es de recupera\u00e7\u00e3o.\"}"
+    }
+  }
+}

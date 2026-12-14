@@ -106,11 +106,11 @@ class _NovaSenhaWidgetState extends State<NovaSenhaWidget> {
     final newPwd = _model.newPasswordTextController!.text;
     final confirmPwd = _model.confirmPasswordTextController!.text;
 
-    if (newPwd.length < 6) {
+    if (newPwd.length < 8) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'A nova palavra-passe deve ter pelo menos 6 caracteres.',
+            'A nova palavra-passe deve ter pelo menos 8 caracteres.',
           ),
         ),
       );
@@ -259,7 +259,7 @@ class _NovaSenhaWidgetState extends State<NovaSenhaWidget> {
                       const SizedBox(height: 20),
                     ],
                     Text(
-                      'Escolhe uma palavra-passe com pelo menos 6 caracteres.',
+                      'Escolhe uma palavra-passe com pelo menos 8 caracteres.',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.inter(
                         color: FleaberColors.muted,

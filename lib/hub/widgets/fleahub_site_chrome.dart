@@ -987,19 +987,8 @@ class FleaHubSiteFooter extends StatelessWidget {
   const FleaHubSiteFooter({super.key});
 
   Future<void> _openLegal(BuildContext context, String kind) async {
-    if (kIsWeb) {
-      final url = switch (kind) {
-        'terms' => LegalTexts.publicTermsUrl,
-        'cookies' => LegalTexts.publicCookiesUrl,
-        'refunds' => LegalTexts.publicRefundsUrl,
-        _ => LegalTexts.publicPrivacyUrl,
-      };
-      final uri = Uri.parse(url);
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-        return;
-      }
-    }
+    // OWN-E86-LEGAL-FOOTER-OPENS-HOME: SPA rewrite de *.html → home.
+    // Abrir sempre a página legal in-app (pública), nunca o HTML estático.
     if (!context.mounted) return;
     context.pushNamed(
       LegalDocumentPageWidget.routeName,

@@ -1,0 +1,210 @@
+{
+  "where": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "batata_lrr_guard_cancel_cooldown": {
+    "exists": true,
+    "len": 1293,
+    "has_trust": false,
+    "has_cooldown": true,
+    "has_cancel": true,
+    "has_per_line": true,
+    "has_bag": false,
+    "snip": "CREATE OR REPLACE FUNCTION public.batata_lrr_guard_cancel_cooldown()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_role text := coalesce(auth.role(), '');\n  v_seller uuid;\nbegin\n  if (\n        (TG_OP = 'INSERT' and NEW.status = 'accepted')\n        or (\n          TG_OP = 'UPDATE'\n          and OLD.status is distinct from 'accepted'\n          and NEW.status = 'accepted'\n        )\n      )\n     and coalesce(NEW.request_kind, '') in ('guaranteed', 'approval_pending')\n     and NEW.buyer_id is not null then\n    v_seller := NEW.seller_id;\n    if v_seller is null then\n      begin\n        select coalesce(l.seller_id, l.vendedor_id) into v_s"
+  },
+  "batata_live_reservation_qty_cap": {
+    "exists": true,
+    "len": 372,
+    "has_trust": false,
+    "has_cooldown": false,
+    "has_cancel": false,
+    "has_per_line": false,
+    "has_bag": false,
+    "snip": "CREATE OR REPLACE FUNCTION public.batata_live_reservation_qty_cap()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\nbegin\n  if NEW.requested_qty is null or NEW.requested_qty < 1 or NEW.requested_qty > 99 then\n    raise exception 'invalid_requested_qty'\n      using errcode = '23514';\n  end if;\n  return NEW;\nend;\n$function$\n"
+  },
+  "batata_live_reservation_guard_authority": {
+    "exists": true,
+    "len": 7154,
+    "has_trust": false,
+    "has_cooldown": false,
+    "has_cancel": true,
+    "has_per_line": true,
+    "has_bag": false,
+    "snip": "CREATE OR REPLACE FUNCTION public.batata_live_reservation_guard_authority()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_uid uuid := auth.uid();\n  v_role text := coalesce(auth.role(), '');\n  v_is_seller boolean := false;\n  v_avail int := 0;\n  v_item_qty int := 0;\n  v_new_consumes boolean := false;\n  v_old_consumes boolean := false;\n  v_need_capacity boolean := false;\n  v_live_id uuid;\n  v_item_live_id uuid;\n  v_live_owner uuid;\n  v_paid_order uuid;\n  v_new_st text;\n  v_old_st text;\n  v_engine boolean := coalesce(current_setting('batata.commerce_engine', true), '') = '1';\nbegin\n  if v_role is distinct from 'authenticated' or v_uid"
+  },
+  "batata_product_bundles_guard_write": {
+    "exists": true,
+    "len": 8397,
+    "has_trust": false,
+    "has_cooldown": true,
+    "has_cancel": true,
+    "has_per_line": false,
+    "has_bag": true,
+    "snip": "CREATE OR REPLACE FUNCTION public.batata_product_bundles_guard_write()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_uid uuid := auth.uid();\n  v_role text := coalesce(auth.role(), '');\n  v_internal boolean := false;\n  v_quoted boolean := false;\n  v_new_st text;\n  v_old_st text;\n  v_sub numeric(12, 2);\n  v_pct numeric(12, 2);\n  v_disc numeric(12, 2);\n  v_bad int := 0;\n  v_dead int := 0;\nbegin\n  v_internal :=\n    coalesce(current_setting('batata.allow_internal_order_cols', true), '') = '1'\n    or coalesce(current_setting('batata.commerce_engine', true), '') = '1'\n    or coalesce(current_setting('batata.commerce_confirm', true), '') "
+  },
+  "quarantine_cols": [
+    {
+      "c": "id",
+      "t": "uuid"
+    },
+    {
+      "c": "order_id",
+      "t": "uuid"
+    },
+    {
+      "c": "live_item_id",
+      "t": "uuid"
+    },
+    {
+      "c": "reason",
+      "t": "text"
+    },
+    {
+      "c": "detail",
+      "t": "jsonb"
+    },
+    {
+      "c": "mission",
+      "t": "text"
+    },
+    {
+      "c": "created_at",
+      "t": "timestamp with time zone"
+    }
+  ],
+  "quarantine_n": 24,
+  "quarantine_cols_runtime": [
+    "id",
+    "order_id",
+    "live_item_id",
+    "reason",
+    "detail",
+    "mission",
+    "created_at"
+  ],
+  "quarantine_sample": [
+    {
+      "id": "a8a3a214-f5bc-414a-97e1-c0dc75e674af",
+      "order_id": "9ef9e81c-bd83-42ca-8a7e-c7ef051c6687",
+      "live_item_id": "0f12625d-b97b-4734-922c-d279d2184d54",
+      "reason": "A2-281-F03_double_pago_live_item",
+      "detail": {
+        "note": "historical double pago; guard blocks 3rd; item marked sold",
+        "status": "cancelado",
+        "order_id": "9ef9e81c-bd83-42ca-8a7e-c7ef051c6687",
+        "live_item_id": "0f12625d-b97b-4734-922c-d279d2184d54",
+        "amount_paid_cents": null
+      },
+      "mission": "282",
+      "created_at": "2026-11-22 18:26:25.237582+00:00"
+    },
+    {
+      "id": "d350c3a3-1189-4ef1-859a-a09a727758ef",
+      "order_id": "51d83358-0ce3-4f52-905d-82e40e804bed",
+      "live_item_id": "0f12625d-b97b-4734-922c-d279d2184d54",
+      "reason": "A2-281-F03_double_pago_live_item",
+      "detail": {
+        "note": "historical double pago; guard blocks 3rd; item marked sold",
+        "status": "cancelado",
+        "order_id": "51d83358-0ce3-4f52-905d-82e40e804bed",
+        "live_item_id": "0f12625d-b97b-4734-922c-d279d2184d54",
+        "amount_paid_cents": null
+      },
+      "mission": "282",
+      "created_at": "2026-11-22 18:26:25.237582+00:00"
+    },
+    {
+      "id": "fd5c391e-b175-436e-a5d8-7f0f1ed2e7bb",
+      "order_id": "ce72ddca-9272-405f-86fb-82771a9e0170",
+      "live_item_id": "0f12625d-b97b-4734-922c-d279d2184d54",
+      "reason": "A2-281-F03_double_pago_live_item",
+      "detail": {
+        "note": "historical double pago; guard blocks 3rd; item marked sold",
+        "status": "cancelado",
+        "order_id": "ce72ddca-9272-405f-86fb-82771a9e0170",
+        "live_item_id": "0f12625d-b97b-4734-922c-d279d2184d54",
+        "amount_paid_cents": null
+      },
+      "mission": "282",
+      "created_at": "2026-11-22 18:26:25.237582+00:00"
+    },
+    {
+      "id": "c54d8167-a0d2-465a-9275-4f64befcd70e",
+      "order_id": "22a6a975-d4ac-4fd7-8c45-40cd2d23a190",
+      "live_item_id": "0f12625d-b97b-4734-922c-d279d2184d54",
+      "reason": "A2-281-F03_double_pago_live_item",
+      "detail": {
+        "note": "historical double pago; guard blocks 3rd; item marked sold",
+        "status": "pago",
+        "order_id": "22a6a975-d4ac-4fd7-8c45-40cd2d23a190",
+        "live_item_id": "0f12625d-b97b-4734-922c-d279d2184d54",
+        "amount_paid_cents": 1585
+      },
+      "mission": "282",
+      "created_at": "2026-11-22 18:26:25.237582+00:00"
+    },
+    {
+      "id": "957d2e09-a389-4bff-bf20-309bbd6c07a2",
+      "order_id": "3b3c40ca-58eb-46d3-911f-f32f411a107a",
+      "live_item_id": "0f12625d-b97b-4734-922c-d279d2184d54",
+      "reason": "A2-281-F03_double_pago_live_item",
+      "detail": {
+        "note": "historical double pago; guard blocks 3rd; item marked sold",
+        "status": "cancelado",
+        "order_id": "3b3c40ca-58eb-46d3-911f-f32f411a107a",
+        "live_item_id": "0f12625d-b97b-4734-922c-d279d2184d54",
+        "amount_paid_cents": null
+      },
+      "mission": "282",
+      "created_at": "2026-11-22 18:26:25.237582+00:00"
+    }
+  ],
+  "quarantine_ref_funcs": [],
+  "qty_cap_funcs": [
+    "batata_live_reservation_qty_cap"
+  ],
+  "cancel_reservation_funcs": [
+    {
+      "name": "batata_commerce_cancel_guaranteed_reservation",
+      "head": "CREATE OR REPLACE FUNCTION public.batata_commerce_cancel_guaranteed_reservation(p_request_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\ndeclare\n  v_req public.live_reservation_requests%rowtype;"
+    },
+    {
+      "name": "batata_buyer_cancel_cooldown_active",
+      "head": "CREATE OR REPLACE FUNCTION public.batata_buyer_cancel_cooldown_active(p_buyer_id uuid, p_seller_id uuid, p_window interval DEFAULT '24:00:00'::interval)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'public'\nAS $function"
+    }
+  ],
+  "auth_settings_keys": [
+    "disable_signup",
+    "external",
+    "mailer_autoconfirm",
+    "passkeys_enabled",
+    "phone_autoconfirm",
+    "saml_enabled",
+    "saml_private_key_next_configured",
+    "sms_provider"
+  ],
+  "auth_settings_external": {
+    "facebook": true,
+    "email": true,
+    "phone": true
+  },
+  "auth_settings_sensitive_present": [
+    "mailer_autoconfirm",
+    "disable_signup",
+    "external"
+  ],
+  "edge_send-sms": {
+    "status": 404,
+    "body": "{\"code\":\"NOT_FOUND\",\"message\":\"Requested function was not found\"}"
+  },
+  "edge_hook-sms": {
+    "status": 404,
+    "body": "{\"code\":\"NOT_FOUND\",\"message\":\"Requested function was not found\"}"
+  },
+  "edge_auth-hook": {
+    "status": 404,
+    "body": "{\"code\":\"NOT_FOUND\",\"message\":\"Requested function was not found\"}"
+  },
+  "edge_phone-hook": {
+    "status": 404,
+    "body": "{\"code\":\"NOT_FOUND\",\"message\":\"Requested function was not found\"}"
+  }
+}

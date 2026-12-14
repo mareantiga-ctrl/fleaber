@@ -1,0 +1,59 @@
+{
+  "where": "aws-1-eu-west-1.pooler.supabase.com:6543",
+  "stripe_webhook_events": {
+    "exists": true,
+    "cols": [
+      "stripe_event_id",
+      "event_type",
+      "livemode",
+      "received_at",
+      "processed_at",
+      "process_status",
+      "order_id",
+      "tip_id",
+      "payload_digest",
+      "error_message"
+    ],
+    "indexes": [
+      {
+        "name": "stripe_webhook_events_pkey",
+        "def": "CREATE UNIQUE INDEX stripe_webhook_events_pkey ON public.stripe_webhook_events USING btree (stripe_event_id)"
+      }
+    ],
+    "n": 252
+  },
+  "stripe_checkout_events": {
+    "exists": true,
+    "cols": [
+      "id",
+      "created_at",
+      "session_id",
+      "order_id",
+      "product_id",
+      "live_id",
+      "buyer_id",
+      "event",
+      "detail"
+    ],
+    "indexes": [
+      {
+        "name": "stripe_checkout_events_created_idx",
+        "def": "CREATE INDEX stripe_checkout_events_created_idx ON public.stripe_checkout_events USING btree (created_at DESC)"
+      },
+      {
+        "name": "stripe_checkout_events_pkey",
+        "def": "CREATE UNIQUE INDEX stripe_checkout_events_pkey ON public.stripe_checkout_events USING btree (id)"
+      },
+      {
+        "name": "stripe_checkout_events_session_idx",
+        "def": "CREATE INDEX stripe_checkout_events_session_idx ON public.stripe_checkout_events USING btree (session_id)"
+      }
+    ],
+    "n": 1577
+  },
+  "added_stripe_event_id_to_checkout_events": true,
+  "backfilled_from_detail": 0,
+  "checkout_has_col_now": true,
+  "unique_index": "CREATE UNIQUE INDEX stripe_checkout_events_stripe_event_id_uidx ON public.stripe_checkout_events USING btree (stripe_event_id) WHERE (NULLIF(TRIM(BOTH FROM stripe_event_id), ''::text) IS NOT NULL)",
+  "webhook_ledger_has_unique_event": true
+}

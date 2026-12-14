@@ -48,7 +48,7 @@ String mapAuthExceptionToPt(AuthException e, {required bool forSignUp}) {
           raw.contains('least') ||
           raw.contains('short') ||
           raw.contains('characters'))) {
-    return 'A palavra-passe é demasiado fraca. Usa pelo menos 6 caracteres.';
+    return 'A palavra-passe é demasiado fraca. Usa pelo menos 8 caracteres.';
   }
   if (raw.contains('invalid') && raw.contains('email')) {
     return 'O e-mail não é válido. Confirma e tenta outra vez.';

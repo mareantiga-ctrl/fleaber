@@ -151,12 +151,27 @@ Future<void> showBundleAcceptedCheckoutSheet({
                               ? 'Confirmar pagamento directo'
                               : 'Pagar com Seguro Fleaber'),
                       primaryLoading: processing,
-                      primaryEnabled: !processing,
+                      // LM-01088: Confirmar desactivado com morada incompleta
+                      // (exceto entrega em mão).
+                      primaryEnabled: !processing &&
+                          (selectedShipping != kBundleShippingCarrier ||
+                              addressComplete),
                       footerNote: isDirect
                           ? 'Pagamento directo não inclui a Protecção Fleaber. '
                               'Recomendamos o Seguro Fleaber para maior segurança.'
                           : 'Seguro Fleaber: 0,65 € + 5% sobre artigos e portes.',
                       onPrimary: () async {
+                        if (selectedShipping == kBundleShippingCarrier &&
+                            !addressComplete) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Completa a morada de entrega antes de confirmar.',
+                              ),
+                            ),
+                          );
+                          return;
+                        }
                         if (selectedShipping == kBundleShippingCarrier &&
                             deliveryMode == 'pickup' &&
                             pickupPoint == null) {

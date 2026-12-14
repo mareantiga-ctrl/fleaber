@@ -1296,10 +1296,16 @@ class _FleaHubLandingPageState extends State<FleaHubLandingPage> {
     }
 
     final title = live.title?.trim();
+    // LM-01260: hide generic create default on public cards.
+    final liveTitleForCard = (title != null &&
+            title.isNotEmpty &&
+            title.toLowerCase() != 'o meu direto')
+        ? title
+        : null;
 
     return HomeMuxLiveCard(
       sellerName: name,
-      liveTitle: (title != null && title.isNotEmpty) ? title : null,
+      liveTitle: liveTitleForCard,
       thumbnailUrl: thumbUrl,
       fallbackAvatarUrl: live.sellerPhotoUrl,
       // D17-F010: sem rating conhecido → esconder estrela (não mostrar «—»).

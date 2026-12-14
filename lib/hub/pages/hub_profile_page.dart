@@ -1251,10 +1251,16 @@ class _HubProfilePageState extends State<HubProfilePage> {
     final ratingLabel = _reviewStats.count > 0
         ? _reviewStats.average.toStringAsFixed(1)
         : '—';
+    // LM-01260: hide generic create default on public cards.
+    final liveTitleForCard = (title != null &&
+            title.isNotEmpty &&
+            title.toLowerCase() != 'o meu direto')
+        ? title
+        : null;
 
     return HomeMuxLiveCard(
       sellerName: name,
-      liveTitle: (title != null && title.isNotEmpty) ? title : null,
+      liveTitle: liveTitleForCard,
       thumbnailUrl: thumbUrl,
       fallbackAvatarUrl: live.sellerPhotoUrl ?? profile.photoUrl,
       ratingLabel: ratingLabel,

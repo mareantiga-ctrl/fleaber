@@ -557,12 +557,19 @@ class HomeLiveFeedGridState extends State<HomeLiveFeedGrid> {
                 : (absoluteIndex < feedCoverIds.length
                     ? feedCoverIds[absoluteIndex]
                     : LiveCoverCatalog.provisionalCoverId(liveId));
+            // LM-01260: default create title «O meu direto» is seller-centric;
+            // hide it on feed cards so other sellers don't look like «mine».
+            final rawTitle = item.live.title?.trim() ?? '';
+            final liveTitleForCard =
+                rawTitle.isEmpty || rawTitle.toLowerCase() == 'o meu direto'
+                    ? null
+                    : rawTitle;
             return HomeMuxLiveCard(
               key: ValueKey<String>(item.live.id ?? '$absoluteIndex'),
               width: cardWidth,
               sellerName:
                   valueOrDefault<String>(profile.fullName, 'Vendedor'),
-              liveTitle: item.live.title,
+              liveTitle: liveTitleForCard,
               coverId: coverId,
               thumbnailUrl: landscapeThumb
                   ? MuxUrls.landscapeThumbnail(

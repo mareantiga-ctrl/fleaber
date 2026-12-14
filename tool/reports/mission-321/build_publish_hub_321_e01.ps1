@@ -142,7 +142,7 @@ if (Test-Path (Join-Path $RepoDeploy 'hub.html')) {
   Copy-Item (Join-Path $RepoDeploy 'hub.html') (Join-Path $Stage 'hub.html') -Force
 }
 # F-A4-301-008: apex robots/sitemap/health (were 404 live — stage never shipped them).
-foreach ($apexStatic in @('robots.txt', 'sitemap.xml', 'health', 'health.json')) {
+foreach ($apexStatic in @('robots.txt', 'sitemap.xml', 'health', 'health.json', 'version', 'version.json')) {
   $src = Join-Path $RepoDeploy $apexStatic
   if (-not (Test-Path $src)) { throw "APEX_STATIC_MISSING $src" }
   Copy-Item $src (Join-Path $Stage $apexStatic) -Force
@@ -185,7 +185,7 @@ try {
     'fleahub', 'version.json', 'index.html', '.well-known',
     'Caddyfile.production.example',
     'stripe-success', 'stripe-cancel', 'diretos-web',
-    'robots.txt', 'sitemap.xml', 'health', 'health.json'
+    'robots.txt', 'sitemap.xml', 'health', 'health.json', 'version', 'version.json'
   )
   if (Test-Path 'hub.html') { $tarArgs += 'hub.html' }
   & tar -czf $Tar @tarArgs
@@ -226,7 +226,7 @@ if [ -d /tmp/ovh_stage_321_e01/.well-known ]; then
   sudo cp -r /tmp/ovh_stage_321_e01/.well-known/. /var/www/fleaber-pt/current/.well-known/
 fi
 # F-A4-301-008 apex static
-for f in robots.txt sitemap.xml health health.json; do
+for f in robots.txt sitemap.xml health health.json version version.json; do
   if [ -f /tmp/ovh_stage_321_e01/$f ]; then
     sudo cp /tmp/ovh_stage_321_e01/$f /var/www/fleaber-pt/current/$f
     echo "APEX_STATIC_COPIED $f"

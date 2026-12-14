@@ -1149,22 +1149,31 @@ class _HomePageWidgetState extends State<HomePageWidget>
           title: Row(
             mainAxisSize: MainAxisSize.max,
             children: [
-              Text(
-                'Fleaber',
-                style: FlutterFlowTheme.of(context).headlineMedium.override(
-                      font: GoogleFonts.readexPro(
-                        fontWeight: FontWeight.bold,
-                        fontStyle: FlutterFlowTheme.of(context)
-                            .headlineMedium
-                            .fontStyle,
-                      ),
-                      color: Color(0xFF007782),
-                      fontSize: 24.0,
-                      letterSpacing: 0.0,
-                      fontWeight: FontWeight.bold,
-                      fontStyle:
-                          FlutterFlowTheme.of(context).headlineMedium.fontStyle,
-                    ),
+              // LM-01301 / LM-01262: keep brand + bell as separate a11y nodes
+              // (avoid TalkBack merging «Fleaber / Notificações» into one string).
+              Semantics(
+                header: true,
+                label: 'Fleaber',
+                child: ExcludeSemantics(
+                  child: Text(
+                    'Fleaber',
+                    style: FlutterFlowTheme.of(context).headlineMedium.override(
+                          font: GoogleFonts.readexPro(
+                            fontWeight: FontWeight.bold,
+                            fontStyle: FlutterFlowTheme.of(context)
+                                .headlineMedium
+                                .fontStyle,
+                          ),
+                          color: Color(0xFF007782),
+                          fontSize: 24.0,
+                          letterSpacing: 0.0,
+                          fontWeight: FontWeight.bold,
+                          fontStyle: FlutterFlowTheme.of(context)
+                              .headlineMedium
+                              .fontStyle,
+                        ),
+                  ),
+                ),
               ),
               const Spacer(),
               Row(
@@ -1194,7 +1203,9 @@ class _HomePageWidgetState extends State<HomePageWidget>
                           }
                       return Semantics(
                         button: true,
+                        identifier: 'home_notifications_bell',
                         label: 'Notificações',
+                        excludeSemantics: true,
                         child: Stack(
                           clipBehavior: Clip.none,
                           children: [

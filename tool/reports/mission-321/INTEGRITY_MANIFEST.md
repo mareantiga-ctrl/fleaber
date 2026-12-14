@@ -1,16 +1,14 @@
-﻿# INTEGRITY MANIFEST — Mission 321-C1-E01.1 (auth EXECUTE + CORS)
+﻿# INTEGRITY MANIFEST — Mission 321-C1-E01.1 (needs_triage / UX sweep)
 
 | Campo | Valor |
 |---|---|
-| Branch tip | `6cc3927b` |
-| Hub tip | `bae10cbf` (unchanged) |
+| Branch tip | (post-commit this round) |
+| Hub tip | `bae10cbf` (Hub UX 01260 in tree — **rebake pending** for live Hub) |
 | Hub fleaber_build | `3210-c1-e01-post-e373-20261214_110259` |
-| APK 3210 SHA256 | `A0CF7054AA96DCCC7094AD36A9787F0E93ADC42B15D1D7D30432DCDFE167B5FE` |
-| ZIP | (this round — `00-fleahub-zips/321-C1-E01.1-auth-cors-*`) |
-| Devices | TCL + Redmi · freed (prior install) |
+| APK 3210 SHA256 | `A0CF7054…` (a11y/password/title need **rebake** for phones) |
+| ZIP | (this round — `00-fleahub-zips/321-C1-E01.1-ux-sweep-*`) |
+| Apex | `/version` JSON published; `/health` OK · Caddy example updated (reload later for Content-Type) |
 | Flags | Stripe TEST · DPD OFF · PROD · NO-GO |
-| BD | Auth EXECUTE risk-rank revoke applied PROD (101); SECDEF public=491 · anon_exec=27 · auth_exec=220 |
-| Edge | 16 functions redeployed with CORS allowlist (`_shared/cors.ts`) via CredMan safe script |
+| Honest remainder | open_c1 **66** · owner_defer **20** · claimed ~**62** — `provas/honest_remainder_sweep_321.json` |
 | PASS FIRME | Owner/C3 only |
-| C3 handoff | **blocked** — POR_REPARAR not exhausted |
-| Honest remainder | `E373_REMAINING_AFTER_321.md` |
+| C3 handoff | **blocked** — open_c1 not exhausted |

@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Rebuild honest E373 remainder after Mission 321 FIXED_CODE claims."""
+from __future__ import annotations
+
+import csv
+import json
+import re
+from pathlib import Path
+
+ROOT = Path(r"C:\Users\Casa\Desktop\Fleaber\fleaber")
+CSV = ROOT / "tool/reports/mission-321/_e373_extract/E373/FAIL_POR_REPARAR_LM.csv"
+IDS = ROOT / "tool/reports/mission-321/IDS_REPARADOS_321_C1_E01.md"
+CLS = ROOT / "tool/reports/mission-321/E373_LM_CLASSIFICATION_321.json"
+OUT = ROOT / "tool/reports/mission-321/provas/honest_remainder_sweep_321.json"
+
+ids_text = IDS.read_text(encoding="utf-8")
+claimed = set(re.findall(r"LM-\d+", ids_text))
+# Aliases like «LM-01226 / 01241 / 01243 / 01375»
+for m in re.finditer(r"LM-(\d+)((?:\s*/\s*\d+)+)", ids_text):
+    claimed.add(f"LM-{int(m.group(1)):05d}")
+    for n in re.findall(r"/(\d+)", m.group(2)):
+        claimed.add(f"LM-{int(n):05d}")
+
+# Extra FIXED_CODE proved this tip / prior live (not always LM-prefixed in IDS)
+EXTRA_FIXED = {
+    "LM-00899",  # /g/pay live 200
+    "LM-00933",  # stripe bridges + /g/pay live
+    "LM-00935",  # apex / live 200
+    "LM-00936",  # robots/sitemap/health live 200
+    "LM-00976",  # legal index — OWN/legal FIXED_CODE
+    "LM-00977",  # cookie banner — OWN FIXED_CODE
+    "LM-01241",
+    "LM-01243",
+    "LM-01375",
+    "LM-01421",  # /version JSON live this tip
+    "LM-01301",  # a11y Semantics split (code; APK bake later)
+    "LM-01262",  # same bell a11y
+    "LM-01260",  # hide «O meu direto» on public cards
+    "LM-00985",  # /diretos-web bridge published
+    "LM-01600",  # OWN msg list sort on cancel
+    "LM-01355",  # password client min 8
+}
+claimed |= EXTRA_FIXED
+
+OWNER_DEFER = {
+    "LM-00683": "Owner Stripe TEST cancel→expire→resume",
+    "LM-00684": "Owner Stripe TEST cancel→expire→resume",
+    "LM-00719": "Owner Stripe TEST cancel→expire→resume",
+    "LM-01381": "Platform publishable anon JWT (long-lived) — Owner/platform",
+    "LM-01324": "Owner-assist finance heal historical orphan pago",
+    "LM-01221": "Same as LM-01324 orphan population",
+    "LM-01565": "AASA TEAMID — Owner iOS Team ID / pre-launch",
+    "LM-00706": "DPD OFF / NO-GO flags",
+}
+
+# Only real DPD label/create/carrier-ops Owner-defer (not every logistics title)
+DPD_OWNER = re.compile(
+    r"etiqueta|label create|Gerar etiqueta|DPD legacy|carrier charge|peso DPD|shipping delta|quote claimed|Twin order|Combo peso|oversell key|Hand delivery / off-platform|substring mao|Classificação «entrega em mão»|fixture apagada",
+    re.I,
+)
+
+cls = json.loads(CLS.read_text(encoding="utf-8"))
+bucket_of = {}
+for bucket, items in (cls.get("groups") or {}).items():
+    for it in items:
+        bucket_of[it.get("id")] = bucket
+
+rows = list(csv.DictReader(CSV.open(encoding="utf-8")))
+still = []
+for r in rows:
+    lid = ""
+    for k, v in r.items():
+        if "lm_seq" in k.lower() and str(v).startswith("LM-"):
+            lid = str(v).strip()
+            break
+    if not lid:
+        continue
+    title = (r.get("descricao") or r.get("funcionalidade") or "")[:200]
+    modulo = r.get("modulo") or ""
+    if lid in claimed and lid not in OWNER_DEFER:
+        continue
+    reason = None
+    status = "open_c1"
+    if lid in OWNER_DEFER:
+        status = "owner_defer"
+        reason = OWNER_DEFER[lid]
+    elif DPD_OWNER.search(title) or (
+        "logística/DPD" in modulo and DPD_OWNER.search(title + " " + modulo)
+    ):
+        status = "owner_defer"
+        reason = "DPD OFF / NO-GO (label/carrier/ops)"
+    # owner_assist_retest that are PASS revalidation only
+    elif bucket_of.get(lid) == "owner_assist_retest" and "PASS_ATUAL" in title:
+        status = "owner_assist_retest"
+        reason = "Owner/C3 PASS FIRME retest — code already claimed elsewhere or historical PASS"
+    still.append(
+        {
+            "id": lid,
+            "modulo": modulo,
+            "title": title[:160],
+            "bucket": bucket_of.get(lid),
+            "status": status,
+            "reason": reason,
+        }
+    )
+
+for lid, reason in OWNER_DEFER.items():
+    if not any(x["id"] == lid for x in still):
+        still.append(
+            {
+                "id": lid,
+                "modulo": "",
+                "title": "",
+                "bucket": bucket_of.get(lid),
+                "status": "owner_defer",
+                "reason": reason,
+            }
+        )
+
+open_c1 = [x for x in still if x["status"] == "open_c1"]
+owner_def = [x for x in still if x["status"] == "owner_defer"]
+owner_retest = [x for x in still if x["status"] == "owner_assist_retest"]
+
+out = {
+    "csv_total": len(rows),
+    "ids_claimed_count": len(claimed),
+    "open_c1_count": len(open_c1),
+    "owner_defer_count": len(owner_def),
+    "owner_assist_retest_count": len(owner_retest),
+    "open_c1": sorted(open_c1, key=lambda x: x["id"]),
+    "owner_defer": sorted(owner_def, key=lambda x: x["id"]),
+    "owner_assist_retest": sorted(owner_retest, key=lambda x: x["id"]),
+    "extra_fixed_this_sweep": sorted(EXTRA_FIXED),
+}
+OUT.write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
+print(
+    json.dumps(
+        {
+            "csv_total": out["csv_total"],
+            "claimed": out["ids_claimed_count"],
+            "open_c1": out["open_c1_count"],
+            "owner_defer": out["owner_defer_count"],
+            "owner_assist_retest": out["owner_assist_retest_count"],
+            "open_ids": [x["id"] for x in out["open_c1"]],
+            "owner_defer_ids": [x["id"] for x in out["owner_defer"]],
+        },
+        indent=2,
+        ensure_ascii=False,
+    )
+)

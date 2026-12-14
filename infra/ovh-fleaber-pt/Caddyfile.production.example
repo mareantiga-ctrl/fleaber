@@ -52,6 +52,12 @@ fleaber.pt, www.fleaber.pt {
 		header Content-Type application/json
 		file_server
 	}
+	# LM-01421 — /version must not SPA soft-404; serve same JSON as version.json
+	handle /version {
+		header Content-Type application/json
+		rewrite * /version.json
+		file_server
+	}
 	handle /manifest.json {
 		header Content-Type application/json
 		file_server

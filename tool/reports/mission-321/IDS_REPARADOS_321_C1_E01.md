@@ -67,6 +67,12 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 | LM-00798 commission vs protection | Liquidate prefers `attempt.protection_fee_cents` — migration applied PROD (`commission_liquidate_apply_321.json`); historical once-recorded not rewritten |
 | LM-01376 / LM-01530 / LM-01343 auth EXECUTE | Risk-rank REVOKE 101 (96 trigger + service money/ops); auth SECDEF EXECUTE 321→220; anon 27; `batata_is_admin` kept — `auth_execute_revoke_apply_321.json` |
 | LM-01462 CORS `*` | Allowlist via `buildCorsHeaders`; foreign Origin ≠ `*`; 16 Edges redeployed PROD; live OPTIONS `cors_live_321.json`. Residual `*` = ops/webhook/cron only |
+| LM-01421 /version | Apex `/version` JSON live (published `version` file); Caddyfile example handle for Content-Type — `apex_version_health_321.json` |
+| LM-00899 / 00935 / 00936 / 00933 | Apex `/`, robots, sitemap, health, `/g/pay` live 200 (probe) |
+| LM-01301 / 01262 a11y Home | Separate Semantics header «Fleaber» vs button «Notificações» + `home_notifications_bell` |
+| LM-01260 «O meu direto» | Hide default create title on public live cards (Home + Hub landing/profile) |
+| LM-01355 password min | Client min **8** chars (registo / nova senha / conta / auth copy) |
+| LM-00985 / 01600 | diretos-web bridge + msg-list sort (OWN) already shipped |
 
 ## Stripe / BD higiene
 

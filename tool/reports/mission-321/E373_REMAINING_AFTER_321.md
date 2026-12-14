@@ -1,52 +1,53 @@
-# E373 remaining after Mission 321 C1 (honest — updated 2026-12-14 ~12:45 Europe/Lisbon)
+# E373 remaining after Mission 321 C1 (honest — updated 2026-12-14 ~12:50 Europe/Lisbon)
 
-- Source CSV inventory: **147** POR_REPARAR rows (unchanged until C3 remap)
-- OWNs: **19/19** FIXED_CODE-claimed (≠ PASS FIRME)
-- Dinheiro + auth EXECUTE + CORS clusters FIXED_CODE this afternoon; **still not C3-ready**
+Source CSV: **147** POR_REPARAR rows (unchanged until C3 remap).
 
-## Gate
+After FIXED_CODE claims + Owner-defer (see `provas/honest_remainder_sweep_321.json`):
 
-- **NO-GO** · Stripe TEST · DPD OFF · PROD
-- **Do not hand to C3** until E373 POR_REPARAR code work exhausted (Owner-deferred exceptions only)
-- PASS FIRME still Owner/C3 · `goal_complete=false`
+| Bucket | Count |
+|---|---:|
+| FIXED_CODE claimed (LM ids) | ~62 |
+| **open_c1** (still executable / triage) | **~66** |
+| owner_defer | **20** |
+| owner_assist_retest (PASS reval) | **2** |
 
-## FIXED_CODE this tip (auth EXECUTE + CORS)
+**NO-GO · not C3-ready · `goal_complete=false`**
 
-| ID | Proof |
-|---|---|
-| LM-01376 / LM-01530 / LM-01343 | SECDEF inventory; REVOKE 101 auth EXECUTE (96 triggers + service money/ops); auth 321→220; anon stays 27; `batata_is_admin` kept (`auth_execute_revoke_apply_321.json`) |
-| LM-01462 CORS | Shared allowlist; foreign Origin → `https://fleaber.pt` (not `*`); 16 Edges redeployed; live OPTIONS probe (`cors_live_321.json`). Residual `*` only on ops/cron/webhook/harness (non-browser) |
-
-## Prior FIXED_CODE (Dinheiro tip — still holds)
-
-01249 tip · 01052/01350/01235 settle refund · 01057 notes · 01244 probe 404 · 01325 · 01218 QA PIs · 00798 commission · 01556 · 01461 · …
-
-## Owner-deferred / Owner-assist
+## Owner-defer only (this tip rule)
 
 | ID | Why |
 |---|---|
-| DPD real labels | DPD OFF / NO-GO |
-| LM-01324 orphan pago | Finance heal Owner-assist |
-| LM-00683/684/719 expire-resume | Owner Stripe TEST cycle |
-| LM-01381 anon JWT | Platform publishable key |
-| LM-00798 historical commission rows | once-recorded not rewritten |
-| PASS FIRME | Owner/C3 |
+| LM-00683 / 00684 / 00719 | Owner Stripe TEST cancel→expire→resume |
+| LM-01381 | Platform publishable anon JWT |
+| LM-01324 / 01221 | Finance orphan heal Owner-assist |
+| LM-01565 | AASA TEAMID — Owner iOS |
+| DPD label/carrier cluster (00706, 00748, 01056, 01090, 01112, 01119, 01205, 01240, 01332, 01397, 01398, 01404, 01538, …) | DPD OFF / NO-GO |
 
-## Still open for C1 executable (honest)
+## FIXED_CODE this sweep (UX / host)
 
-### UX / other / needs_triage
+| ID | Proof |
+|---|---|
+| LM-01421 | `/version` JSON live (OVH file `version`); `/health` + `/version.json` OK — `apex_version_health_321.json` |
+| LM-00899 / 00935 / 00936 / 00933 | Apex `/`, robots, sitemap, health, `/g/pay` live 200 |
+| LM-00976 / 00977 | Legal + cookie OWN already FIXED_CODE |
+| LM-01241 / 01243 / 01375 | Edge JWT inventory gated (prior) |
+| LM-01301 / 01262 | Home a11y: separate Semantics Fleaber vs Notificações (+ identifier) |
+| LM-01260 | Hide default title «O meu direto» on public live cards (app + Hub) |
+| LM-01355 | Password client min **8** (registo / nova senha / conta) |
+| LM-00985 / 01600 | diretos-web bridge + msg-list sort OWN |
 
-- LM-01301 a11y polish
-- LM-01421 health/version HOST (if still)
-- Filter/legal OWNs — retest Owner
-- Remaining needs_triage outside closed clusters (see `E373_LM_CLASSIFICATION_321.json`)
+## Still open_c1 (honest — sample; full list in JSON)
 
-### CORS residual (documented, not client CSRF)
+Checkout/stock: 00954, 01109, 01230, 01232, 01339, 01402, 01552…  
+Security/hygiene: 01237, 01248, 01330, 01349, 01382, 01469…  
+Money residual: 01351…  
+UX/other: 01279, 01355 done, 01517…, 01608, 01618…
 
-Ops/webhook/cron still hardcode `*` without shared helper: `stripe-webhook*`, `notify-dispatch`, `order-shipping-deadline-tick`, `dpd-*-sync/qa/oauth`, `ops-env-audit`, `livekit-egress-cleanup`, denylisted harness. Not browser user-facing.
+Full: `tool/reports/mission-321/provas/honest_remainder_sweep_321.json` → `open_c1`.
 
-## Next C1 executable
+## Next C1
 
-1. Sweep remaining needs_triage / FAIL_ATUAL outside closed clusters
-2. UX residuals if code-fixable without Owner
-3. Keep ZIP/IDS honest — **no C3 handoff**
+1. Continue open_c1 code fixes (checkout bind FK, password server align if needed, JWT hygiene in reports, historical pago signals)
+2. Hub rebake when batching UX (01260 Hub already in tree — needs publish for live Hub)
+3. APK bake for Home a11y + password + live title
+4. **No C3** until open_c1 exhausted or Owner-deferred

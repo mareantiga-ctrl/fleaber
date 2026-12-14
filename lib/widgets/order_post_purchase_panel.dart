@@ -54,7 +54,7 @@ class _OrderPostPurchasePanelState extends State<OrderPostPurchasePanel> {
           .select('enabled')
           .eq('key', 'dpd_create_enabled')
           .maybeSingle();
-      final enabled = row is Map && row['enabled'] == true;
+      final enabled = row != null && row['enabled'] == true;
       if (!mounted) return;
       setState(() => _dpdCreateDisabled = !enabled);
     } catch (_) {

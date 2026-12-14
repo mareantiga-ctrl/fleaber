@@ -1,7 +1,7 @@
 ﻿# INTEGRITY MANIFEST — Mission 321-C1-E01 (pré-publicação / bake tip `43b19f09`)
 
-**Momento:** pós-bake Hub+APK · standby Owner  
-**Data:** 2026-12-14 ~13:40 Europe/Lisbon  
+**Momento:** pós-bake Hub+APK + Hub UX shots · standby Owner  
+**Data:** 2026-12-14 ~14:05 Europe/Lisbon  
 **Autor:** C1
 
 ## Baseline
@@ -42,6 +42,10 @@ Stripe TEST · DPD comercial OFF · ship_by OFF · **NO-GO**
 
 See `OWNER_DEFER_LIST_321.md` (39 defer + 2 assist_retest).
 
+## Post-bake Hub UX
+
+`provas/ux_hub_postbake_321/` — LIVE tip `43b19f09` (home / marketplace+Filtros / filtros sheet / legal SPA). ≠ PASS FIRME.
+
 ## ZIP
 
-`00-fleahub-zips/321-C1-E01.1-bake-standby-*`
+`00-fleahub-zips/321-C1-E01.1-postbake-ux-standby-20261214_140406.zip` · SHA256 `0B07EC6802B137817EC4E7DF05D77F12B5FEF2CA3DFD6B648F59F181CA3483A6`

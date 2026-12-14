@@ -9,7 +9,7 @@ Generated: 2026-12-14 ~13:40 Europe/Lisbon
 | Artefact | Result |
 |---|---|
 | stripe-webhook | **repo == PROD** (1674 lines; all 21 markers) — no deploy |
-| refund-order | **PROD ahead** (631 vs 618) — **held** (308.2 drift; do not overwrite) |
+| refund-order | **repo == PROD** (synced from PROD; was 618→631) — no deploy |
 | Hub | Published `3210-c1-e01-post-e373-20261214_133220` · git_sha `43b19f09` · LIVE_STAMP_OK |
 | APK 3210 | SHA256 `EF8CCFD89B89371A3E0FC4DEF71021B1BFA2F1E827B1973678696FB32CDB9400` · installed TCL `JRK7AINR9DIJEQ8P` + Redmi `a698f0de` · **phones freed** |
 
@@ -99,4 +99,8 @@ Grouped for reading. Full JSON: `provas/honest_remainder_sweep_321.json`.
 - **No C3 handoff**
 - **goal_complete=false** until Owner ack
 - **PASS FIRME** only Owner/C3
-- refund-order local tree stays behind PROD (do not deploy)
+- stripe-webhook + refund-order: **repo == PROD** (synced; no further deploy this standby)
+
+## Post-bake Hub UX (tip 43b19f09 LIVE)
+
+Evidence: `provas/ux_hub_postbake_321/` (home / marketplace+Filtros / filtros sheet / legal SPA privacy·terms·cookies·deletion). **≠ PASS FIRME.**

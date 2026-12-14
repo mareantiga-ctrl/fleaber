@@ -1,6 +1,6 @@
-# Handoff Owner / C3 — 321-C1-E01
+﻿# Handoff Owner / C3 — 321-C1-E01
 
-C1 FIXED_CODE está baked. **Não declarar PASS** sem prova UI+BD. Redmi USB offline nesta sessão.
+C1 FIXED_CODE está baked. **Não declarar PASS** sem prova UI+BD. Redmi a698 installed 3210 (2026-12-14).
 
 ## Builds
 
@@ -9,7 +9,7 @@ C1 FIXED_CODE está baked. **Não declarar PASS** sem prova UI+BD. Redmi USB off
 | Hub stamp | `321-C1-E01` |
 | tip | `92f992ec` (docs head may be `9953c123`) |
 | fleaber_build | `3210-c1-e01-post-e373-20261214_091108` |
-| APK 3210 SHA256 | `FBEF0E627F8FD47D259BCB6D48B6FC7DE48B71AB7D8578DB974AA051DCB3DF31` |
+| APK 3210 SHA256 | `FBEF0E627F8FD47D259BCB6D48B6FC7DE48B71AB7D8578DB974AA051DCB3DF31` · TCL+Redmi |
 | ZIP | `00-fleahub-zips/321-C1-E01.zip` |
 | ZIP SHA256 | `454876EE7473F76B85E1552D86D322837907EADD1166D9E500EE5E1AAF9E0234` |
 | PR | https://github.com/mareantiga-ctrl/fleaber/pull/83 |
@@ -24,7 +24,7 @@ C1 FIXED_CODE está baked. **Não declarar PASS** sem prova UI+BD. Redmi USB off
 6. **Search Hub** — card com product_id → PDP (não GRAVADO).
 7. **Legal + cookies** — footer legal público; banner cookies; anónimo sem shell Conta.
 8. **Notif Encomendas** — sino → lista Encomendas.
-9. **Redmi** — instalar APK 3210 (SHA acima) quando USB online.
+9. **Redmi** — APK 3210 instalado (a698) · ambos libertados (force-stop+HOME).
 
 ## Já validado autónomo (não pedir de novo)
 
@@ -39,3 +39,4 @@ C1 FIXED_CODE está baked. **Não declarar PASS** sem prova UI+BD. Redmi USB off
 ## Gate
 
 NO-GO · Stripe TEST · DPD comercial OFF · PROD only · C2/C3 standby até Owner pedir C3.
+

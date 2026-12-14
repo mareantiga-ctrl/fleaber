@@ -1,10 +1,10 @@
-﻿# Checkpoint — 321-C1-E01 (C1) version.json no-BOM
+﻿# Checkpoint — 321-C1-E01 (C1) APK both phones
 
-**UTC:** 2026-12-14T09:22:00Z · Europe/Lisbon
-**Tip:** 00c52f4511bfb61665a209fe037a3e304037782c
-**Hub:** fleaber_build 3210-c1-e01-post-e373-20261214_091959 · LIVE_STAMP_OK (UTF-8 no BOM)
-**APK:** SHA256 FBEF0E627F8FD47D259BCB6D48B6FC7DE48B71AB7D8578DB974AA051DCB3DF31 · TCL · Redmi offline
-**NO-GO**
+**UTC:** 2026-12-14T09:27:00Z · Europe/Lisbon
+**Tip:** 3c880c4f43a500e171f1f3defa2cab5efe5487b0 (docs may advance)
+**Hub:** tip 00c52f45 · fleaber_build 3210-c1-e01-post-e373-20261214_091959 · LIVE_STAMP_OK
+**APK:** SHA256 FBEF0E627F8FD47D259BCB6D48B6FC7DE48B71AB7D8578DB974AA051DCB3DF31 · TCL OK · Redmi a698 OK · both freed
+**NO-GO** · Stripe TEST · DPD OFF
 
-## Handoff
-OWNER_C3_HANDOFF_321_C1_E01.md · IDS_REPARADOS_321_C1_E01.md
+## Pending Owner/C3
+PASS FIRME UX retests only (handoff package 1–8). Install USB done.

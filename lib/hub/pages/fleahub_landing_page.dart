@@ -14,6 +14,7 @@ import '/utils/live_embed_host.dart';
 import '/utils/live_reservation_queue_service.dart';
 import '/utils/mux_urls.dart';
 import '/widgets/batata_cached_image.dart';
+import '/widgets/fleaber_primary_button.dart';
 import '/widgets/home_mux_live_card.dart';
 import '/widgets/marketplace_product_card.dart';
 import '/favorites_util.dart';
@@ -63,6 +64,10 @@ class _FleaHubLandingPageState extends State<FleaHubLandingPage> {
   final Set<String> _favoriteProductIds = {};
   final Set<String> _togglingFavorites = {};
   final Map<String, int> _favoriteCounts = {};
+  // LM-00806 / LM-00906 — Hub marketplace filter sheet (Owner: implement).
+  String? _filterCategory;
+  String? _filterState;
+  double? _filterPriceMax;
 
   @override
   void initState() {
@@ -825,20 +830,35 @@ class _FleaHubLandingPageState extends State<FleaHubLandingPage> {
         ]);
 
       case _ExploreTab.marketplace:
-        final products = feed.marketplaceProducts;
+        final allProducts = feed.marketplaceProducts;
+        final products = _applyMarketplaceFilters(allProducts);
         final hubs = feed.publishedHubs;
-        if (products.isEmpty && hubs.isEmpty) {
+        if (allProducts.isEmpty && hubs.isEmpty) {
           return _empty('Ainda sem artigos no Marketplace.');
         }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _marketplaceFilterBar(allProducts),
             if (products.isNotEmpty)
               _marketplaceCardWrap([
                 for (final p in products) _marketplaceProductCard(context, p),
-              ]),
+              ])
+            else if (allProducts.isNotEmpty)
+              _empty(
+                'Nenhum artigo com estes filtros.',
+                action: TextButton(
+                  onPressed: () => setState(() {
+                    _filterCategory = null;
+                    _filterState = null;
+                    _filterPriceMax = null;
+                  }),
+                  child: const Text('Limpar filtros'),
+                ),
+              ),
             if (hubs.isNotEmpty) ...[
-              if (products.isNotEmpty) const SizedBox(height: 20),
+              if (products.isNotEmpty || allProducts.isNotEmpty)
+                const SizedBox(height: 20),
               Text(
                 'Lojas FleaHub',
                 style: GoogleFonts.inter(
@@ -855,6 +875,222 @@ class _FleaHubLandingPageState extends State<FleaHubLandingPage> {
           ],
         );
     }
+  }
+
+  List<HubProduct> _applyMarketplaceFilters(List<HubProduct> source) {
+    return source.where((p) {
+      final cat = (p.category ?? '').trim();
+      if (_filterCategory != null &&
+          _filterCategory!.isNotEmpty &&
+          cat.toLowerCase() != _filterCategory!.toLowerCase()) {
+        return false;
+      }
+      final st = (p.state ?? '').trim();
+      if (_filterState != null &&
+          _filterState!.isNotEmpty &&
+          st.toLowerCase() != _filterState!.toLowerCase()) {
+        return false;
+      }
+      if (_filterPriceMax != null &&
+          p.price != null &&
+          p.price! > _filterPriceMax!) {
+        return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  bool get _hasMarketplaceFilters =>
+      (_filterCategory ?? '').isNotEmpty ||
+      (_filterState ?? '').isNotEmpty ||
+      _filterPriceMax != null;
+
+  Widget _marketplaceFilterBar(List<HubProduct> products) {
+    final cats = <String>{};
+    final states = <String>{};
+    for (final p in products) {
+      final c = (p.category ?? '').trim();
+      if (c.isNotEmpty) cats.add(c);
+      final s = (p.state ?? '').trim();
+      if (s.isNotEmpty) states.add(s);
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          OutlinedButton.icon(
+            onPressed: () => _openMarketplaceFilterSheet(
+              categories: cats.toList()..sort(),
+              states: states.toList()..sort(),
+            ),
+            icon: const Icon(Icons.tune_rounded, size: 18),
+            label: Text(
+              _hasMarketplaceFilters ? 'Filtros activos' : 'Filtros',
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: FleaberColors.teal,
+              side: const BorderSide(color: FleaberColors.teal),
+              visualDensity: VisualDensity.compact,
+            ),
+          ),
+          if (_hasMarketplaceFilters) ...[
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: () => setState(() {
+                _filterCategory = null;
+                _filterState = null;
+                _filterPriceMax = null;
+              }),
+              child: const Text('Limpar'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openMarketplaceFilterSheet({
+    required List<String> categories,
+    required List<String> states,
+  }) async {
+    var cat = _filterCategory;
+    var st = _filterState;
+    var maxP = _filterPriceMax;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: FleaberColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setLocal) {
+            Widget chipRow({
+              required String label,
+              required List<String> values,
+              required String? selected,
+              required ValueChanged<String?> onPick,
+            }) {
+              if (values.isEmpty) return const SizedBox.shrink();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: GoogleFonts.inter(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Todos'),
+                        selected: selected == null || selected.isEmpty,
+                        onSelected: (_) => setLocal(() => onPick(null)),
+                      ),
+                      for (final v in values)
+                        ChoiceChip(
+                          label: Text(v),
+                          selected: selected?.toLowerCase() == v.toLowerCase(),
+                          onSelected: (_) => setLocal(() => onPick(v)),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                ],
+              );
+            }
+
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  12,
+                  20,
+                  16 + MediaQuery.paddingOf(ctx).bottom,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 44,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: FleaberColors.alternate,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Filtrar Marketplace',
+                      style: GoogleFonts.inter(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 18,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    chipRow(
+                      label: 'Categoria',
+                      values: categories,
+                      selected: cat,
+                      onPick: (v) => cat = v,
+                    ),
+                    chipRow(
+                      label: 'Estado',
+                      values: states,
+                      selected: st,
+                      onPick: (v) => st = v,
+                    ),
+                    Text(
+                      'Preço máximo',
+                      style: GoogleFonts.inter(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final euro in <double?>[null, 10, 25, 50, 100])
+                          ChoiceChip(
+                            label: Text(
+                              euro == null ? 'Qualquer' : 'Até ${euro.toInt()} €',
+                            ),
+                            selected: maxP == euro,
+                            onSelected: (_) => setLocal(() => maxP = euro),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    FleaberPrimaryButton(
+                      label: 'Aplicar filtros',
+                      onPressed: () {
+                        setState(() {
+                          _filterCategory = cat;
+                          _filterState = st;
+                          _filterPriceMax = maxP;
+                        });
+                        Navigator.of(ctx).pop();
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   Widget _searchResults(BuildContext context, HubSearchResult result) {
@@ -903,7 +1139,15 @@ class _FleaHubLandingPageState extends State<FleaHubLandingPage> {
           ),
           const SizedBox(height: 8),
           _responsiveCardWrap(
-            result.items.map((i) => _itemSearchCard(context, i)).toList(),
+            result.items
+                .map(
+                  (i) => _itemSearchCard(
+                    context,
+                    i,
+                    marketplaceMatches: result.products,
+                  ),
+                )
+                .toList(),
           ),
         ],
         if (result.endedItems.isNotEmpty) ...[
@@ -918,7 +1162,15 @@ class _FleaHubLandingPageState extends State<FleaHubLandingPage> {
           ),
           const SizedBox(height: 8),
           _responsiveCardWrap(
-            result.endedItems.map((i) => _itemSearchCard(context, i)).toList(),
+            result.endedItems
+                .map(
+                  (i) => _itemSearchCard(
+                    context,
+                    i,
+                    marketplaceMatches: result.products,
+                  ),
+                )
+                .toList(),
           ),
         ],
       ],
@@ -1104,7 +1356,11 @@ class _FleaHubLandingPageState extends State<FleaHubLandingPage> {
     );
   }
 
-  Widget _itemSearchCard(BuildContext context, HubLiveItem item) {
+  Widget _itemSearchCard(
+    BuildContext context,
+    HubLiveItem item, {
+    List<HubProduct> marketplaceMatches = const [],
+  }) {
     final handle = item.sellerHandle.trim();
     final title = (item.title?.trim().isNotEmpty == true)
         ? item.title!.trim()
@@ -1113,17 +1369,38 @@ class _FleaHubLandingPageState extends State<FleaHubLandingPage> {
             : 'Artigo');
     final price = item.price;
     final priceLabel = price == null ? null : formatEuros(price);
+    // OWN-E86-SEARCH-CARD-OPENS-GRAVADO / LM-01183+01255:
+    // prefer PDP when the live item is linked to a marketplace product.
+    var pdpId = item.effectiveProductId;
+    if (pdpId.isEmpty) {
+      final ref = (item.refCode ?? '').trim().toLowerCase();
+      final t = title.toLowerCase();
+      for (final p in marketplaceMatches) {
+        final pref = (p.refCode ?? '').trim().toLowerCase();
+        final ptitle = p.title.trim().toLowerCase();
+        if ((ref.isNotEmpty && pref == ref) ||
+            (t.isNotEmpty && ptitle == t)) {
+          pdpId = p.id.trim();
+          break;
+        }
+      }
+    }
 
     return Material(
       color: Colors.transparent,
       borderRadius: BorderRadius.circular(FleaberRadius.lg),
       child: InkWell(
         borderRadius: BorderRadius.circular(FleaberRadius.lg),
-        onTap: handle.isEmpty
-            ? null
-            : () => context.push(
-                  HubRoutePaths.liveFor(handle, liveId: item.liveId),
-                ),
+        onTap: () {
+          if (pdpId.isNotEmpty) {
+            context.push('/productDetails?product_id=$pdpId');
+            return;
+          }
+          if (handle.isEmpty) return;
+          context.push(
+            HubRoutePaths.liveFor(handle, liveId: item.liveId),
+          );
+        },
         child: ClipRRect(
           borderRadius: BorderRadius.circular(FleaberRadius.lg),
           child: Stack(

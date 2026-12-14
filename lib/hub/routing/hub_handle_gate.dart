@@ -54,6 +54,19 @@ class _HubHandleGateState extends State<HubHandleGate> {
 
   Future<HubHandleResolveResult> _resolve() async {
     final handle = widget.rawHandle.trim();
+    // Mission 321 / LM-00985: reserved app routes must not render Hub 404/home.
+    final reserved = handle.trim().toLowerCase();
+    if (reserved == 'diretos-web' || reserved == 'diretosweb') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        context.go('/diretos-web');
+      });
+      return const HubHandleResolveResult(
+        found: false,
+        httpStatus: 302,
+        error: 'redirect_diretos_web',
+      );
+    }
     if (HubReservedSlugs.blocksHubHandle(handle)) {
       return const HubHandleResolveResult(
         found: false,

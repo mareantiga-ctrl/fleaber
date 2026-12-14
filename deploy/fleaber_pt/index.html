@@ -7,6 +7,7 @@
   <meta name="description" content="Fleaber — marketplace e directos. Abre o FleaHub no browser." />
   <meta name="robots" content="index, follow" />
   <!-- C1-307.1 / OM-APEX-ROOT: apex / não pode 404 — bridge para /fleahub/ -->
+  <!-- Mission 321 / LM-00985: preservar path (/diretos-web → #/diretos-web). -->
   <meta http-equiv="refresh" content="0;url=/fleahub/" />
   <link rel="canonical" href="https://fleaber.pt/fleahub/" />
   <script>
@@ -14,6 +15,15 @@
       try {
         var q = window.location.search || "";
         var h = window.location.hash || "";
+        var path = (window.location.pathname || "/").replace(/\/+$/, "") || "/";
+        // Known apex app paths → Hub hash routes (not landing home).
+        if (path !== "/" && path.toLowerCase().indexOf("/fleahub") !== 0) {
+          var seg = path.replace(/^\//, "");
+          if (seg && h.indexOf("#/") !== 0) {
+            window.location.replace("/fleahub/#/" + seg + q);
+            return;
+          }
+        }
         window.location.replace("/fleahub/" + q + h);
       } catch (e) {
         window.location.href = "/fleahub/";

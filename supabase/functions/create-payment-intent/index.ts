@@ -5148,21 +5148,45 @@ Deno.serve(async (req) => {
       let allowed = false;
       if (ord) {
         const st = String(ord.status ?? "").toLowerCase();
-        const isCancel =
+        // Mission 321 / LM-00683+00684: App stripe-cancel expires BEFORE
+        // batata_commerce_cancel_unpaid_order. Gate must allow unpaid holds
+        // (not only already-cancelled statuses), else expire returns 403 and
+        // stock/CS stay held (OWN-STOCK-HELD-AFTER-CANCELLED-OR-UNPAID).
+        const isTerminalCancel =
           st === "cancelado" ||
           st === "cancelada" ||
           st === "cancelled" ||
           st === "canceled" ||
-          st === "cancelado_reembolsado" ||
+          st === "cancelado_reembolsado";
+        const isUnpaidHold =
           st === "reserva_pendente" ||
-          st === "reservado";
+          st === "reservado" ||
+          st === "pendente" ||
+          st === "aguarda_confirmacao" ||
+          st === "pagamento_pendente" ||
+          st === "aguardando_pagamento" ||
+          st === "unpaid" ||
+          st === "pending" ||
+          st === "checkout_pending" ||
+          st === "awaiting_payment";
+        const isPaidLike =
+          st === "pago" ||
+          st === "paid" ||
+          st === "enviado" ||
+          st === "shipped" ||
+          st === "entregue" ||
+          st === "concluido" ||
+          st === "concluído" ||
+          st === "completed";
         const buyerMatch =
           (actorBuyerId && String(ord.buyer_id ?? "") === actorBuyerId) ||
           (actorGuestSid &&
             String(ord.guest_session_id ?? "") === actorGuestSid);
         const sellerMatch =
           actorBuyerId && String(ord.seller_id ?? "") === actorBuyerId;
-        allowed = isCancel && !!(buyerMatch || sellerMatch);
+        allowed =
+          !!(buyerMatch || sellerMatch) &&
+          (isTerminalCancel || isUnpaidHold || (!isPaidLike && st.length > 0));
       }
       if (!allowed) {
         return new Response(

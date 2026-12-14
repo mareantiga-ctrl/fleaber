@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Branch tip | (post-commit this round) |
+| Branch tip | d44ad9d47bfe6129c6140cb2450f0a4b622ca05a |
 | Hub tip | `bae10cbf` (Hub UX 01260 in tree — **rebake pending** for live Hub) |
 | Hub fleaber_build | `3210-c1-e01-post-e373-20261214_110259` |
 | APK 3210 SHA256 | `A0CF7054…` (a11y/password/title need **rebake** for phones) |

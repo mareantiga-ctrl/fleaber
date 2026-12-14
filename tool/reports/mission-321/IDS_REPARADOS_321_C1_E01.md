@@ -29,6 +29,7 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 | FECHO E371 §10 Rascunhos | GUARDAR RASCUNHO |
 | LM-01088 morada | Confirmar gated on addressComplete |
 | DPD create NO-GO | Preload `dpd_create_enabled=false` → sem botão Gerar |
+| LM-00056 registo confirma email | Diálogo «Confirma o email» → Entrar (não snackbar erro) |
 
 ## Stripe / BD higiene
 

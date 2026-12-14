@@ -30,6 +30,8 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 | LM-01088 morada | Confirmar gated on addressComplete |
 | DPD create NO-GO | Preload `dpd_create_enabled=false` → sem botão Gerar |
 | LM-00056 registo confirma email | Diálogo «Confirma o email» → Entrar (não snackbar erro) |
+| OWN-E86-LEGAL-* links login/registo | FleaberLegalLinksRow in-app (não privacy.html→home) |
+| LM-00953 / OWN CP Porto | Edge pt-postal-resolve Porto OK (probe 321) |
 
 ## Stripe / BD higiene
 

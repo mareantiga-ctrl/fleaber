@@ -301,13 +301,13 @@ abstract final class HubAccountRoutes {
   /// - **Saco / reservas activas** — abre live do vendedor ou sheet Hub;
   ///   não é a lista de encomendas.
   /// - **Novo anúncio / Explorar FleaHub / Admin** — saem do shell (external).
-  /// - **Links legais login/registo** (`FleaberLegalLinksRow` → URLs públicas).
+  /// - **Links legais login/registo** (`FleaberLegalLinksRow` → LegalDocument in-app).
   static const documentedExceptions = <String>[
     'ListaConversas / notificações (H10 C1)',
     'LiveSalesSessionDetail (detalhe; lista → secao=resultadosLive)',
     'Saco Hub → live do vendedor (não MinhasEncomendas)',
     'Novo anúncio, Explorar FleaHub, Admin (external ao shell)',
-    'FleaberLegalLinksRow → URLs públicas (fora Conta autenticada)',
+    'FleaberLegalLinksRow → LegalDocument in-app (OWN-E86-LEGAL)',
   ];
 
   /// Widget de redirect para rotas legacy no web (GoRouter builder).

@@ -22,11 +22,17 @@ class LegalTexts {
   static const cookiesTitle = 'Política de Cookies';
   static const dataDeletionTitle = 'Eliminação de conta e dados';
 
-  static const publicPrivacyUrl = 'https://fleaber.pt/privacy.html';
-  static const publicTermsUrl = 'https://fleaber.pt/terms.html';
-  static const publicRefundsUrl = 'https://fleaber.pt/refunds.html';
-  static const publicCookiesUrl = 'https://fleaber.pt/cookies.html';
-  static const publicDataDeletionUrl = 'https://fleaber.pt/data-deletion.html';
+  /// SPA pública (path strategy Hub) — não usar `*.html` (OWN-E86-LEGAL).
+  static const publicPrivacyUrl =
+      'https://fleaber.pt/fleahub/legalDocument?kind=privacy';
+  static const publicTermsUrl =
+      'https://fleaber.pt/fleahub/legalDocument?kind=terms';
+  static const publicRefundsUrl =
+      'https://fleaber.pt/fleahub/legalDocument?kind=refunds';
+  static const publicCookiesUrl =
+      'https://fleaber.pt/fleahub/legalDocument?kind=cookies';
+  static const publicDataDeletionUrl =
+      'https://fleaber.pt/fleahub/legalDocument?kind=data-deletion';
   static const stripePrivacyUrl = 'https://stripe.com/privacy';
   static const metaPrivacyUrl = 'https://www.facebook.com/privacy/policy/';
   static const cnpdUrl = 'https://www.cnpd.pt';
@@ -63,7 +69,7 @@ class LegalTexts {
               'portuguesa aplicável.\n\n'
               'Este documento aplica-se à aplicação móvel Fleaber, ao website fleaber.pt '
               'e ao FleaHub (páginas públicas de vendedores).\n\n'
-              'Versão pública: https://fleaber.pt/privacy.html',
+              'Versão pública: $publicPrivacyUrl',
         ),
         LegalSection(
           title: 'Responsável pelo tratamento',
@@ -133,7 +139,7 @@ class LegalTexts {
               'Consulte também a Política de Privacidade da Meta: '
               'https://www.facebook.com/privacy/policy/\n\n'
               'Pode revogar permissões nas definições da Meta e/ou eliminar a conta Fleaber. '
-              'Instruções de eliminação: https://fleaber.pt/data-deletion.html',
+              'Instruções de eliminação: $publicDataDeletionUrl',
         ),
         const LegalSection(
           title: 'Pagamentos (Stripe e pagamento directo)',
@@ -187,7 +193,7 @@ class LegalTexts {
           body:
               'No website e no FleaHub usamos mecanismos estritamente necessários à '
               'autenticação, segurança e funcionamento do serviço (incluindo armazenamento '
-              'local). Detalhes: https://fleaber.pt/cookies.html',
+              'local). Detalhes: $publicCookiesUrl',
         ),
         const LegalSection(
           title: 'Eliminar conta e dados',
@@ -200,7 +206,7 @@ class LegalTexts {
               'activas (encomendas em curso, disputas abertas, lives activas ou saldo '
               'na carteira). Apagamos ou anonimizamos dados sob reserva de conservação '
               'legal (facturação, disputas, prevenção de fraude) pelos prazos desta política.\n\n'
-              'Página dedicada: https://fleaber.pt/data-deletion.html',
+              'Página dedicada: $publicDataDeletionUrl',
         ),
         const LegalSection(
           title: 'Conservação',
@@ -649,7 +655,7 @@ class LegalTexts {
               'Em alternativa (incluindo pedidos ligados a Facebook/Meta):\n'
               'envia email a geral@fleaber.pt ou legal@fleaber.pt com o assunto '
               '«Eliminar conta» e o email da conta Fleaber.\n\n'
-              'Esta página pública (https://fleaber.pt/data-deletion.html) explica o '
+              'Esta página pública ($publicDataDeletionUrl) explica o '
               'processo; a acção autenticada na app/Hub é o caminho mais directo.',
         ),
         const LegalSection(
@@ -680,7 +686,7 @@ class LegalTexts {
               'Dados já partilhados com transportadoras (DPD), Stripe ou Meta podem '
               'continuar sob as políticas desses responsáveis — podes também exercer '
               'direitos directamente junto deles.\n\n'
-              'Detalhes: https://fleaber.pt/privacy.html',
+              'Detalhes: $publicPrivacyUrl',
         ),
         LegalSection(
           title: 'Contacto',
@@ -716,7 +722,7 @@ class LegalTexts {
               'Perfil → Definições de conta → Eliminar conta (escreve «ELIMINAR CONTA»). '
               'Ou email a geral@fleaber.pt / legal@fleaber.pt. Pode ser necessário '
               'liquidar encomendas, disputas, directos ou saldo pendentes. '
-              'Instruções públicas: https://fleaber.pt/data-deletion.html',
+              'Instruções públicas: $publicDataDeletionUrl',
         ),
         const LegalSection(
           title: 'Os meus dados estão seguros?',

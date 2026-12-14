@@ -178,7 +178,7 @@ class _SellerKindGateSheetState extends State<SellerKindGateSheet> {
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             value: _dac7Ack,
-            activeThumbColor: FleaberColors.teal,
+            activeColor: FleaberColors.teal,
             onChanged: _saving
                 ? null
                 : (v) => setState(() => _dac7Ack = v == true),

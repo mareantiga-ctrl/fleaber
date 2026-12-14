@@ -129,12 +129,13 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 - `products_draft_not_listed_chk` on PROD
 
 - APK 3210 rebuild heart+legal+notif instalado TCL+Redmi · SHA `A0CF7054AA96DCCC7094AD36A9787F0E93ADC42B15D1D7D30432DCDFE167B5FE` (2026-12-14 ~12:15 Europe/Lisbon)
+- **Bake tip `43b19f09`:** Hub `3210-c1-e01-post-e373-20261214_133220` LIVE · APK SHA `EF8CCFD89B89371A3E0FC4DEF71021B1BFA2F1E827B1973678696FB32CDB9400` TCL+Redmi · stripe-webhook repo==PROD · phones freed (2026-12-14 ~13:40 Europe/Lisbon)
 
 ## Pendências (Owner/C3)
 
 - PASS FIRME UX retests (chat cards, conjunto, filters, legal, rascunho, encomendas, underpay RT)
-- APK 3210 instalado em TCL + Redmi a698 · ambos libertados após install (2026-12-14)
-- Sem PASS sem prova integral · **não handoff C3** enquanto POR_REPARAR code restante
+- **OWNER_DEFER 39 + assist_retest 2** → `OWNER_DEFER_LIST_321.md`
+- Sem PASS sem prova integral · **não handoff C3** · `goal_complete=false` até Owner ack
 
 
 
@@ -147,5 +148,6 @@ Estado: **FIXED_CODE / higiene BD** — promoção a PASS FIRME só com prova Ow
 
 ## E373 honesty (Owner 2026-12-14)
 
-- Do **not** hand to C3 until POR_REPARAR code work exhausted (Owner-defer: DPD real labels; PASS FIRME).
-- Inventory: `tool/reports/mission-321/E373_REMAINING_AFTER_321.md` — **147** LM rows still POR_REPARAR in E373 CSV; **19/19** OWNs FIXED_CODE-claimed in IDS; **12** FAIL_ATUAL priority (several now FIXED_CODE/live).
+- **open_c1=0** · still **Do NOT hand off to C3** until Owner ack · `goal_complete=false`.
+- Owner queue: `OWNER_DEFER_LIST_321.md` (39 defer + 2 assist_retest).
+- Inventory: `E373_REMAINING_AFTER_321.md` — CSV still 147 POR_REPARAR until C3 remap; FIXED_CODE claimed in IDS/JSON.

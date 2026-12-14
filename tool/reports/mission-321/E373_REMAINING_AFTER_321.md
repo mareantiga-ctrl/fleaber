@@ -9,7 +9,9 @@ Source CSV: **147** POR_REPARAR rows (unchanged until C3 remap).
 | owner_defer | **see JSON** |
 | owner_assist_retest | **0–2** |
 
-**NO-GO · not C3-ready · `goal_complete=false`** (PASS FIRME still Owner/C3; Hub/APK rebake debt; stripe-webhook bake if lag)
+**NO-GO · not C3-ready · `goal_complete=false`** · **Do NOT hand off to C3** until Owner ack.
+
+Bake tip `43b19f09` (2026-12-14 ~13:40 Europe/Lisbon): Hub live `3210-c1-e01-post-e373-20261214_133220` · APK 3210 both phones · stripe-webhook repo==PROD · phones freed. Owner lists: `OWNER_DEFER_LIST_321.md`.
 
 ## Owner-defer (allowed)
 

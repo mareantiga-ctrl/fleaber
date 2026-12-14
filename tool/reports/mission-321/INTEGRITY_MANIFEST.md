@@ -2,10 +2,11 @@
 
 | Campo | Valor |
 |---|---|
-| Tip | pending |
+| Tip | af87c5bced55d2863c9c71a2fadd85cd3b287055 |
 | Hub | `1f002e32` / `3210-c1-e01-post-e373-20261214_095858` LIVE_STAMP_OK |
 | APK | 3210 `37BAA62C96DA70EC6A3661C3C1F9CF81A99CF4C510F25EB70283D158E83639A4` TCL+Redmi |
 | Fix latest | Hub legal SPA UX proof + security REVOKE/FORCE RLS stack |
 | Flags | Stripe TEST · DPD create OFF · NO-GO |
 | ZIP | `00-fleahub-zips/321-C1-E01.zip` SHA `9405B3FAA4D500D9411EB7E287438D33B05782773BC5EBB265BC628B28D51985` |
 | Europe/Lisbon | 2026-12-14 10:40 |
+

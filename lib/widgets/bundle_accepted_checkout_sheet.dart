@@ -10,6 +10,7 @@ import '/utils/fee_calculator.dart';
 import '/utils/order_shipment_weight.dart';
 import '/utils/profile_shipping_requirements.dart';
 import '/utils/seller_professional.dart';
+import '/widgets/checkout_billing_fields.dart';
 import '/widgets/dpd_pickup_picker_sheet.dart';
 import '/widgets/fleaber_checkout_ui.dart';
 import '/widgets/seller_consumer_rights_notice.dart';
@@ -64,6 +65,7 @@ Future<void> showBundleAcceptedCheckoutSheet({
   var selectedPayment = kBundlePaymentInApp;
   var deliveryMode = 'home'; // home | pickup
   DpdPudoPoint? pickupPoint;
+  final billingKey = GlobalKey<CheckoutBillingFieldsState>();
 
   // Peso só do vendedor (artigos do conjunto) — comprador não escolhe escalão.
   FleaberDpdWeightBand? checkoutWeightBand;
@@ -203,6 +205,14 @@ Future<void> showBundleAcceptedCheckoutSheet({
                             context,
                           );
                           if (!ready) return;
+                        }
+                        final billingErr =
+                            await billingKey.currentState?.persistBeforePay();
+                        if (billingErr != null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(billingErr)),
+                          );
+                          return;
                         }
                         setModalState(() => processing = true);
                         try {
@@ -467,6 +477,13 @@ Future<void> showBundleAcceptedCheckoutSheet({
                                     ),
                           ),
                         ],
+                        const SizedBox(height: 16),
+                        const FleaberCheckoutSectionLabel('Faturação'),
+                        const SizedBox(height: 8),
+                        CheckoutBillingFields(
+                          key: billingKey,
+                          light: true,
+                        ),
                         const SizedBox(height: 16),
                         const FleaberCheckoutSectionLabel('Resumo'),
                         const SizedBox(height: 8),

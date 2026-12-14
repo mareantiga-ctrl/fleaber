@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Fleaber — autenticação</title>
+  <meta name="robots" content="noindex" />
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; min-height: 100vh;
+      display: grid; place-items: center; background: #0f1719; color: #e8f2f3; padding: 24px; }
+    .box { width: 100%; max-width: 26rem; background: #162024; border-radius: 20px; padding: 1.5rem; text-align: center; }
+    a.btn, button.btn { display: block; width: 100%; margin-top: 10px; background: #007782; color: #fff;
+      text-decoration: none; padding: 14px 18px; border-radius: 14px; font-weight: 700; border: 0; cursor: pointer; font-size: 1rem; }
+    button.btn.secondary, a.btn.secondary { background: transparent; border: 1px solid #2a3b40; color: #e8f2f3; }
+    p { color: #9bb0b4; line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <p>A concluir autenticação…</p>
+    <p>Se a app Fleaber estiver instalada, abre-a. Caso contrário, continua no browser.</p>
+    <a class="btn" id="openApp" href="#">Abrir na aplicação Fleaber</a>
+    <a class="btn secondary" id="goWeb" href="/fleahub/auth-callback">Continuar no browser</a>
+  </div>
+  <script>
+    (function () {
+      function paramsFromUrl() {
+        var out = {};
+        var search = new URLSearchParams(window.location.search || '');
+        search.forEach(function (v, k) { out[k] = v; });
+        var hash = (window.location.hash || '').replace(/^#/, '');
+        if (hash) {
+          var hp = new URLSearchParams(hash);
+          hp.forEach(function (v, k) { out[k] = v; });
+        }
+        return out;
+      }
+      function b64urlJson(obj) {
+        var json = JSON.stringify(obj);
+        var b64 = btoa(unescape(encodeURIComponent(json)));
+        return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+      }
+      var p = paramsFromUrl();
+      var fr = b64urlJson(p);
+      var appQ = Object.keys(p).length ? ('?fr=' + encodeURIComponent(fr)) : '';
+      var custom = 'fleaber://fleaber.com/auth-callback' + appQ;
+      var intent = 'intent://fleaber.com/auth-callback' + appQ +
+        '#Intent;scheme=fleaber;package=pt.fleaber.app;end';
+      var q = window.location.search || '';
+      var h = window.location.hash || '';
+      // Hub shell route AuthCallback (path URL) — never bare /fleahub/index.html
+      // (that path shows Hub «Esta página não existe»).
+      var web = '/fleahub/auth-callback' + q + h;
+      document.getElementById('openApp').href = custom;
+      document.getElementById('openApp').setAttribute('data-intent', intent);
+      document.getElementById('goWeb').href = web;
+      document.getElementById('openApp').addEventListener('click', function () {
+        var fallback = this.getAttribute('data-intent');
+        if (!fallback) return;
+        setTimeout(function () {
+          if (!document.hidden) window.location.href = fallback;
+        }, 800);
+      });
+      var isAndroid = /Android/i.test(navigator.userAgent || '');
+      if (isAndroid && appQ) {
+        try {
+          var iframe = document.createElement('iframe');
+          iframe.style.display = 'none';
+          iframe.src = custom;
+          document.body.appendChild(iframe);
+          setTimeout(function () {
+            try { document.body.removeChild(iframe); } catch (_) {}
+          }, 1500);
+        } catch (_) {}
+      }
+      // Auto-continue in browser so confirm-email never stalls on this bridge.
+      setTimeout(function () {
+        if (!document.hidden) window.location.replace(web);
+      }, isAndroid && appQ ? 1600 : 400);
+    })();
+  </script>
+</body>
+</html>

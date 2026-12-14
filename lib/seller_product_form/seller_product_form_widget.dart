@@ -22,6 +22,7 @@ export 'seller_product_form_model.dart';
 
 import '/utils/fleaber_colors.dart';
 import '/utils/fleaber_radius.dart';
+import '/widgets/seller_kind_gate_sheet.dart';
 
 const _kTeal = Color(0xFF007782);
 const _kBatataText = Color(0xFF101518);
@@ -442,6 +443,20 @@ class _SellerProductFormWidgetState extends State<SellerProductFormWidget> {
     if (currentUserUid.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Inicia sessão para publicar.')),
+      );
+      return;
+    }
+
+    // Owner 2026-12-14: tipo Particular|Profissional antes de publicar.
+    final kindOk = await SellerKindGateSheet.ensureDeclared(context);
+    if (!mounted) return;
+    if (!kindOk) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Declara se vendes como particular ou profissional antes de publicar.',
+          ),
+        ),
       );
       return;
     }

@@ -64,11 +64,46 @@ enum SellerVerificationStatus {
   }
 }
 
+/// Tipo de vendedor declarado antes da 1.ª venda (Owner req 2026-12-14).
+enum SellerKind {
+  undeclared,
+  particular,
+  professional;
+
+  static SellerKind parse(String? raw) {
+    switch ((raw ?? '').trim().toLowerCase()) {
+      case 'particular':
+        return SellerKind.particular;
+      case 'professional':
+        return SellerKind.professional;
+      default:
+        return SellerKind.undeclared;
+    }
+  }
+
+  String get dbValue => name;
+
+  String get labelPt {
+    switch (this) {
+      case SellerKind.undeclared:
+        return 'Por declarar';
+      case SellerKind.particular:
+        return 'Particular';
+      case SellerKind.professional:
+        return 'Profissional';
+    }
+  }
+}
+
 class SellerTradeProfile {
   const SellerTradeProfile({
     required this.userId,
     required this.isTrader,
     required this.verificationStatus,
+    this.sellerKind = SellerKind.undeclared,
+    this.sellerKindDeclaredAt,
+    this.dac7NoticeAckAt,
+    this.dac7NoticeVersion,
     this.tradeName,
     this.legalName,
     this.nif,
@@ -90,6 +125,10 @@ class SellerTradeProfile {
   final String userId;
   final bool isTrader;
   final SellerVerificationStatus verificationStatus;
+  final SellerKind sellerKind;
+  final DateTime? sellerKindDeclaredAt;
+  final DateTime? dac7NoticeAckAt;
+  final String? dac7NoticeVersion;
   final String? tradeName;
   final String? legalName;
   final String? nif;
@@ -106,6 +145,11 @@ class SellerTradeProfile {
   final bool leaveRequestPending;
   final String? leaveRequestReason;
   final DateTime? leaveRequestedAt;
+
+  /// Já escolheu Particular ou Profissional (gate 1.ª venda).
+  bool get hasDeclaredSellerKind =>
+      sellerKind == SellerKind.particular ||
+      sellerKind == SellerKind.professional;
 
   /// Distintivo público — só após aprovação.
   bool get showProfessionalBadge =>
@@ -134,6 +178,7 @@ class SellerTradeProfile {
         userId: userId,
         isTrader: false,
         verificationStatus: SellerVerificationStatus.none,
+        sellerKind: SellerKind.undeclared,
       );
 
   factory SellerTradeProfile.fromMap(Map<String, dynamic> m) {
@@ -142,11 +187,27 @@ class SellerTradeProfile {
     if (rawLeave != null && rawLeave.isNotEmpty) {
       leaveAt = DateTime.tryParse(rawLeave);
     }
+    DateTime? kindAt;
+    final rawKindAt = m['seller_kind_declared_at']?.toString();
+    if (rawKindAt != null && rawKindAt.isNotEmpty) {
+      kindAt = DateTime.tryParse(rawKindAt);
+    }
+    DateTime? dac7At;
+    final rawDac7 = m['dac7_notice_ack_at']?.toString();
+    if (rawDac7 != null && rawDac7.isNotEmpty) {
+      dac7At = DateTime.tryParse(rawDac7);
+    }
+    // L5: never auto-map is_trader → professional; undeclared until declared.
+    final kind = SellerKind.parse(m['seller_kind']?.toString());
     return SellerTradeProfile(
       userId: (m['user_id'] ?? '').toString(),
       isTrader: m['is_trader'] == true,
       verificationStatus:
           SellerVerificationStatus.parse(m['verification_status']?.toString()),
+      sellerKind: kind,
+      sellerKindDeclaredAt: kindAt,
+      dac7NoticeAckAt: dac7At,
+      dac7NoticeVersion: m['dac7_notice_version']?.toString(),
       tradeName: m['trade_name']?.toString(),
       legalName: m['legal_name']?.toString(),
       nif: m['nif']?.toString(),
@@ -190,10 +251,17 @@ class SellerTradeProfile {
         status != SellerVerificationStatus.verified) {
       status = SellerVerificationStatus.incomplete;
     }
+    // L5: saving trader fields must not auto-declare seller_kind.
+    final kind = sellerKind == SellerKind.undeclared
+        ? (isTrader ? SellerKind.professional : SellerKind.undeclared)
+        : sellerKind;
     return {
       'user_id': userId,
       'is_trader': isTrader,
       'verification_status': status.dbValue,
+      'seller_kind': kind.dbValue,
+      if (sellerKindDeclaredAt == null && kind != SellerKind.undeclared)
+        'seller_kind_declared_at': DateTime.now().toUtc().toIso8601String(),
       'trade_name': tradeName?.trim(),
       'legal_name': legalName?.trim(),
       'nif': nif?.trim(),
@@ -355,6 +423,29 @@ abstract final class SellerProfessionalService {
         .single();
     SellerProfessionalCache.invalidate(profile.userId);
     return SellerTradeProfile.fromMap(Map<String, dynamic>.from(row));
+  }
+
+  /// Declara Particular ou Profissional (+ ack DAC7 L3) antes da 1.ª venda.
+  static Future<SellerTradeProfile> declareSellerKind({
+    required String kind,
+    bool dac7Ack = false,
+    String dac7Version = 'dac7-notice-v1-owner-2026-12-14',
+  }) async {
+    final row = await SupaFlow.client.rpc(
+      'seller_trade_declare_kind',
+      params: {
+        'p_kind': kind.trim().toLowerCase(),
+        'p_dac7_ack': dac7Ack,
+        'p_dac7_version': dac7Version,
+      },
+    );
+    if (row is Map) {
+      final profile =
+          SellerTradeProfile.fromMap(Map<String, dynamic>.from(row));
+      SellerProfessionalCache.invalidate(profile.userId);
+      return profile;
+    }
+    throw StateError('Não foi possível declarar o tipo de vendedor.');
   }
 
   static Future<Map<String, SellerTradePublicInfo>> loadPublicForSellers(
